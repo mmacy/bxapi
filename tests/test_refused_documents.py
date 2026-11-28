@@ -2,9 +2,11 @@
 
 osrlib 2.13.0 refuses at load a document whose content would raise during play: a monster ability, a class
 ability, a spell effect, or a saved effect param that play can't read, a flag that is neither true nor false, a
-number with no sensible upper limit, and a save whose state refers to something play can't find. Each test sends
-one such document to a route and checks that the client gets 422 `content_invalid`, or, for a stored row that a
-client can't write, 500 `session_unreadable` or 422 `content_invalid` as `docs/spec.md` describes.
+number with no sensible upper limit, and a save whose state refers to something play can't find. osrlib 2.14.0
+also refuses a save in which any field has the wrong JSON type, at any depth, and a save whose open battle hides a
+member who isn't in the party. Each test sends one such document to a route and checks that the client gets 422
+`content_invalid`, or, for a stored row that a client can't write, 500 `session_unreadable` or 422
+`content_invalid` as `docs/spec.md` describes.
 """
 
 import copy
@@ -24,7 +26,7 @@ from bxapi.settings import Settings
 
 from .test_characters import FIGHTER, two_list_caster
 from .test_saves import entered, in_the_barrow, save
-from .test_sessions import BARROW_ID, EAST, ENTER, Oracle, ok, problem, roll_characters
+from .test_sessions import BARROW_ID, EAST, ENTER, TO_BATTLE, Oracle, ok, problem, roll_characters
 
 type Change = Callable[[dict[str, Any]], None]
 """A change to a document's payload, in place."""
@@ -255,7 +257,55 @@ def provisions_day_off_the_clock(payload: dict[str, Any]) -> None:
     payload["exploration"]["provisions_day"] = payload["exploration"]["provisions_day"] + 5
 
 
+def wrong_type(*path: str, value: object) -> tuple[Change, str]:
+    """Return a change that sets the field at `path` in a save payload to `value`, and the path osrlib reports."""
+
+    def apply(payload: dict[str, Any]) -> None:
+        parent = payload
+        for key in path[:-1]:
+            parent = parent[key]
+        parent[path[-1]] = value
+
+    return apply, ".".join(path)
+
+
+WRONG_TYPES_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
+    # Each of these made osrlib 2.13.0's load_game raise AttributeError, so the import returned 500 internal_error.
+    "listener_state is a list": wrong_type("listener_state", value=[]),
+    "listener_state is a number": wrong_type("listener_state", value=1),
+    "listener_state is null": wrong_type("listener_state", value=None),
+    "quests is a string": wrong_type("quests", value="x"),
+    "quests is a list": wrong_type("quests", value=[]),
+    "rng_streams is a number": wrong_type("rng_streams", value=0),
+    "rng_streams is a string": wrong_type("rng_streams", value="x"),
+    "deprivation is a number": wrong_type("deprivation", value=0.5),
+    "deprivation is a string": wrong_type("deprivation", value="x"),
+    "death_records is a number": wrong_type("death_records", value=1),
+    "last_prepared_sleep is a string": wrong_type("exploration", "last_prepared_sleep", value="x"),
+    "last_prepared_sleep is false": wrong_type("exploration", "last_prepared_sleep", value=False),
+    # Each of these loaded in osrlib 2.13.0, and the referee view then returned 500 internal_error.
+    "heard_areas has numbers": wrong_type("exploration", "heard_areas", value=[99, 99]),
+    "alerted_areas has numbers": wrong_type("exploration", "alerted_areas", value=[0, 0]),
+    "a flag is a list": wrong_type("flags", "door", value=[1]),
+    # osrlib 2.13.0 read each of these silently.
+    "fired_triggers is a string": wrong_type("fired_triggers", value="abc"),
+    "flags is a list": wrong_type("flags", value=[]),
+    "monsters is a map": wrong_type("monsters", value={}),
+    "npcs is a map": wrong_type("npcs", value={}),
+    "journal is a map": wrong_type("journal", value={}),
+    "defeated_monsters is a map": wrong_type("defeated_monsters", value={}),
+    "command_log is a map": wrong_type("command_log", value={}),
+    "event_log is a map": wrong_type("event_log", value={}),
+    "a listener_state entry is a list of pairs": (
+        wrong_type("listener_state", "osrlib.interpreter", value=[["a", 1]])[0],
+        "listener_state.`osrlib.interpreter`",
+    ),
+    "noise_since_check is a number": wrong_type("exploration", "noise_since_check", value=7),
+}
+"""Changes that give a field of a save payload the wrong JSON type, and the path that osrlib's refusal names."""
+
 SAVES_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
+    **WRONG_TYPES_OSRLIB_REFUSES,
     "saved effect param": (add_effect("light", {"light_radius_feet": "far"}), "light_radius_feet"),
     "saved effect flag": (add_effect("darkness", {"blocks_infravision": "yes"}), "blocks_infravision"),
     "unknown magic item": (lambda payload: unknown_magic_item(payload["party"]["members"][0]), "no_such_sword"),
@@ -290,6 +340,19 @@ def test_a_save_whose_encounter_names_a_missing_monster_is_content_invalid(refer
     document["payload"]["encounter"]["groups"][0]["monster_ids"].append("monster-0999")
     refused = problem(referee.post("/v1/saves/import", json=document), 422, "content_invalid")
     assert "monster-0999" in refused["detail"]
+
+
+def test_a_save_whose_battle_hides_a_missing_member_is_content_invalid(referee: TestClient) -> None:
+    # osrlib 2.13.0 loaded such a save, and the next battle round raised ValueError, which bxapi reported as 500.
+    oracle = Oracle(roll_characters())
+    for command in TO_BATTLE:
+        assert oracle.execute(command)["accepted"]
+    document = save_game(oracle.game)
+    assert document["payload"]["mode"] == "battle"
+    document["payload"]["battle"]["hiding"] = {"character-0099": True}
+    refused = problem(referee.post("/v1/saves/import", json=document), 422, "content_invalid")
+    assert "character-0099" in refused["detail"]
+    assert ok(referee.get("/v1/saves"))["total"] == 0
 
 
 @SAVE_CASES

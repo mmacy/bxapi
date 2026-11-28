@@ -723,7 +723,10 @@ def send_command(
       it in `spells`. Pass one of them as `spell_id`, or leave `spell_id` out to read the first. A scroll whose
       spell the session's catalog doesn't have, such as a scroll carried in from another adventure, stays in the
       inventory, and reading it gets `items.scroll.unknown_spell`, with the scroll's instance id in the `item`
-      param, both here and in a battle's `use_item` declaration.
+      param, both here and in a battle's `use_item` declaration. A scroll of a spell that no built-in class casts
+      gets the same rejection, such as a spell an adventure adds on a list only a custom class uses, or a 6th-level
+      cleric spell. osrlib reads a scroll at the lowest level at which a built-in class casts its spell, so a
+      custom class that casts from the spell's list gets the rejection too.
     - **Battle rounds (`resolve_battle_round`):** Include exactly one `BattleDeclaration` in `declarations` for each
       member ID in `encounter.declarers`. Pass `target_group_id` from `encounter.groups[i].id` (such as
       `"group-0001"`) for `attack`, `close`, thrown splash items, and spells whose usage has a `target_group` of
@@ -832,11 +835,12 @@ def preview_battle_round(
     - A close and attack is the same `attack` with `move` set to `"close"`.
     - Each missile weapon the member wields is an `attack` of its own with that `weapon_id`.
     - A spell is a `cast` with `spell_id`, `spell_mode`, and `reversed`. Use `target_group_id` for a spell aimed at a
-      group, and `targets` for one aimed at a member, a monster, or an NPC. The preview judges a candidate at one
-      target at a time, so a usage whose `one_target_per_missile` is `true` gets `magic.cast.target_count` at every
-      target when the caster's `missile_counts[spell_id]` is more than 1, such as `magic_missile` cast by a
-      6th-level magic-user with 3 missiles. Judge such a cast as a planned declaration in `declarations`, with all
-      its targets, instead.
+      group, and `targets` for one aimed at a member, a monster, or an NPC. For a usage whose
+      `one_target_per_missile` is `true`, such as `magic_missile` cast by a 6th-level magic-user with 3 missiles,
+      each target's entry says whether that target can take one missile, and no entry has
+      `magic.cast.target_count`. Let the player pick exactly the caster's `missile_counts[spell_id]` targets from the
+      IDs whose entries are empty. The plan's `rejections` still refuse a cast with too few or too many targets. A
+      `use_item` that reads a scroll of such a spell is judged the same way.
     - A potion given to another member, or a touch with an item such as a staff of healing, is a `use_item` with
       `item_id`, at member IDs in `targets`.
     - Handing over an item is a `give_item` with `item_id`, at member IDs in `targets`.
@@ -923,6 +927,17 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       that the party hasn't learned stay omitted.
     - `features_here`: the feature IDs that `inspect_treasure`, `remove_treasure_trap`, and `take_treasure` accept as
       `feature_id` from where the party stands. It's empty outside `exploring` mode.
+    - Exploration rejection maps: in `exploring` mode, the rejections the session would give five commands from each
+      member now, keyed by member ID, with an empty list where it would accept the command. Read them to disable a
+      member's control and show the reason instead of sending the command to find out. On each door of the party's
+      cell, an edge's `listen_rejections` answers `listen_at_door` and its `pick_lock_rejections` answers
+      `pick_lock`, with the door's direction from the party's cell as `direction`. `search_rejections` answers
+      `search` of the party's cell, keyed by member ID and then by `kind` (`"secret_doors"`, `"room_traps"`, or
+      `"construction"`). On each feature in `features_here`, `inspect_rejections` answers `inspect_treasure` and
+      `remove_trap_rejections` answers `remove_treasure_trap`. Each map has an entry for every member, the dead
+      included, and is empty on every other edge and feature and in every other mode. A remove-trap entry has
+      `exploration.feature.unknown` until the party finds a trap on the cache, whether or not it has one, and a
+      pick-lock entry answers for a door as for a locked one until the party unlocks or opens it.
     - `spell_names`, `reversed_spell_names`, and `spell_levels`: the name and level of every spell ID the view
       shows. Each member's `spell_slots`, `preparable_spells`, and `learnable_spells` give what a `prepare_spells` or
       `learn_spell` dialog offers that member. A member's `can_prepare_now` says whether the session accepts a

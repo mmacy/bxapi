@@ -67,6 +67,11 @@ BIG_SEED = 7_301_928_455_610_293
 """A seed long enough that its digits can't turn up in a response by chance."""
 
 
+def codes(rejections: list[dict[str, Any]]) -> list[str]:
+    """Return the `code` of each rejection in a list from a view's rejection map."""
+    return [rejection["code"] for rejection in rejections]
+
+
 def available(mode: SessionMode, *, referee: bool) -> list[tuple[str, str]]:
     """Return the `(command_type, kind)` pairs the commands endpoint lists for a mode and a role."""
     pairs = []
@@ -572,7 +577,24 @@ def test_a_player_can_map_features_and_target_individual_encounter_members(
         }
     ]
     [feature] = level["features"]
-    assert set(feature) == {"id", "kind", "description", "cell", "area_id", "trap_state", "emptied"}
+    assert set(feature) == {
+        "id",
+        "kind",
+        "description",
+        "cell",
+        "area_id",
+        "trap_state",
+        "emptied",
+        "inspect_rejections",
+        "remove_trap_rejections",
+    }
+    member_ids = {member["id"] for member in known["party"]}
+    assert set(feature["inspect_rejections"]) == set(feature["remove_trap_rejections"]) == member_ids
+    assert feature["inspect_rejections"][thief["id"]] == []
+    # The party hasn't found a trap on the cache, so the map refuses a removal whether or not the cache has one.
+    assert codes(feature["remove_trap_rejections"][thief["id"]]) == ["exploration.feature.unknown"]
+    for member_id in member_ids - {thief["id"]}:
+        assert codes(feature["inspect_rejections"][member_id]) == ["exploration.trap.not_a_thief"]
     assert feature["emptied"] is False and known["features_here"] == [feature["id"]]
     assert feature["id"].startswith("feature:")
     assert feature["kind"] == "treasure_cache"
@@ -603,6 +625,8 @@ def test_a_player_can_map_features_and_target_individual_encounter_members(
     )
     assert inspected["accepted"]
     assert FEATURE_ID not in json.dumps(inspected)
+    [inspected_feature] = view(player, session_id)["explored"][0]["features"]
+    assert codes(inspected_feature["inspect_rejections"][thief["id"]]) == ["exploration.search.already_tried"]
     assert send(player, session_id, {"command_type": "take_treasure", "feature_id": handle})["accepted"]
     taken = view(player, session_id)
     [emptied] = taken["explored"][0]["features"]

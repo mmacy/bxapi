@@ -9,14 +9,16 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from osrlib.core.abilities import AbilityScore
 from osrlib.core.alignment import Alignment
 from osrlib.core.character import CHARACTER_CREATION_STREAM, Character, create_character, party_to_document
 from osrlib.core.classes import ClassDefinition
 from osrlib.core.clock import GameClock
 from osrlib.core.events import Event, Visibility
+from osrlib.core.items import MagicItemInstance
 from osrlib.core.rng import RngStreams
 from osrlib.core.ruleset import Ruleset
-from osrlib.core.spells import SpellTemplate
+from osrlib.core.spells import MemorizedSpell, SpellTemplate
 from osrlib.crawl.adventure import Adventure, TownSpec
 from osrlib.crawl.battle import BattleCandidate, preview_battle_round
 from osrlib.crawl.commands import ALL_COMMAND_CLASSES, BattleDeclaration, SessionMode, SetFlag, parse_command
@@ -425,6 +427,24 @@ def test_a_refused_command_is_a_200_that_changes_nothing(player: TestClient, ref
         {"command_type": "move_party", "direction": "up"},
         {"direction": "north"},
         ["move_party"],
+        {"command_type": 5},
+        {"command_type": None},
+        {"command_type": ["move_party"]},
+        {"command_type": {"move_party": True}},
+        {"command_type": "move_party", "direction": 5},
+        {"command_type": "move_party", "direction": ["east"]},
+        {"command_type": "use_item", "character_id": 1, "item_id": "torch"},
+        {"command_type": "use_item", "character_id": "character-0001", "item_id": "torch", "targets": "monster-0001"},
+        {"command_type": "search", "character_id": "character-0001", "kind": None},
+        {"command_type": "resolve_battle_round", "declarations": {}},
+        {"command_type": "resolve_battle_round", "declarations": "hold"},
+        {"command_type": "resolve_battle_round", "declarations": [["character-0001", "hold"]]},
+        {
+            "command_type": "resolve_battle_round",
+            "declarations": [{"character_id": "character-0001", "action": "attack", "target_group_id": ["group-1"]}],
+        },
+        {"command_type": "prepare_spells", "character_id": "character-0001", "selections": {"spell_id": "sleep"}},
+        {"command_type": "grant_item", "character_id": "character-0001", "item_id": "torch", "quantity": "many"},
     ],
 )
 def test_an_unknown_or_malformed_command_is_422(player: TestClient, referee: TestClient, body: Any) -> None:
@@ -647,6 +667,53 @@ def test_a_preview_judges_each_candidate_at_each_target(player: TestClient, refe
     assert found["rejections"] == {second: []}
 
 
+def test_a_missile_candidate_is_judged_at_each_target_without_the_target_count(
+    player: TestClient, referee: TestClient
+) -> None:
+    # osrlib 2.13.0 judged each target as the declaration's only target, so a caster with 3 missiles got
+    # magic.cast.target_count at every target. osrlib 2.14.0 judges whether each target can take a missile.
+    level = load_classes().get("magic_user").row(6)
+    wren = Character(
+        name="Wren",
+        class_id="magic_user",
+        race="human",
+        level=6,
+        xp=level.xp,
+        scores=dict.fromkeys(AbilityScore, 10),
+        alignment=Alignment.LAWFUL,
+        max_hp=20,
+        current_hp=20,
+        spell_book=("magic_missile",),
+        memorized_spells=(MemorizedSpell(spell_id="magic_missile"),),
+    )
+    session_id = start(referee, party_document=party_to_document([*roll_characters(), wren]))["id"]
+    for command in TO_BATTLE[:3]:
+        assert send(player, session_id, command)["accepted"]
+    if ok(player.get(f"/v1/sessions/{session_id}"))["mode"] == "encounter":
+        assert send(player, session_id, ENGAGE)["accepted"]
+    battle = ok(player.get(f"/v1/sessions/{session_id}/view"))
+    caster = battle["party"][2]
+    assert caster["missile_counts"] == {"magic_missile": 3} and caster["id"] in battle["encounter"]["declarers"]
+    monsters = [member["id"] for member in battle["encounter"]["groups"][0]["members"]]
+    cast = {"character_id": caster["id"], "action": "cast", "spell_id": "magic_missile", "spell_mode": "missiles"}
+    plan = [{"character_id": member, "action": "hold"} for member in battle["encounter"]["declarers"][:2]]
+    body = {
+        "declarations": [*plan, cast | {"targets": monsters[:1]}],
+        "candidates": [{"declaration": cast, "target_field": "targets", "target_ids": [*monsters, "monster-0999"]}],
+    }
+    found = ok(player.post(f"/v1/sessions/{session_id}/battle-round/preview", json=body))
+    [judgement] = found["candidates"]
+    assert {target: judgement["rejections"][target] for target in monsters} == dict.fromkeys(monsters, [])
+    assert [rejection["code"] for rejection in judgement["rejections"]["monster-0999"]] == ["magic.cast.unknown_target"]
+    # The plan still refuses a declaration with fewer targets than the caster has missiles.
+    [count] = found["rejections"][caster["id"]]
+    assert (count["code"], count["params"]["expected"], count["params"]["supplied"]) == (
+        "magic.cast.target_count",
+        3,
+        1,
+    )
+
+
 def test_a_preview_without_candidates_is_unchanged(player: TestClient, referee: TestClient) -> None:
     session = start(referee)
     for command in TO_BATTLE:
@@ -767,6 +834,14 @@ def test_a_preview_at_the_candidate_limits_is_judged(player: TestClient, referee
         {"declarations": [], "expected_revision": 3},
         {"declarations": [{"character_id": "character-0001", "action": "dance"}]},
         {},
+        {"declarations": "hold"},
+        {"declarations": {"character-0001": "hold"}},
+        {"declarations": [{"character_id": 1, "action": "hold"}]},
+        {"declarations": [], "candidates": {}},
+        {"declarations": [], "candidates": [{"declaration": 5, "target_field": "targets", "target_ids": ["x"]}]},
+        {"declarations": [], "candidates": [candidate("character-0001", []) | {"target_ids": "group-1"}]},
+        {"declarations": [], "candidates": [candidate("character-0001", []) | {"target_ids": [1, 2]}]},
+        {"declarations": [], "candidates": [candidate("character-0001", []) | {"target_field": None}]},
     ],
 )
 def test_a_malformed_preview_is_a_validation_error(referee: TestClient, body: dict[str, Any]) -> None:
@@ -1255,3 +1330,53 @@ def test_a_temple_purchase_names_its_usage(player: TestClient, referee: TestClie
     refused = send(player, session["id"], command)
     assert refused["rejections"] == usages["cure_paralysis"]
     assert refused["rejections"][0]["params"]["reason"] == "not_paralysed"
+
+
+DEEP_PRAYER = load_spells().get("cure_light_wounds").model_copy(update={"id": "deep_prayer", "level": 6})
+"""*Cure light wounds* as a 6th-level cleric spell, which no built-in cleric has a slot for."""
+DEEP_SCROLL = MagicItemInstance(
+    instance_id="magic-item-0900",
+    template_id="spell_scroll_1",
+    identified=True,
+    state={"spell_list": "cleric", "spells": (DEEP_PRAYER.id,)},
+)
+
+
+def test_a_scroll_of_a_spell_no_class_casts_is_a_rejection(player: TestClient, referee: TestClient) -> None:
+    # osrlib reads a scroll's spell at the lowest level at which a built-in class of its list casts it. osrlib 2.13.0
+    # raised ValueError for a spell with no such level, from a command and from the preview, which bxapi reported as
+    # 500 internal_error and 422 declaration_invalid. osrlib 2.14.0 refuses the read with items.scroll.unknown_spell.
+    bundled = BARROW.model_copy(update={"spells": (DEEP_PRAYER.model_copy(update={"name": "Deep prayer"}),)})
+    adventure = ok(referee.post("/v1/adventures", json=adventure_document(bundled)), 201)
+    ash, bree = roll_characters()
+    bree.inventory.items.append(DEEP_SCROLL)
+    session_id = start(referee, adventure_id=adventure["id"], party_document=party_to_document([ash, bree]))["id"]
+    reader, other = "character-0002", "character-0001"
+    for item_id in ("torch", "tinder_box"):
+        grant = {"command_type": "grant_item", "character_id": reader, "item_id": item_id}
+        assert send(referee, session_id, grant)["accepted"]
+    assert send(player, session_id, ENTER)["accepted"]
+    light = {"command_type": "light_source", "character_id": reader, "item_id": "torch"}
+    assert send(player, session_id, light)["accepted"]
+    refused = {"code": "items.scroll.unknown_spell", "params": {"item": DEEP_SCROLL.instance_id}}
+    read = {"character_id": reader, "item_id": DEEP_SCROLL.instance_id, "spell_id": DEEP_PRAYER.id}
+    command = {"command_type": "use_item", **read, "mode": "heal", "targets": [other]}
+    assert send(player, session_id, command)["rejections"] == [refused]
+
+    for move in (EAST, EAST):
+        assert send(player, session_id, move)["accepted"]
+    battle = ok(player.get(f"/v1/sessions/{session_id}/view"))
+    assert battle["mode"] == "battle" and battle["encounter"]["declarers"] == [reader]
+    monster = battle["encounter"]["groups"][0]["members"][0]["id"]
+    declaration = {"action": "use_item", **read, "spell_mode": "heal"}
+    planned = declaration | {"targets": [other]}
+    in_battle = {"code": refused["code"], "params": refused["params"] | {"character": reader}}
+    body = {
+        "declarations": [planned],
+        "candidates": [{"declaration": declaration, "target_field": "targets", "target_ids": [other, monster]}],
+    }
+    preview = ok(player.post(f"/v1/sessions/{session_id}/battle-round/preview", json=body))
+    assert preview["rejections"] == {reader: [in_battle]}
+    assert preview["candidates"][0]["rejections"] == {other: [in_battle], monster: [in_battle]}
+    round_outcome = send(player, session_id, {"command_type": "resolve_battle_round", "declarations": [planned]})
+    assert (round_outcome["accepted"], round_outcome["rejections"]) == (False, [in_battle])
