@@ -4,6 +4,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from osrlib.crawl.adventure import PartySpec
+from osrlib.data import load_monsters
 from osrlib.versioning import SCHEMA_VERSION
 
 from bxapi.adventures import adventure_document, builtin_adventures, find_adventure, parse_adventure
@@ -192,3 +193,16 @@ def test_two_uploads_of_one_document_make_two_adventures(player: TestClient, ref
     assert first["id"] != second["id"]
     assert player.get("/v1/adventures").json()["total"] == len(builtin_adventures()) + 2
     assert referee.get(f"/v1/adventures/{first['id']}/document").json() == document
+
+
+def test_a_monster_whose_regeneration_osrlib_cannot_build_is_content_invalid(player: TestClient) -> None:
+    troll: dict[str, Any] = load_monsters().get("troll").model_dump(mode="json") | {"id": "bog_troll"}
+    regeneration = next(ability for ability in troll["abilities"] if ability["tag"] == "regeneration")
+    regeneration["params"]["per_round"] = "three"
+    document = a_document()
+    document["payload"]["monsters"] = [troll]
+    refused = problem(player.post("/v1/adventures", json=document), 422, "content_invalid")
+    assert "per_round" in refused["detail"]
+    checked = player.post("/v1/adventures/validate", json=document).json()
+    assert (checked["valid"], checked["code"]) == (False, "content_invalid")
+    assert player.get("/v1/adventures").json()["total"] == len(builtin_adventures())

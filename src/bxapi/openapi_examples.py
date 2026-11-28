@@ -260,6 +260,21 @@ def shared_problems() -> tuple[SharedProblem, ...]:
             "restore_save",
         ),
         shared(
+            "stored_character_invalid",
+            "Read a character the server's osrlib refuses",
+            "The response when the server's osrlib refuses a stored character that an older osrlib version accepted. "
+            "`detail` is osrlib's reason.",
+            # The server's handler for osrlib's ContentValidationError sends its message as the detail.
+            ApiError(
+                422,
+                "content_invalid",
+                "character document payload failed validation: 1 validation error for Character\ncustom_class\n  "
+                "Value error, a class can have at most one divine_magic or arcane_magic ability, got "
+                "['arcane_magic', 'divine_magic']",
+            ),
+            "get_character",
+        ),
+        shared(
             "storage_full",
             "Exceed the client storage quota",
             f"The response when your client already stores at least {max_client_bytes:,} bytes, the server's default "

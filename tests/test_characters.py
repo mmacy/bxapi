@@ -1,4 +1,5 @@
 import json
+import sqlite3
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
@@ -30,6 +31,7 @@ from osrlib.core.rng import RngStreams
 from osrlib.core.ruleset import Ruleset
 from osrlib.core.spells import caster_profile
 from osrlib.data import load_ability_tables, load_classes, load_equipment, load_languages, load_magic_items, load_spells
+from osrlib.errors import ContentValidationError
 
 from bxapi.creation import AbilityScoreMethod
 from bxapi.db import CharacterDocumentRow, Database
@@ -1112,6 +1114,50 @@ def test_an_import_accepts_what_osrlibs_model_accepts(referee: TestClient) -> No
     assert response.status_code == 201, response.text
     assert response.json()["level"] == 14
     assert response.json()["character"]["conditions"] == [{"condition": "dead", "effect_id": None}]
+
+
+def two_list_caster() -> dict[str, Any]:
+    """Return the document of a character whose custom class casts from both spell lists, which osrlib refuses."""
+    witch = load_classes().get("magic_user").model_copy(update={"id": "witch", "name": "Witch"})
+    hex_the_witch = create_character(
+        name="Hex",
+        class_id=witch.id,
+        custom_class=witch,
+        alignment=Alignment.NEUTRAL,
+        ruleset=Ruleset(),
+        stream=RngStreams(master_seed=8).get(CHARACTER_CREATION_STREAM),
+        starting_spell_ids=["sleep"],
+    ).character
+    document: dict[str, Any] = hex_the_witch.to_document()
+    divine = next(ability for ability in load_classes().get("cleric").abilities if ability.tag == "divine_magic")
+    document["payload"]["custom_class"]["abilities"].append(divine.model_dump(mode="json"))
+    with pytest.raises(ContentValidationError, match="at most one divine_magic or arcane_magic"):
+        Character.from_document(document)
+    return document
+
+
+def test_an_import_whose_class_casts_from_two_lists_is_refused(referee: TestClient) -> None:
+    response = referee.post("/v1/characters/import", json=two_list_caster())
+    assert (response.status_code, response.json()["code"]) == (422, "content_invalid")
+    assert "at most one divine_magic or arcane_magic" in response.json()["detail"]
+    assert referee.get("/v1/characters").json()["total"] == 0
+
+
+def test_a_stored_character_osrlib_refuses_is_content_invalid(referee: TestClient, keyed_settings: Settings) -> None:
+    # An earlier osrlib accepted a class that casts from two lists, so a database can have such a character.
+    stored = referee.post("/v1/characters", json=FIGHTER).json()
+    with sqlite3.connect(keyed_settings.database) as connection:
+        connection.execute(
+            "UPDATE characters SET document = ? WHERE id = ?", (json.dumps(two_list_caster()), stored["id"])
+        )
+    for response in (
+        referee.get(f"/v1/characters/{stored['id']}"),
+        referee.post("/v1/sessions", json={"adventure_id": "builtin-barrow", "character_ids": [stored["id"]]}),
+    ):
+        assert (response.status_code, response.json()["code"]) == (422, "content_invalid"), response.text
+        assert "at most one divine_magic or arcane_magic" in response.json()["detail"]
+    assert referee.get("/v1/sessions").json()["total"] == 0
+    assert referee.delete(f"/v1/characters/{stored['id']}").status_code == 204
 
 
 # Offsets

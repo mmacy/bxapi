@@ -237,7 +237,7 @@ def test_each_operations_first_request_example_succeeds_and_error_examples_fit_t
                 examples = next(iter(operation["requestBody"]["content"].values()))["examples"]
                 first = next(iter(examples))
                 assert statuses[first] < 300, f"{method.upper()} {path}: first request example {first} failed"
-            if method == "get" and "422" in operation["responses"]:
+            if method == "get" and "validation_error" in error_codes(operation["responses"].get("422", {})):
                 examples = operation["responses"]["422"]["content"]["application/problem+json"]["examples"]
                 assert examples["query_validation_error"]["value"]["errors"][0]["loc"][0] == "query"
     roll_413 = document["paths"]["/v1/dice/roll"]["post"]["responses"]["413"]["content"]["application/problem+json"]
