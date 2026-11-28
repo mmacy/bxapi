@@ -97,7 +97,7 @@ Every error response is an RFC 9457 problem document with the media type `applic
 | 500 | `internal_error` | A bug. The response says nothing about the cause, and the server logs the traceback. | |
 | 500 | `session_unreadable` | The server's osrlib can't load a stored session, or a stored save to restore. The `detail` says whether it's the session's or the save's stored state. The response contains nothing else from the stored state, and the server logs the cause with the id. | |
 | 507 | `storage_full` | The server stores `BXAPI_MAX_CLIENT_BYTES` or more of documents for the client, and the request would store another. | `used_bytes`, `max_bytes` |
-| 503 | `database_busy` | Another process held the database's write lock for longer than the 5 seconds the server waits. The response has the header `Retry-After: 1`. Send the request again. | |
+| 503 | `database_busy` | The server waited 5 seconds for the database's write lock and didn't get it, because other processes were writing. The response has the header `Retry-After: 1`. Send the request again. | |
 
 ## Endpoints
 

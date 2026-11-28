@@ -284,8 +284,8 @@ def shared_problems() -> tuple[SharedProblem, ...]:
         shared(
             "database_busy",
             "Wait too long for the SQLite write lock",
-            f"The response when another process holds the database write lock for more than "
-            f"{BUSY_TIMEOUT_SECONDS:g} seconds.",
+            f"The response when the server waits {BUSY_TIMEOUT_SECONDS:g} seconds for the database write lock while "
+            "other processes write.",
             database_busy(),
         ),
     )

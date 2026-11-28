@@ -593,9 +593,9 @@ def install_error_handlers(app: FastAPI) -> None:
       `version_unsupported`.
     - [`StorageFull`][bxapi.db.StorageFull], raised when a client has reached the limit on its
       stored bytes, sent as 507 `storage_full`.
-    - SQLite's busy and locked errors, raised when another process holds the database's write
-      lock for longer than [`BUSY_TIMEOUT_SECONDS`][bxapi.db.BUSY_TIMEOUT_SECONDS], sent as
-      503 `database_busy` with the header `Retry-After: 1`.
+    - SQLite's busy and locked errors, raised when a statement waits
+      [`BUSY_TIMEOUT_SECONDS`][bxapi.db.BUSY_TIMEOUT_SECONDS] for the database's write lock
+      while other processes write, sent as 503 `database_busy` with the header `Retry-After: 1`.
     - Starlette's `HTTPException`, like the 404 for a path with no route.
     - Any other exception, logged with its traceback and sent as 500 `internal_error` with no
       detail about the cause.
