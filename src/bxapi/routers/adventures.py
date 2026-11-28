@@ -163,8 +163,10 @@ def _stored_info(row: AdventureRow) -> AdventureInfo:
                 VALIDATION_ERROR,
                 "`content_invalid`: osrlib refuses the document: the envelope is malformed, `payload` fails osrlib's "
                 "`Adventure` schema, a monster, item, area, or quest reference is unknown, a gameplay constraint "
-                "fails (such as a treasure type letter outside `A` to `V`), or the adventure's `name` contains a "
-                "control character. Check `detail` and fix the document.",
+                "fails (such as a treasure type letter outside `A` to `V`), a monster ability or spell effect param "
+                'is one that play can\'t use (such as a `breath_weapon` `damage` of `"lots"` or a flag of `"yes"`), '
+                "a number is past its limit (such as a trap's `fall_feet` above 9,999), or the adventure's `name` "
+                "contains a control character. Check `detail` and fix the document.",
             ],
         }
     ),

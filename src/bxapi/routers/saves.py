@@ -105,8 +105,10 @@ def list_saves(
                 VALIDATION_ERROR,
                 "`content_invalid`: osrlib can't load the save document, the embedded adventure fails osrlib's "
                 "checks (such as unknown monster, item, area, or quest references or a treasure type letter outside "
-                "`A` to `V`), the adventure's `name` contains a control character, or `clock.rounds` exceeds "
-                "2^63 - 1. Check `detail` and fix the document.",
+                "`A` to `V`), the saved state is one that play can't use (such as an effect param that play can't "
+                "read, an unknown magic item id, a malformed map key, a party member without an id, or a "
+                "`provisions_day` that isn't the day of `clock_rounds`), the adventure's `name` contains a control "
+                "character, or `clock.rounds` exceeds 2^63 - 1. Check `detail` and fix the document.",
             ],
         }
     ),

@@ -285,6 +285,14 @@ def test_a_party_osrlib_refuses_is_party_invalid(referee: TestClient) -> None:
     assert ok(referee.get("/v1/sessions"))["total"] == 0
 
 
+def test_osrlib_skips_an_id_a_party_document_member_has(referee: TestClient) -> None:
+    first, second = roll_characters()
+    document = party_to_document([first, second.model_copy(update={"id": "character-0001"})])
+    session = ok(referee.post("/v1/sessions", json={"adventure_id": BARROW_ID, "party_document": document}), 201)
+    party = ok(referee.get(f"/v1/sessions/{session['id']}/view"))["party"]
+    assert [member["id"] for member in party] == ["character-0002", "character-0001"]
+
+
 def test_unknown_adventures_and_characters_are_404(referee: TestClient, other: TestClient) -> None:
     ash, _ = store_characters(referee)
     for body, missing, resource in (

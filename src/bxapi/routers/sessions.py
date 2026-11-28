@@ -720,7 +720,10 @@ def send_command(
       `true` also takes a cell of the level the party stands on, in the form `"cell:barrow:1:0,0"`. A usage whose
       `one_target_per_missile` is `true` takes exactly the caster's `missile_counts[spell_id]` targets.
     - **Scrolls (`use_item`):** An identified spell scroll's entry in a member's `inventory` lists the spells left on
-      it in `spells`. Pass one of them as `spell_id`, or leave `spell_id` out to read the first.
+      it in `spells`. Pass one of them as `spell_id`, or leave `spell_id` out to read the first. A scroll whose
+      spell the session's catalog doesn't have, such as a scroll carried in from another adventure, stays in the
+      inventory, and reading it gets `items.scroll.unknown_spell`, with the scroll's instance id in the `item`
+      param, both here and in a battle's `use_item` declaration.
     - **Battle rounds (`resolve_battle_round`):** Include exactly one `BattleDeclaration` in `declarations` for each
       member ID in `encounter.declarers`. Pass `target_group_id` from `encounter.groups[i].id` (such as
       `"group-0001"`) for `attack`, `close`, thrown splash items, and spells whose usage has a `target_group` of
@@ -829,7 +832,11 @@ def preview_battle_round(
     - A close and attack is the same `attack` with `move` set to `"close"`.
     - Each missile weapon the member wields is an `attack` of its own with that `weapon_id`.
     - A spell is a `cast` with `spell_id`, `spell_mode`, and `reversed`. Use `target_group_id` for a spell aimed at a
-      group, and `targets` for one aimed at a member, a monster, or an NPC.
+      group, and `targets` for one aimed at a member, a monster, or an NPC. The preview judges a candidate at one
+      target at a time, so a usage whose `one_target_per_missile` is `true` gets `magic.cast.target_count` at every
+      target when the caster's `missile_counts[spell_id]` is more than 1, such as `magic_missile` cast by a
+      6th-level magic-user with 3 missiles. Judge such a cast as a planned declaration in `declarations`, with all
+      its targets, instead.
     - A potion given to another member, or a touch with an item such as a staff of healing, is a `use_item` with
       `item_id`, at member IDs in `targets`.
     - Handing over an item is a `give_item` with `item_id`, at member IDs in `targets`.
@@ -837,7 +844,9 @@ def preview_battle_round(
     Name `weapon_id` in every `attack` candidate. When you leave it out, the session picks the weapon at the member's
     projected distance to each group, and the answer doesn't say which weapon it judged. A `move` with
     `fighting_withdrawal` or `retreat` can't be a candidate, because it takes no target and can turn the plan into a
-    formation move. Send it in `declarations` instead.
+    formation move. Send it in `declarations` instead. The preview accepts a `turn_undead` whether or not the
+    encounter has undead, and neither the preview nor the player view says ahead of time whether the turn would
+    affect any group.
 
     The response's `candidates` has one `BattleCandidateJudgement` for each candidate, in the order you sent them.
     Its `rejections` maps each target ID to every reason the session would refuse the action there, with the same
@@ -852,7 +861,8 @@ def preview_battle_round(
     move, as `can_hide` is judged. The member's own planned move isn't made first, so a candidate that closes is judged
     from where the member stands now. A candidate's entry reports only its own rejections: a close that would push
     another member's planned close and attack out of the front rank is still accepted, and the other member's
-    rejection shows in the next preview. To send the action the player picks, set the target in the candidate's
+    rejection shows in the next preview. The judgement doesn't say which of the other planned declarations the
+    candidate would make the session refuse. To send the action the player picks, set the target in the candidate's
     declaration and put it in `declarations`, replacing the member's earlier declaration.
 
     A request takes at most 64 candidates and 256 target IDs counted over every candidate's `target_ids`. Split a
@@ -943,9 +953,13 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       the rejections the session would give that `evade` now, and an empty list means it would accept it. Read it to
       enable or disable each choice of a flee menu, and show the reason, such as
       `encounter.evade.nobody_able_to_act` when no living member can act or `encounter.evade.cannot_move` when a
-      member is entangled or overloaded. The map is empty in `battle` mode, where the session refuses every `evade`.
-      While monsters pursue the party, `pursuit_gap_feet` is the distance to the nearest pursuer, and each group's
-      `distance_feet` follows the chase.
+      member can't move. `encounter.evade.cannot_move` has a `reason` param, `"entangled"` or `"overloaded"`, and
+      a `character` param with the first member in marching order that the reason applies to. The map is empty in
+      `battle` mode, where the session refuses every `evade`. While monsters pursue the party, `pursuit_gap_feet`
+      is the distance to the nearest pursuer, and each group's `distance_feet` follows the chase. A group's
+      `pursuing` is `true` while it chases the party. A group that stops pursuing, such as one that fell more than
+      120' behind, stays in `groups` with `pursuing` set to `false` and a `distance_feet` that grows as the party
+      flees. Your client decides from `pursuing` and `distance_feet` whether to show such a group.
     - `journal` and `quests`: discovered journal entries and active or completed quests.
     - `supplies`: how long the party's light and food last, in rounds and days, so a client can show "light left"
       and "food left" without counting items. `light_reserve_usable` says whether the party has what a

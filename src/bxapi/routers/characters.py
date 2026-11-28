@@ -267,14 +267,6 @@ def _unused_roll(db: Database, client: str, roll_id: str) -> AbilityRollRow:
     return roll
 
 
-def _derived(character: Character) -> DerivedValues:
-    try:
-        return derive(character)
-    except ValueError as error:
-        # A document can pass osrlib's model and still refer to an item osrlib doesn't have.
-        raise invalid("content_invalid", f"osrlib can't compute the character's values: {error}") from error
-
-
 def _stored(row: CharacterDocumentRow, character: Character, derived: DerivedValues) -> StoredCharacter:
     return StoredCharacter(
         id=row.id,
@@ -288,8 +280,7 @@ def _stored(row: CharacterDocumentRow, character: Character, derived: DerivedVal
 
 
 def _store(db: Database, client: str, character: Character, roll_id: str | None = None) -> StoredCharacter:
-    # The derived values come first, so the server never stores a character that osrlib can't compute them for.
-    derived = _derived(character)
+    derived = derive(character)
     name, class_id, level, max_hp = character.name, character.class_id, character.level, character.max_hp
     document = character.to_document()
     if roll_id is None:
@@ -527,7 +518,7 @@ def preview_character(
     roll = _unused_roll(_db(request), principal.client, roll_id)
     method = ability_score_method(roll.ability_score_method)
     previewed = character_from_roll(body, roll.seed, scores_from_json(roll.scores), method)
-    return CharacterPreview(character=previewed.character, derived=_derived(previewed.character), rolls=previewed.rolls)
+    return CharacterPreview(character=previewed.character, derived=derive(previewed.character), rolls=previewed.rolls)
 
 
 @router.post(
@@ -595,10 +586,11 @@ def create_character(request: Request, principal: CurrentPrincipal, body: Charac
             409: [_VERSION_UNSUPPORTED],
             422: [
                 VALIDATION_ERROR,
-                "`content_invalid`: The body isn't a valid character document, osrlib refuses the character or "
-                "cannot compute derived stats (such as an unknown item id), `stat_modifiers` is non-empty, a "
-                "condition has an `effect_id`, `max_hp` exceeds 2^63 - 1, or `name` contains a control character. "
-                "Check `detail` and fix the document.",
+                "`content_invalid`: The body isn't a valid character document, osrlib refuses the character (such "
+                "as a magic item id osrlib doesn't have, or a custom class ability param that play can't read, like "
+                'a `chance_in_six` of `"two"`), `stat_modifiers` is non-empty, a condition has an `effect_id`, '
+                "`max_hp` exceeds 2^63 - 1, or `name` contains a control character. Check `detail` and fix the "
+                "document.",
             ],
         }
     ),
@@ -705,7 +697,7 @@ def get_character(request: Request, principal: CurrentPrincipal, character_id: C
     if row is None:
         raise not_found("character", character_id)
     character = Character.from_document(row.document)
-    return _stored(row, character, _derived(character))
+    return _stored(row, character, derive(character))
 
 
 @router.delete(
@@ -751,5 +743,5 @@ def generate_character(body: GenerateCharacterRequest) -> GeneratedCharacterResp
     seed = seed_or_draw(body.seed)
     generated = roll_character(body, seed)
     return GeneratedCharacterResponse(
-        seed=seed, character=generated.character, derived=_derived(generated.character), rolls=generated.rolls
+        seed=seed, character=generated.character, derived=derive(generated.character), rolls=generated.rolls
     )

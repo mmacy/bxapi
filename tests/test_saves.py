@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from osrlib.core.character import party_to_document
 from osrlib.core.events import Visibility
 from osrlib.crawl.interpreter import Interpreter
+from osrlib.errors import ContentValidationError
 from osrlib.persistence import load_game, save_game
 from osrlib.versioning import SCHEMA_VERSION
 
@@ -263,7 +264,8 @@ def test_import_refuses_an_adventure_osrlib_refuses(referee: TestClient) -> None
     document = save_game(Oracle(roll_characters()).game)
     broken = json.loads(json.dumps(document).replace('"template_id": "goblin"', '"template_id": "no_such_monster"'))
     assert broken != document
-    load_game(copy.deepcopy(broken))
+    with pytest.raises(ContentValidationError, match="no_such_monster"):
+        load_game(copy.deepcopy(broken))
     found = problem(referee.post("/v1/saves/import", json=broken), 422, "content_invalid")
     assert "no_such_monster" in found["detail"]
     assert ok(referee.get("/v1/saves"))["total"] == 0
