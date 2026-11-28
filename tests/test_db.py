@@ -68,14 +68,26 @@ def _set_start(barrier: Any) -> None:
 
 
 def _increment_until_done(path: str, session_id: str, attempts: int) -> int:
-    """Read the revision and try to advance it, `attempts` times. Return how many writes won."""
+    """Read the revision and try to advance it, `attempts` times. Return how many writes won.
+
+    A write that waits longer than the busy timeout for the write lock counts as a write that lost.
+    SQLite's busy handler sleeps up to 100 ms between tries, so on a machine with slow commits a
+    writer that has waited a while can lose the lock to the other processes for 5 seconds. The
+    caller's check that the revision equals the number of wins still fails if such a write changed
+    the row. Only the plain `SQLITE_BUSY` code counts as a loss. An extended code such as
+    `SQLITE_BUSY_SNAPSHOT`, which SQLite returns without waiting, fails the test.
+    """
     db = Database(path)
     won = 0
     _start.wait()
     for _ in range(attempts):
         revision = db.get_session_revision(ME, session_id)
         assert revision is not None
-        won += _advance(db, ME, session_id, revision)
+        try:
+            won += _advance(db, ME, session_id, revision)
+        except sqlite3.OperationalError as error:
+            if error.sqlite_errorcode != sqlite3.SQLITE_BUSY:
+                raise
     db.close()
     return won
 

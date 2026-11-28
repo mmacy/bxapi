@@ -517,8 +517,8 @@ _SHARED_ERRORS = problem_responses(
         ],
         500: [INTERNAL_ERROR],
         503: [
-            "`database_busy`: Another process held the SQLite write lock for more than 5 seconds. Wait the 1 second "
-            "in the `Retry-After` header and retry."
+            "`database_busy`: The server waited 5 seconds for the SQLite write lock while other processes wrote. "
+            "Wait the 1 second in the `Retry-After` header and retry."
         ],
     }
 )
