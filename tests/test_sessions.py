@@ -27,7 +27,7 @@ from osrlib.crawl.session import GameSession
 from osrlib.crawl.triggers import AreaEnteredPattern, TriggerSpec
 from osrlib.data import load_classes, load_spells
 from osrlib.messages import format_message
-from osrlib.persistence import load_game
+from osrlib.persistence import load_game, save_game
 from osrlib.versioning import SCHEMA_VERSION, engine_version
 
 from bxapi.adventures import adventure_document, builtin_adventures
@@ -39,6 +39,7 @@ from bxapi.session_manager import MAX_PARTY_SIZE, SessionManager, session_busy, 
 from bxapi.settings import Settings
 
 from .conftest import REFEREE_KEY, bearer, problem_without_id
+from .test_characters import two_list_caster
 
 BARROW_ID = "builtin-barrow"
 BARROW = builtin_adventures()[BARROW_ID].adventure
@@ -1176,3 +1177,73 @@ def test_the_interpreter_runs_once_after_a_reload_a_restore_and_an_import(
     imported = ok(client.post("/v1/saves/import", json=document), 201)
     from_import = ok(client.post(f"/v1/saves/{imported['id']}/restore"), 201)
     check_loop(client, from_import["id"], Oracle.loaded(document), evict=evict)
+
+
+# What osrlib refuses reaches the client as osrlib reports it
+
+
+def test_a_party_document_osrlib_refuses_is_content_invalid(referee: TestClient) -> None:
+    party: dict[str, Any] = party_to_document(roll_characters())
+    party["payload"]["characters"].append(two_list_caster()["payload"])
+    refused = problem(
+        referee.post("/v1/sessions", json={"adventure_id": BARROW_ID, "party_document": party}), 422, "content_invalid"
+    )
+    assert "at most one divine_magic or arcane_magic" in refused["detail"]
+    assert ok(referee.get("/v1/sessions"))["total"] == 0
+
+
+SPAWN = {"command_type": "spawn_monsters", "template_id": "goblin", "count_fixed": 2, "distance_feet": 30}
+
+
+def test_a_referee_cannot_open_an_encounter_in_town_or_after_the_game_ends(referee: TestClient) -> None:
+    session = start(referee)
+    refused = send(referee, session["id"], SPAWN)
+    assert (refused["accepted"], refused["rejections"][0]["code"]) == (False, "session.command.wrong_mode")
+    ended = save_game(Oracle(roll_characters()).game)
+    ended["payload"]["mode"] = "game_over"
+    imported = ok(referee.post("/v1/saves/import", json=ended), 201)
+    restored = ok(referee.post(f"/v1/saves/{imported['id']}/restore"), 201)
+    assert restored["ended"]
+    refused = send(referee, restored["id"], SPAWN)
+    assert (refused["accepted"], refused["rejections"][0]["code"]) == (False, "session.command.wrong_mode")
+
+
+@pytest.mark.parametrize(
+    ("command", "code"),
+    [
+        (
+            {"command_type": "purchase_healing", "service": "cure_disease", "spell_mode": "kill_green_slime"},
+            "town.healing.mode_not_offered",
+        ),
+        (
+            {"command_type": "purchase_healing", "service": "cure_disease", "spell_mode": "nope"},
+            "magic.cast.unknown_mode",
+        ),
+    ],
+)
+def test_a_temple_usage_osrlib_refuses_is_a_rejection(
+    player: TestClient, referee: TestClient, command: dict[str, Any], code: str
+) -> None:
+    session = start(referee)
+    before = state(player, session["id"])
+    command = command | {"character_id": "character-0001"}
+    refused = send(player, session["id"], command)
+    assert refused == Oracle(roll_characters()).execute(command)
+    assert (refused["accepted"], refused["rejections"][0]["code"]) == (False, code)
+    assert state(player, session["id"]) == before
+
+
+def test_a_temple_purchase_names_its_usage(player: TestClient, referee: TestClient) -> None:
+    session = start(referee)
+    view = ok(player.get(f"/v1/sessions/{session['id']}/view"))
+    usages = view["town_healing_mode_rejections"]["character-0001"]["cure_light_wounds"]
+    assert set(usages) == set(view["town_healing_mode_names"]["cure_light_wounds"]) == {"heal", "cure_paralysis"}
+    command = {
+        "command_type": "purchase_healing",
+        "character_id": "character-0001",
+        "service": "cure_light_wounds",
+        "spell_mode": "cure_paralysis",
+    }
+    refused = send(player, session["id"], command)
+    assert refused["rejections"] == usages["cure_paralysis"]
+    assert refused["rejections"][0]["params"]["reason"] == "not_paralysed"

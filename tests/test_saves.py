@@ -269,6 +269,67 @@ def test_import_refuses_an_adventure_osrlib_refuses(referee: TestClient) -> None
     assert ok(referee.get("/v1/saves"))["total"] == 0
 
 
+def in_the_barrow() -> dict[str, Any]:
+    """Return the save document of a game whose party stands at the barrow's entrance."""
+    oracle = Oracle(roll_characters())
+    assert oracle.execute(ENTER)["accepted"]
+    return save_game(oracle.game)
+
+
+def nowhere(payload: dict[str, Any]) -> None:
+    payload["dungeon_state"]["location"]["dungeon_id"] = "nowhere"
+
+
+def off_the_grid(payload: dict[str, Any]) -> None:
+    payload["dungeon_state"]["location"]["position"] = [99, 99]
+
+
+def encounter_without_an_encounter(payload: dict[str, Any]) -> None:
+    payload["mode"] = "encounter"
+
+
+def battle_without_a_battle(payload: dict[str, Any]) -> None:
+    payload["mode"] = "battle"
+
+
+SAVES_OSRLIB_REFUSES = [nowhere, off_the_grid, encounter_without_an_encounter, battle_without_a_battle]
+"""Changes that make a save's state one that `load_game` refuses, such as a party location the adventure lacks."""
+
+
+@pytest.mark.parametrize("damage", SAVES_OSRLIB_REFUSES)
+def test_import_refuses_a_state_the_adventure_cannot_reach(
+    referee: TestClient, damage: Callable[[dict[str, Any]], None]
+) -> None:
+    document = in_the_barrow()
+    damage(document["payload"])
+    found = problem(referee.post("/v1/saves/import", json=document), 422, "content_invalid")
+    assert "failed validation" in found["detail"]
+    assert ok(referee.get("/v1/saves"))["total"] == 0
+
+
+@pytest.mark.parametrize("damage", SAVES_OSRLIB_REFUSES)
+def test_a_stored_session_and_save_whose_state_osrlib_refuses_are_unreadable(
+    player: TestClient, referee: TestClient, keyed_settings: Settings, damage: Callable[[dict[str, Any]], None]
+) -> None:
+    # A database can have such a state only if someone edited it, because osrlib never writes one.
+    session_id = entered(referee)
+    created = save(referee, session_id)
+    document = in_the_barrow()
+    damage(document["payload"])
+    with sqlite3.connect(keyed_settings.database) as connection:
+        connection.execute("UPDATE saves SET document = ? WHERE id = ?", (json.dumps(document), created["id"]))
+        connection.execute(
+            "UPDATE sessions SET document = ?, revision = revision + 1 WHERE id = ?", (json.dumps(document), session_id)
+        )
+    problem(referee.post(f"/v1/saves/{created['id']}/restore"), 500, "session_unreadable")
+    for response in (
+        player.get(f"/v1/sessions/{session_id}/view"),
+        player.post(f"/v1/sessions/{session_id}/commands", json=EAST),
+    ):
+        problem(response, 500, "session_unreadable")
+    assert ok(referee.get("/v1/sessions"))["total"] == 1
+
+
 def test_import_refuses_a_clock_the_database_cannot_store(referee: TestClient) -> None:
     document = save_game(Oracle(roll_characters()).game)
     document["payload"]["clock_rounds"] = 10**30

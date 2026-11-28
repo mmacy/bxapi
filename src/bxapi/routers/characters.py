@@ -681,7 +681,16 @@ def list_characters(request: Request, principal: CurrentPrincipal, page: PageQue
     summary="Get a stored character",
     response_description="Stored character with computed `derived` values.",
     responses=problem_responses(
-        {404: ["`not_found`: Your client has no character with this id. `GET /v1/characters` lists your characters."]}
+        {
+            404: [
+                "`not_found`: Your client has no character with this id. `GET /v1/characters` lists your characters."
+            ],
+            422: [
+                "`content_invalid`: The server's osrlib refuses the stored character, which an older osrlib version "
+                "accepted, such as a character whose custom class casts from two spell lists. `detail` has osrlib's "
+                "reason. Delete the character, and import a fixed document via `POST /v1/characters/import`."
+            ],
+        }
     ),
 )
 def get_character(request: Request, principal: CurrentPrincipal, character_id: CharacterId) -> StoredCharacter:
