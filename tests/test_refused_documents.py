@@ -1,0 +1,315 @@
+"""Documents that osrlib refuses when it loads them, on every route that takes one.
+
+osrlib 2.13.0 refuses at load a document whose content would raise during play: a monster ability, a class
+ability, a spell effect, or a saved effect param that play can't read, a flag that is neither true nor false, a
+number with no sensible upper limit, and a save whose state refers to something play can't find. Each test sends
+one such document to a route and checks that the client gets 422 `content_invalid`, or, for a stored row that a
+client can't write, 500 `session_unreadable` or 422 `content_invalid` as `docs/spec.md` describes.
+"""
+
+import copy
+import json
+import sqlite3
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from osrlib.core.character import party_to_document
+from osrlib.data import load_classes, load_monsters, load_spells
+from osrlib.persistence import save_game
+
+from bxapi.adventures import builtin_adventures
+from bxapi.settings import Settings
+
+from .test_characters import FIGHTER, two_list_caster
+from .test_saves import entered, in_the_barrow, save
+from .test_sessions import BARROW_ID, EAST, ENTER, Oracle, ok, problem, roll_characters
+
+type Change = Callable[[dict[str, Any]], None]
+"""A change to a document's payload, in place."""
+
+
+def barrow_document() -> dict[str, Any]:
+    return copy.deepcopy(dict(builtin_adventures()[BARROW_ID].document))
+
+
+# Adventure payloads
+
+
+def add_monster(base: str, change: Callable[[dict[str, Any]], None]) -> Change:
+    """Return a change that adds a copy of a bundled monster, changed, to an adventure payload."""
+
+    def apply(payload: dict[str, Any]) -> None:
+        monster: dict[str, Any] = load_monsters().get(base).model_dump(mode="json") | {"id": f"bog_{base}"}
+        change(monster)
+        payload["monsters"] = [*payload.get("monsters", []), monster]
+
+    return apply
+
+
+def ability_param(tag: str, key: str, value: object) -> Callable[[dict[str, Any]], None]:
+    def change(monster: dict[str, Any]) -> None:
+        ability = next(ability for ability in monster["abilities"] if ability["tag"] == tag)
+        ability["params"][key] = value
+
+    return change
+
+
+def attack_count(count: int) -> Callable[[dict[str, Any]], None]:
+    def change(monster: dict[str, Any]) -> None:
+        monster["attacks"][0]["attacks"][0]["count"] = count
+
+    return change
+
+
+def add_spell(base: str, key: str, value: object) -> Change:
+    """Return a change that adds a copy of a built-in spell whose first usage has one param changed."""
+
+    def apply(payload: dict[str, Any]) -> None:
+        spell: dict[str, Any] = load_spells().get(base).model_dump(mode="json") | {"id": f"bog_{base}"}
+        spell["name"] = f"Bog {spell['name']}"
+        spell["modes"][0]["effect"]["params"][key] = value
+        payload["spells"] = [*payload.get("spells", []), spell]
+
+    return apply
+
+
+def deep_pit(payload: dict[str, Any]) -> None:
+    pit = {"kind": "room", "trigger": "enter", "affects": "party", "effect": {"fall_feet": 10_000}}
+    payload["dungeons"][0]["levels"][0]["areas"][0]["trap"] = pit
+
+
+ADVENTURES_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
+    "breath damage": (add_monster("black_dragon", ability_param("breath_weapon", "damage", "lots")), "damage"),
+    "breath uses per day": (
+        add_monster("black_dragon", ability_param("breath_weapon", "uses_per_day", "three")),
+        "uses_per_day",
+    ),
+    "spell effect param": (add_spell("magic_missile", "missiles_base", "many"), "missiles_base"),
+    "spell effect flag": (add_spell("feeblemind", "permanent", "yes"), "permanent"),
+    "monster ability flag": (
+        add_monster("ghoul", ability_param("paralysis", "attacks_others", "yes")),
+        "attacks_others",
+    ),
+    "fall of 10,000 feet": (deep_pit, "fall_feet"),
+    "101 attacks": (add_monster("goblin", attack_count(101)), "less than or equal to 100"),
+}
+"""Changes to an adventure payload that osrlib refuses when it loads it, and a part of the reason it gives."""
+
+ADVENTURE_CASES = pytest.mark.parametrize(
+    ("change", "reason"), ADVENTURES_OSRLIB_REFUSES.values(), ids=ADVENTURES_OSRLIB_REFUSES.keys()
+)
+
+
+@ADVENTURE_CASES
+def test_an_adventure_osrlib_refuses_is_content_invalid(player: TestClient, change: Change, reason: str) -> None:
+    document = barrow_document()
+    change(document["payload"])
+    refused = problem(player.post("/v1/adventures", json=document), 422, "content_invalid")
+    assert reason in refused["detail"]
+    checked = ok(player.post("/v1/adventures/validate", json=document))
+    assert (checked["valid"], checked["code"]) == (False, "content_invalid")
+    assert reason in checked["detail"]
+    assert ok(player.get("/v1/adventures"))["total"] == len(builtin_adventures())
+
+
+@ADVENTURE_CASES
+def test_a_save_whose_adventure_osrlib_refuses_is_content_invalid(
+    referee: TestClient, change: Change, reason: str
+) -> None:
+    document = in_the_barrow()
+    change(document["payload"]["adventure"])
+    refused = problem(referee.post("/v1/saves/import", json=document), 422, "content_invalid")
+    assert reason in refused["detail"]
+    assert ok(referee.get("/v1/saves"))["total"] == 0
+
+
+@ADVENTURE_CASES
+def test_a_stored_adventure_osrlib_refuses_is_content_invalid(
+    referee: TestClient, keyed_settings: Settings, change: Change, reason: str
+) -> None:
+    # An earlier osrlib accepted each of these adventures, so a database can have one.
+    stored = ok(referee.post("/v1/adventures", json=barrow_document()), 201)
+    document = barrow_document()
+    change(document["payload"])
+    with sqlite3.connect(keyed_settings.database) as connection:
+        connection.execute("UPDATE adventures SET document = ? WHERE id = ?", (json.dumps(document), stored["id"]))
+    characters = [ok(referee.post("/v1/characters", json=FIGHTER), 201)["id"]]
+    body = {"adventure_id": stored["id"], "character_ids": characters}
+    refused = problem(referee.post("/v1/sessions", json=body), 422, "content_invalid")
+    assert reason in refused["detail"]
+    assert ok(referee.get("/v1/sessions"))["total"] == 0
+
+
+# Character payloads
+
+
+def class_ability_param(payload: dict[str, Any]) -> None:
+    detection = next(ability for ability in load_classes().get("dwarf").abilities if ability.tag == "detect_room_traps")
+    payload["custom_class"]["abilities"].append(
+        detection.model_dump(mode="json") | {"params": {"chance_in_six": "two"}}
+    )
+
+
+def unknown_magic_item(payload: dict[str, Any]) -> None:
+    payload["inventory"]["items"].append(
+        {"instance_type": "magic_item", "instance_id": "magic-item-0099", "template_id": "no_such_sword"}
+    )
+
+
+CHARACTERS_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
+    "class ability param": (class_ability_param, "chance_in_six"),
+    "unknown magic item": (unknown_magic_item, "no_such_sword"),
+}
+"""Changes to a character payload with a custom class that osrlib refuses when it loads it, and a part of the
+reason it gives."""
+
+CHARACTER_CASES = pytest.mark.parametrize(
+    ("change", "reason"), CHARACTERS_OSRLIB_REFUSES.values(), ids=CHARACTERS_OSRLIB_REFUSES.keys()
+)
+
+
+def refused_character(change: Change) -> dict[str, Any]:
+    """Return the document of a character with a custom class, changed."""
+    document = two_list_caster()
+    document["payload"]["custom_class"]["abilities"].pop()
+    change(document["payload"])
+    return document
+
+
+@CHARACTER_CASES
+def test_a_character_osrlib_refuses_is_content_invalid(referee: TestClient, change: Change, reason: str) -> None:
+    document = refused_character(change)
+    refused = problem(referee.post("/v1/characters/import", json=document), 422, "content_invalid")
+    assert reason in refused["detail"]
+    party = party_to_document([]) | {"payload": {"characters": [document["payload"]]}}
+    refused = problem(
+        referee.post("/v1/sessions", json={"adventure_id": BARROW_ID, "party_document": party}), 422, "content_invalid"
+    )
+    assert reason in refused["detail"]
+    saved = in_the_barrow()
+    member = saved["payload"]["party"]["members"][0]
+    member["class_id"], member["custom_class"] = document["payload"]["class_id"], document["payload"]["custom_class"]
+    change(member)
+    refused = problem(referee.post("/v1/saves/import", json=saved), 422, "content_invalid")
+    assert reason in refused["detail"]
+    assert ok(referee.get("/v1/characters"))["total"] == 0
+    assert ok(referee.get("/v1/sessions"))["total"] == 0
+    assert ok(referee.get("/v1/saves"))["total"] == 0
+
+
+@CHARACTER_CASES
+def test_a_stored_character_osrlib_refuses_is_content_invalid(
+    referee: TestClient, keyed_settings: Settings, change: Change, reason: str
+) -> None:
+    # An earlier osrlib accepted each of these characters, so a database can have one.
+    stored = ok(referee.post("/v1/characters", json=FIGHTER), 201)
+    with sqlite3.connect(keyed_settings.database) as connection:
+        connection.execute(
+            "UPDATE characters SET document = ? WHERE id = ?", (json.dumps(refused_character(change)), stored["id"])
+        )
+    for response in (
+        referee.get(f"/v1/characters/{stored['id']}"),
+        referee.post("/v1/sessions", json={"adventure_id": BARROW_ID, "character_ids": [stored["id"]]}),
+    ):
+        assert reason in problem(response, 422, "content_invalid")["detail"]
+    assert ok(referee.get("/v1/sessions"))["total"] == 0
+
+
+# Save payloads
+
+
+def add_effect(kind: str, params: dict[str, object]) -> Change:
+    """Return a change that puts an effect with the given params on the first party member."""
+
+    def apply(payload: dict[str, Any]) -> None:
+        effect = {
+            "effect_id": "effect-0099",
+            "definition": {"kind": kind, "params": params},
+            "target_ref": payload["party"]["members"][0]["id"],
+            "attached_round": 0,
+        }
+        payload["ledger"]["effects"].append(effect)
+
+    return apply
+
+
+def bad_map_key(payload: dict[str, Any]) -> None:
+    payload["dungeon_state"]["explored"]["barrow"] = [[0, 0]]
+
+
+def member_without_id(payload: dict[str, Any]) -> None:
+    payload["party"]["members"][0]["id"] = None
+
+
+def members_with_one_id(payload: dict[str, Any]) -> None:
+    payload["party"]["members"][1]["id"] = payload["party"]["members"][0]["id"]
+
+
+def exploring_in_town(payload: dict[str, Any]) -> None:
+    payload["dungeon_state"]["location"] = {"kind": "town"}
+
+
+def provisions_day_off_the_clock(payload: dict[str, Any]) -> None:
+    payload["exploration"]["provisions_day"] = payload["exploration"]["provisions_day"] + 5
+
+
+SAVES_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
+    "saved effect param": (add_effect("light", {"light_radius_feet": "far"}), "light_radius_feet"),
+    "saved effect flag": (add_effect("darkness", {"blocks_infravision": "yes"}), "blocks_infravision"),
+    "unknown magic item": (lambda payload: unknown_magic_item(payload["party"]["members"][0]), "no_such_sword"),
+    "map key": (bad_map_key, "{dungeon}:{level}"),
+    "member without an id": (member_without_id, "has no id"),
+    "two members with one id": (members_with_one_id, "more than one member"),
+    "provisions day": (provisions_day_off_the_clock, "provisions_day"),
+    "exploring in town": (exploring_in_town, "isn't in a dungeon"),
+}
+"""Changes to a save payload that osrlib refuses when it loads it, and a part of the reason it gives."""
+
+SAVE_CASES = pytest.mark.parametrize(
+    ("change", "reason"), SAVES_OSRLIB_REFUSES.values(), ids=SAVES_OSRLIB_REFUSES.keys()
+)
+
+
+@SAVE_CASES
+def test_a_save_osrlib_refuses_is_content_invalid(referee: TestClient, change: Change, reason: str) -> None:
+    document = in_the_barrow()
+    change(document["payload"])
+    refused = problem(referee.post("/v1/saves/import", json=document), 422, "content_invalid")
+    assert reason in refused["detail"]
+    assert ok(referee.get("/v1/saves"))["total"] == 0
+
+
+def test_a_save_whose_encounter_names_a_missing_monster_is_content_invalid(referee: TestClient) -> None:
+    oracle = Oracle(roll_characters())
+    for command in (ENTER, EAST, EAST):
+        assert oracle.execute(command)["accepted"]
+    document = save_game(oracle.game)
+    assert document["payload"]["mode"] == "encounter"
+    document["payload"]["encounter"]["groups"][0]["monster_ids"].append("monster-0999")
+    refused = problem(referee.post("/v1/saves/import", json=document), 422, "content_invalid")
+    assert "monster-0999" in refused["detail"]
+
+
+@SAVE_CASES
+def test_a_stored_save_osrlib_refuses_is_unreadable(
+    player: TestClient, referee: TestClient, keyed_settings: Settings, change: Change, reason: str
+) -> None:
+    # A database can have such a save only if someone edited it, or if an earlier osrlib wrote it.
+    session_id = entered(referee)
+    created = save(referee, session_id)
+    document = in_the_barrow()
+    change(document["payload"])
+    with sqlite3.connect(keyed_settings.database) as connection:
+        connection.execute("UPDATE saves SET document = ? WHERE id = ?", (json.dumps(document), created["id"]))
+        connection.execute(
+            "UPDATE sessions SET document = ?, revision = revision + 1 WHERE id = ?", (json.dumps(document), session_id)
+        )
+    problem(referee.post(f"/v1/saves/{created['id']}/restore"), 500, "session_unreadable")
+    for response in (
+        player.get(f"/v1/sessions/{session_id}/view"),
+        player.post(f"/v1/sessions/{session_id}/commands", json=EAST),
+    ):
+        unreadable = problem(response, 500, "session_unreadable")
+        assert reason not in unreadable["detail"]

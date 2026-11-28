@@ -1046,7 +1046,7 @@ def test_a_name_of_spaces_is_kept_as_osrlib_keeps_it(player: TestClient) -> None
     assert stored.json()["character"]["name"] == "   "
 
 
-# Imports that osrlib's model accepts but the server refuses
+# Imports the server refuses
 
 
 def magic_item(template_id: str, **fields: Any) -> dict[str, Any]:
@@ -1070,12 +1070,14 @@ def magic_armour_id() -> str:
         ("worn_armour", magic_item(magic_armour_id(), base_item_id="no_such_armour")),
     ],
 )
-def test_an_import_osrlib_cant_compute_values_for_stores_nothing(referee: TestClient, slot: str, value: Any) -> None:
+def test_an_import_with_an_item_osrlib_lacks_stores_nothing(referee: TestClient, slot: str, value: Any) -> None:
     document: dict[str, Any] = osrlib_character(4).character.to_document()
     document["payload"]["inventory"][slot] = value
-    Character.from_document(document)
+    with pytest.raises(ContentValidationError, match="unknown"):
+        Character.from_document(document)
     response = referee.post("/v1/characters/import", json=document)
     assert (response.status_code, response.json()["code"]) == (422, "content_invalid")
+    assert "unknown" in response.json()["detail"]
     assert referee.get("/v1/characters").json()["total"] == 0
 
 

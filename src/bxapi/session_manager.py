@@ -122,8 +122,9 @@ class _Slot:
 def validate_loaded_adventure(game: GameSession) -> None:
     """Run osrlib's checks on the adventure in a loaded save, the checks `GameSession.new` runs on a new game.
 
-    osrlib's `load_game` doesn't check the references the adventure makes, so a save whose adventure refers to an
-    unknown monster loads, and fails only when play reaches that monster.
+    osrlib's `load_game` runs only the checks of `validate_adventure` that play depends on. A save whose adventure
+    breaks an authoring rule that play tolerates, such as an area with no cell of its own, loads, and this function
+    refuses it as an upload would.
 
     Args:
         game: A session from `load_game`.
@@ -312,13 +313,18 @@ class SessionManager:
         Raises:
             ApiError: With status 422 and the code `party_invalid`, if the party has more than
                 [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE] members, or if two
-                members end up with the same id. osrlib keeps an id a member already has. So two
-                copies of one character with an id would collide, and so would a character whose
-                id matches one that osrlib assigns. A command identifies a party member by id.
+                members arrive with the same id, like two copies of one character with an id. osrlib
+                keeps an id a member already has, and skips it when it assigns ids to the others. A
+                command identifies a party member by id.
             osrlib.errors.ContentValidationError: If `GameSession.new` refuses the adventure.
         """
         if len(party.members) > MAX_PARTY_SIZE:
             raise invalid("party_invalid", f"A party on this server has at most {MAX_PARTY_SIZE} members.")
+        # osrlib raises ContentValidationError for two members with one id, and the API reports a party it can't
+        # form as party_invalid.
+        member_ids = [member.id for member in party.members if member.id is not None]
+        if len(set(member_ids)) != len(member_ids):
+            raise invalid("party_invalid", "Two characters in the party have the same id.")
         game = GameSession.new(
             party,
             adventure,
@@ -326,9 +332,6 @@ class SessionManager:
             ruleset=ruleset,
             player_handle_key=secrets.token_bytes(32),
         )
-        member_ids = [member.id for member in game.party.members]
-        if len(set(member_ids)) != len(member_ids):
-            raise invalid("party_invalid", "Two characters in the party have the same id.")
         return self._store_new(client, name=name, adventure_id=adventure_id, game=game)
 
     def restore(self, client: str, *, name: str | None, adventure_id: str | None, game: GameSession) -> SessionRow:
