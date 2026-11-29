@@ -830,10 +830,7 @@ def send_command(
     "new member's id when osrlib accepts it (`accepted: false` with `rejections` when osrlib refuses it).",
     responses=problem_responses(
         {
-            403: [
-                "`referee_required`: A player called this operation, which needs a `referee` key, or passed "
-                "`visibility=referee`. Nothing ran."
-            ],
+            403: ["`referee_required`: A player called this operation, which needs a `referee` key. Nothing ran."],
             404: [
                 _NOT_FOUND,
                 "`not_found`: Your client has no stored character with `character_id` (`resource` is `character`). "
@@ -884,7 +881,6 @@ def add_session_member(
     `POST /v1/sessions/{session_id}/commands`. Send an `Idempotency-Key` or pass `expected_revision` to retry safely
     after a lost connection.
     """
-    _require_visibility(visibility, principal)
     row = _db(request).get_character(principal.client, body.character_id)
     if row is None:
         raise not_found("character", body.character_id)
