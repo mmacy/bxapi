@@ -231,8 +231,8 @@ doesn't exist.
 ## Refused commands
 
 A command that the B/X rules forbid isn't an HTTP error. `POST /v1/sessions/{session_id}/commands`
-returns 200 with `accepted` set to `false` and osrlib's `rejections`, and the session doesn't
-change. An HTTP 4xx or 5xx status means the request itself failed.
+and `POST /v1/sessions/{session_id}/members` return 200 with `accepted` set to `false` and osrlib's
+`rejections`, and the session doesn't change. An HTTP 4xx or 5xx status means the request itself failed.
 
 ## Errors
 
@@ -448,7 +448,8 @@ progress: a party of characters playing a copy of an adventure from `town` until
 5. Repeat steps 2 to 4 until `ended` is `true`.
 
 `GET /v1/sessions/{session_id}/events` pages through the event log after a reconnect, and
-`GET /v1/sessions/{session_id}/referee-view` returns the full game state to a referee.
+`GET /v1/sessions/{session_id}/referee-view` returns the full game state to a referee, and
+`POST /v1/sessions/{session_id}/members` lets a referee add one of your stored characters to the party.
 `POST /v1/sessions/{session_id}/saves` snapshots the session into a save that
 `POST /v1/saves/{save_id}/restore` can branch from. `GET /v1/sessions` lists your sessions,
 `GET /v1/sessions/{session_id}` reads session metadata, `PATCH /v1/sessions/{session_id}` renames a

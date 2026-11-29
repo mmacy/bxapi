@@ -273,6 +273,7 @@ def shared_problems() -> tuple[SharedProblem, ...]:
                 "['arcane_magic', 'divine_magic']",
             ),
             "get_character",
+            "add_session_member",
         ),
         shared(
             "storage_full",

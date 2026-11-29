@@ -19,7 +19,14 @@ from osrlib.core.spells import SpellTemplate
 from osrlib.core.validation import Rejection
 from osrlib.crawl import battle
 from osrlib.crawl.battle import BattleCandidate, BattleRoundPreview
-from osrlib.crawl.commands import ALL_COMMAND_CLASSES, AnyCommand, BattleDeclaration, Command, SessionMode
+from osrlib.crawl.commands import (
+    ALL_COMMAND_CLASSES,
+    AddMember,
+    AnyCommand,
+    BattleDeclaration,
+    Command,
+    SessionMode,
+)
 from osrlib.crawl.events import AnyEvent
 from osrlib.crawl.party import Party
 from osrlib.crawl.session import GameSession
@@ -54,6 +61,7 @@ __all__ = [
     "MAX_PREVIEW_CANDIDATES",
     "MAX_PREVIEW_CANDIDATE_TARGETS",
     "NAME_MAX_LENGTH",
+    "AddSessionMemberRequest",
     "BattleRoundPreviewRequest",
     "Clock",
     "CommandChoice",
@@ -118,6 +126,34 @@ VisibilityQuery = Annotated[
         "player-visible events, whereas `referee` returns both player and referee events (`referee` role required)."
     ),
 ]
+ExpectedRevisionQuery = Annotated[
+    int | None,
+    Query(
+        ge=0,
+        description="Require the session to be at this exact `revision` (0 or greater) before running the "
+        "command. Returns 409 `revision_conflict` if another command was already accepted. Omit to run at the "
+        "current revision.",
+    ),
+]
+IncludeQuery = Annotated[
+    Literal["view"] | None,
+    Query(
+        description="Pass `view` to include the updated `PlayerView` in the response's `view` field, built while "
+        "still holding the session lock at the returned `revision` (replacing a separate "
+        "`GET /v1/sessions/{session_id}/view` call). Omit to leave `view` out of the response.",
+    ),
+]
+_REVISION_CONFLICT = (
+    "`revision_conflict`: `expected_revision` doesn't match the session's current `revision` (reported in "
+    "`revision`). Nothing ran. Refresh `GET /v1/sessions/{session_id}/view` before deciding whether to send a new "
+    "command."
+)
+_COMMAND_BUSY = (
+    "`session_busy`: The request waited more than 5 seconds for the session lock, or another server process updated "
+    "the session concurrently. Nothing took effect, and `revision` reports the current revision. If you passed "
+    "`expected_revision`, check `GET /v1/sessions/{session_id}` first and retry only when `revision` still matches "
+    "`expected_revision`. Otherwise retry directly."
+)
 
 
 # Models
@@ -250,6 +286,15 @@ class CreateSaveRequest(RequestModel):
     default) for an unlabeled save."""
 
 
+class AddSessionMemberRequest(RequestModel):
+    """The stored character that joins the party on `POST /v1/sessions/{session_id}/members`."""
+
+    character_id: str
+    """Stored character `id` (`chr_` followed by 22 characters) from `POST /v1/characters`,
+    `POST /v1/characters/import`, or `GET /v1/characters`. The session adds a copy, and the stored
+    character stays as it is."""
+
+
 MAX_PREVIEW_CANDIDATES = 64
 """The most candidates one battle round preview judges."""
 MAX_PREVIEW_CANDIDATE_TARGETS = 256
@@ -312,7 +357,7 @@ class SessionCommands(ApiModel):
 
 
 class CommandOutcome(ApiModel):
-    """Result of executing a command on `POST /v1/sessions/{session_id}/commands`."""
+    """Result of a command on `POST /v1/sessions/{session_id}/commands` or `POST /v1/sessions/{session_id}/members`."""
 
     accepted: bool
     """Whether osrlib accepted and applied the command. When `false`, the session state and
@@ -455,6 +500,33 @@ def _party(db: Database, principal: Principal, body: CreateSessionRequest) -> Pa
     except ValidationError as error:
         problems = "; ".join(entry["msg"] for entry in error.errors())
         raise invalid("party_invalid", f"The characters can't form a party. {problems}") from error
+
+
+def _run(
+    request: Request,
+    principal: Principal,
+    session_id: str,
+    command: Command,
+    *,
+    expected_revision: int | None,
+    visibility: Visibility,
+    include: Literal["view"] | None,
+) -> CommandOutcome:
+    """Execute a command on a session and return its outcome, with the events that `visibility` shows."""
+    executed = _sessions(request).execute(
+        principal.client, session_id, command, expected_revision=expected_revision, with_view=include == "view"
+    )
+    shown = [event for event in _shown(executed.result.events, visibility) if isinstance(event, Event)]
+    return CommandOutcome(
+        accepted=executed.result.accepted,
+        rejections=list(executed.result.rejections),
+        events=shown,
+        messages=[format_message(event) for event in shown],
+        mode=executed.mode,
+        ended=executed.mode.terminal,
+        revision=executed.revision,
+        view=executed.view,
+    )
 
 
 # Endpoints
@@ -656,15 +728,7 @@ def list_session_commands(request: Request, principal: CurrentPrincipal, session
                 "command. Omit both.",
             ],
             404: [_NOT_FOUND],
-            409: [
-                "`revision_conflict`: `expected_revision` doesn't match the session's current `revision` (reported "
-                "in `revision`). Nothing ran. Refresh `GET /v1/sessions/{session_id}/view` before deciding whether "
-                "to send a new command.",
-                "`session_busy`: The request waited more than 5 seconds for the session lock, or another server "
-                "process updated the session concurrently. Nothing took effect, and `revision` reports the current "
-                "revision. If you passed `expected_revision`, check `GET /v1/sessions/{session_id}` first and retry "
-                "only when `revision` still matches `expected_revision`. Otherwise retry directly.",
-            ],
+            409: [_REVISION_CONFLICT, _COMMAND_BUSY],
             422: [
                 VALIDATION_ERROR + " Missing or unknown `command_type` values return this code too.",
             ],
@@ -680,24 +744,9 @@ def send_command(
     principal: CurrentPrincipal,
     session_id: SessionId,
     command: CommandBody,
-    expected_revision: Annotated[
-        int | None,
-        Query(
-            ge=0,
-            description="Require the session to be at this exact `revision` (0 or greater) before running the "
-            "command. Returns 409 `revision_conflict` if another command was already accepted. Omit to run at the "
-            "current revision.",
-        ),
-    ] = None,
+    expected_revision: ExpectedRevisionQuery = None,
     visibility: VisibilityQuery = Visibility.PLAYER,
-    include: Annotated[
-        Literal["view"] | None,
-        Query(
-            description="Pass `view` to include the updated `PlayerView` in the response's `view` field, built while "
-            "still holding the session lock at the returned `revision` (replacing a separate "
-            "`GET /v1/sessions/{session_id}/view` call). Omit to leave `view` out of the response.",
-        ),
-    ] = None,
+    include: IncludeQuery = None,
 ) -> CommandOutcome:
     """Execute one osrlib command, such as `{"command_type": "move_party", "direction": "north"}`.
 
@@ -762,19 +811,88 @@ def send_command(
         )
     if command.source is not None and not principal.is_referee:
         raise forbidden("referee_required", "Only an API key with the referee role can set a command's source.")
-    executed = _sessions(request).execute(
-        principal.client, session_id, command, expected_revision=expected_revision, with_view=include == "view"
+    return _run(
+        request,
+        principal,
+        session_id,
+        command,
+        expected_revision=expected_revision,
+        visibility=visibility,
+        include=include,
     )
-    shown = [event for event in _shown(executed.result.events, visibility) if isinstance(event, Event)]
-    return CommandOutcome(
-        accepted=executed.result.accepted,
-        rejections=list(executed.result.rejections),
-        events=shown,
-        messages=[format_message(event) for event in shown],
-        mode=executed.mode,
-        ended=executed.mode.terminal,
-        revision=executed.revision,
-        view=executed.view,
+
+
+@router.post(
+    "/{session_id}/members",
+    dependencies=[LINKS_LICENSE],
+    summary="Add a stored character to a session's party",
+    response_description="Command outcome of osrlib's `add_member` command, with a `member_added` event that has the "
+    "new member's id when osrlib accepts it (`accepted: false` with `rejections` when osrlib refuses it).",
+    responses=problem_responses(
+        {
+            403: ["`referee_required`: A player called this operation, which needs a `referee` key. Nothing ran."],
+            404: [
+                _NOT_FOUND,
+                "`not_found`: Your client has no stored character with `character_id` (`resource` is `character`). "
+                "`GET /v1/characters` lists your characters.",
+            ],
+            409: [_REVISION_CONFLICT, _COMMAND_BUSY],
+            422: [
+                VALIDATION_ERROR,
+                "`content_invalid`: The server's osrlib refuses the stored character, which an older osrlib version "
+                "accepted, such as a character whose custom class casts from two spell lists. `detail` has osrlib's "
+                "reason. Import a fixed character via `POST /v1/characters/import` and send its new id.",
+            ],
+            500: [INTERNAL_ERROR, _UNREADABLE],
+        }
+    ),
+)
+def add_session_member(
+    request: Request,
+    principal: RefereePrincipal,
+    session_id: SessionId,
+    body: AddSessionMemberRequest,
+    expected_revision: ExpectedRevisionQuery = None,
+    visibility: VisibilityQuery = Visibility.PLAYER,
+    include: IncludeQuery = None,
+) -> CommandOutcome:
+    """Requires a `referee` API key. Add a copy of one of your stored characters to the back of a running party.
+
+    Send `{"character_id": "chr_..."}`. The server loads the stored character, sends osrlib's `add_member` command
+    with it, and returns the same `CommandOutcome` as `POST /v1/sessions/{session_id}/commands`. When osrlib accepts
+    the command, the outcome's `member_added` event has the member's in-session id in `character_id` (such as
+    `"character-0002"`), which later commands take. The new member stands at the back of the marching order. Send
+    `reorder_party` to move them.
+
+    osrlib decides whether the character may join. It accepts `add_member` in `town` and `exploring` mode only, and
+    only for a fresh character: one with no condition, such as `dead`, no stat modifier, and no magic item or
+    valuable. When osrlib refuses, this operation returns HTTP 200 with `accepted` set to `false` and osrlib's
+    `rejections`, such as `session.command.wrong_mode` or `party.add.under_effects`, and the session and `revision`
+    stay as they were. When osrlib accepts, the server stores the session and increments `revision` by 1.
+
+    The session plays a copy of the character, as a session started with `character_ids` on `POST /v1/sessions`
+    does. The stored character stays as it is, so you can add it to other sessions, or to the same session again as
+    a second member.
+
+    To add a character that isn't stored, such as one built with osrlib, send the whole character in an `add_member`
+    command to `POST /v1/sessions/{session_id}/commands` instead.
+
+    `expected_revision`, `visibility`, `include`, and the `Idempotency-Key` header work as they do on
+    `POST /v1/sessions/{session_id}/commands`. Send an `Idempotency-Key` or pass `expected_revision` to retry safely
+    after a lost connection.
+    """
+    row = _db(request).get_character(principal.client, body.character_id)
+    if row is None:
+        raise not_found("character", body.character_id)
+    command = AddMember(character=Character.from_document(row.document))
+    return _run(
+        request,
+        principal,
+        session_id,
+        command,
+        expected_revision=expected_revision,
+        visibility=visibility,
+        include=include,
     )
 
 
