@@ -1,6 +1,6 @@
 # Open Game License
 
-The rules and game content in bxapi come from [osrlib](https://github.com/mmacy/osrlib-python), which compiles them from the [Old-School Essentials System Reference Document](https://oldschoolessentials.necroticgnome.com/srd/) (SRD). They're Open Game Content under the Open Game License 1.0a (OGL). The full license and its Section 15 copyright notice come after the next two sections.
+The rules and game content in bxapi come from [osrlib](https://github.com/mmacy/osrlib-python), which compiles them from the Old-School Essentials System Reference Document (SRD). They're Open Game Content under the Open Game License 1.0a (OGL), taken from the SRD as Necrotic Gnome published it under the OGL before 2026. The full license and its Section 15 copyright notice come after the next two sections.
 
 ## What is Open Game Content
 
