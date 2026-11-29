@@ -573,6 +573,7 @@ def test_a_player_can_map_features_and_target_individual_encounter_members(
             "name": "Antechamber",
             "description": ANTECHAMBER_TEXT,
             "cells": [[1, 0]],
+            "handle": "area:",
             "trap_state": None,
         }
     ]

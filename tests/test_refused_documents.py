@@ -4,7 +4,9 @@ osrlib 2.13.0 refuses at load a document whose content would raise during play: 
 ability, a spell effect, or a saved effect param that play can't read, a flag that is neither true nor false, a
 number with no sensible upper limit, and a save whose state refers to something play can't find. osrlib 2.14.0
 also refuses a save in which any field has the wrong JSON type, at any depth, and a save whose open battle hides a
-member who isn't in the party. osrlib 2.15.0 also refuses a spell whose missile count can fall below 1. Each test
+member who isn't in the party. osrlib 2.15.0 also refuses a spell whose missile count can fall below 1. osrlib 2.16.0
+also refuses a monster, body armour, or a class's level row whose two presentations of one value disagree, such as an
+`ac` and an `ac_ascending` that don't add up to 19, and a breath weapon whose area covers nobody. Each test
 sends one such document to a route and checks that the client gets 422 `content_invalid`, or, for a stored row
 that a client can't write, 500 `session_unreadable` or 422 `content_invalid` as `docs/spec.md` describes.
 """
@@ -18,7 +20,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from osrlib.core.character import party_to_document
-from osrlib.data import load_classes, load_monsters, load_spells
+from osrlib.data import load_classes, load_equipment, load_monsters, load_spells
 from osrlib.persistence import save_game
 
 from bxapi.adventures import builtin_adventures
@@ -77,6 +79,23 @@ def add_spell(base: str, key: str, value: object) -> Change:
     return apply
 
 
+def monster_field(key: str, value: object) -> Callable[[dict[str, Any]], None]:
+    def change(monster: dict[str, Any]) -> None:
+        monster[key] = value
+
+    return change
+
+
+def mismatched_leather() -> dict[str, Any]:
+    """Return leather armour whose ascending armour class disagrees with its descending one."""
+    leather: dict[str, Any] = load_equipment().get("leather").model_dump(mode="json")
+    return leather | {"id": "bog_leather", "name": "Bog leather", "ac_ascending": leather["ac_ascending"] + 1}
+
+
+def add_armour(payload: dict[str, Any]) -> None:
+    payload["items"] = [*payload.get("items", []), mismatched_leather()]
+
+
 def deep_pit(payload: dict[str, Any]) -> None:
     pit = {"kind": "room", "trigger": "enter", "affects": "party", "effect": {"fall_feet": 10_000}}
     payload["dungeons"][0]["levels"][0]["areas"][0]["trap"] = pit
@@ -97,6 +116,16 @@ ADVENTURES_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
     ),
     "fall of 10,000 feet": (deep_pit, "fall_feet"),
     "101 attacks": (add_monster("goblin", attack_count(101)), "less than or equal to 100"),
+    "armour classes disagree": (add_monster("goblin", monster_field("ac_ascending", 14)), "ac 6 and ac_ascending 14"),
+    "attack bonus and thac0 disagree": (
+        add_monster("goblin", monster_field("attack_bonus", 1)),
+        "thac0 19 and attack_bonus 1",
+    ),
+    "body armour classes disagree": (add_armour, "ac 7 and ac_ascending 13"),
+    "breath that covers nobody": (
+        add_monster("black_dragon", ability_param("breath_weapon", "length_feet", 0)),
+        "covers nobody",
+    ),
 }
 """Changes to an adventure payload that osrlib refuses when it loads it, and a part of the reason it gives."""
 
@@ -161,9 +190,19 @@ def unknown_magic_item(payload: dict[str, Any]) -> None:
     )
 
 
+def class_row_disagrees(payload: dict[str, Any]) -> None:
+    payload["custom_class"]["progression"][0]["attack_bonus"] = 1
+
+
+def carried_armour_disagrees(payload: dict[str, Any]) -> None:
+    payload["inventory"]["items"].append({"instance_type": "item", "template": mismatched_leather(), "quantity": 1})
+
+
 CHARACTERS_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
     "class ability param": (class_ability_param, "chance_in_six"),
     "unknown magic item": (unknown_magic_item, "no_such_sword"),
+    "class row thac0 and attack bonus disagree": (class_row_disagrees, "thac0 19 and attack_bonus 1"),
+    "carried armour classes disagree": (carried_armour_disagrees, "ac 7 and ac_ascending 13"),
 }
 """Changes to a character payload with a custom class that osrlib refuses when it loads it, and a part of the
 reason it gives."""
@@ -318,6 +357,20 @@ SAVES_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
     "bundled spell with no missiles": (
         lambda payload: add_spell("magic_missile", "missiles_base", 0)(payload["adventure"]),
         "can't be below 1",
+    ),
+    "bundled monster whose armour classes disagree": (
+        lambda payload: add_monster("goblin", monster_field("ac_ascending", 14))(payload["adventure"]),
+        "ac 6 and ac_ascending 14",
+    ),
+    "bundled breath that covers nobody": (
+        lambda payload: add_monster("black_dragon", ability_param("breath_weapon", "length_feet", 0))(
+            payload["adventure"]
+        ),
+        "covers nobody",
+    ),
+    "carried armour classes disagree": (
+        lambda payload: carried_armour_disagrees(payload["party"]["members"][0]),
+        "ac 7 and ac_ascending 13",
     ),
 }
 """Changes to a save payload that osrlib refuses when it loads it, and a part of the reason it gives."""

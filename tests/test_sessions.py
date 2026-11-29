@@ -22,7 +22,16 @@ from osrlib.core.spells import MemorizedSpell, SpellTemplate
 from osrlib.crawl.adventure import Adventure, TownSpec
 from osrlib.crawl.battle import BattleCandidate, preview_battle_round
 from osrlib.crawl.commands import ALL_COMMAND_CLASSES, BattleDeclaration, SessionMode, SetFlag, parse_command
-from osrlib.crawl.dungeon import AreaSpec, DungeonSpec, Edge, EdgeKind, LevelSpec, WanderingSpec
+from osrlib.crawl.dungeon import (
+    AreaSpec,
+    DungeonSpec,
+    Edge,
+    EdgeKind,
+    LevelSpec,
+    TrapEffect,
+    TrapSpec,
+    WanderingSpec,
+)
 from osrlib.crawl.interpreter import Interpreter
 from osrlib.crawl.party import Party
 from osrlib.crawl.session import GameSession
@@ -414,8 +423,9 @@ def test_the_new_commands_reach_each_role(player: TestClient, referee: TestClien
     as_referee = ok(referee.get(f"/v1/sessions/{session['id']}/commands"))["commands"]
     assert {"command_type": "exchange_coins", "kind": "play"} in as_player
     assert {"command_type": "exchange_coins", "kind": "play"} in as_referee
-    assert {"command_type": "set_carrying_treasure", "kind": "referee"} in as_referee
-    assert all(choice["command_type"] != "set_carrying_treasure" for choice in as_player)
+    for referee_only in ("set_carrying_treasure", "set_trap_state"):
+        assert {"command_type": referee_only, "kind": "referee"} in as_referee
+        assert all(choice["command_type"] != referee_only for choice in as_player)
 
 
 def test_an_exchange_of_coins_is_osrlibs(player: TestClient, referee: TestClient) -> None:
@@ -473,6 +483,69 @@ def test_a_referee_sets_whether_a_member_carries_treasure(player: TestClient, re
     refused = send(referee, session["id"], unknown)
     assert refused == oracle.execute(unknown)
     assert [rejection["code"] for rejection in refused["rejections"]] == ["session.command.unknown_member"]
+
+
+def barrow_with_guard_room(**changes: Any) -> Adventure:
+    """Return the barrow with fields of its guard room, the area two steps east of the entrance, changed."""
+    dungeon = BARROW.dungeons[0]
+    level = dungeon.levels[0]
+    guard_room, *others = level.areas
+    areas = (guard_room.model_copy(update=changes), *others)
+    levels = (level.model_copy(update={"areas": areas}), *dungeon.levels[1:])
+    return BARROW.model_copy(update={"dungeons": (dungeon.model_copy(update={"levels": levels}),)})
+
+
+TRAPPED = barrow_with_guard_room(
+    encounter=None, trap=TrapSpec(kind="room", trigger="enter", effect=TrapEffect(damage_dice="1d2"))
+)
+"""The barrow with a room trap and no goblins in its guard room."""
+DISARM = {
+    "command_type": "set_trap_state",
+    "dungeon_id": "barrow",
+    "level_number": 1,
+    "area_id": "guard_room",
+    "state": "disarmed",
+}
+
+
+def test_a_referee_sets_a_trap_state(player: TestClient, referee: TestClient) -> None:
+    uploaded = ok(referee.post("/v1/adventures", json=adventure_document(TRAPPED)), 201)
+    session_id = start(referee, adventure_id=uploaded["id"])["id"]
+    oracle = Oracle(roll_characters(), adventure=TRAPPED)
+
+    before = state(player, session_id)
+    refused = problem(player.post(f"/v1/sessions/{session_id}/commands", json=DISARM), 403, "referee_command")
+    assert refused["command_type"] == "set_trap_state"
+    assert state(player, session_id) == before
+
+    outcome = send(referee, session_id, DISARM)
+    assert outcome == oracle.execute(DISARM)
+    assert (outcome["accepted"], outcome["revision"], outcome["events"]) == (True, 1, [])
+    # The ruling's event has referee visibility, so it reaches a referee who asks for it and never a player.
+    events = f"/v1/sessions/{session_id}/events"
+    [ruling] = ok(referee.get(events, params={"visibility": "referee"}))["events"]
+    assert ruling == oracle.log(Visibility.REFEREE)[0].model_dump(mode="json")
+    assert (ruling["event_type"], ruling["trap_ref"], ruling["state"]) == (
+        "trap_state_set",
+        "barrow:1:guard_room",
+        "disarmed",
+    )
+    assert ok(player.get(events))["total"] == 0
+
+    # A disarmed trap never springs.
+    for command in (ENTER, EAST):
+        moved = send(player, session_id, command)
+        assert moved == oracle.execute(command)
+        assert all(event["event_type"] != "trap" for event in moved["events"])
+
+    for command, code in (
+        (DISARM | {"area_id": "shrine"}, "session.command.no_trap"),
+        (DISARM | {"area_id": "crypt"}, "session.command.unknown_area"),
+        (DISARM | {"level_number": 9}, "session.command.unknown_location"),
+    ):
+        rejected = send(referee, session_id, command)
+        assert rejected == oracle.execute(command)
+        assert (rejected["accepted"], [rejection["code"] for rejection in rejected["rejections"]]) == (False, [code])
 
 
 def test_a_refused_command_is_a_200_that_changes_nothing(player: TestClient, referee: TestClient) -> None:

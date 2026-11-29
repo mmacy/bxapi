@@ -946,8 +946,9 @@ def preview_battle_round(
     `resolve_battle_round` accepts the same declarations.
 
     `advance_feet` gives each living member's projected place on the range track once the planned moves are made,
-    and `front_rank` gives each group's projected front rank, keyed by group ID. The projection leaves out what the
-    monsters do, because the session decides that after it rolls initiative.
+    `front_rank` gives each group's projected front rank, keyed by group ID, and `ranks` gives the party's projected
+    rows toward the nearest group, nearest row first. The projection leaves out what the monsters do, because the
+    session decides that after it rolls initiative.
 
     `can_hide` lists the declarers who could declare `hide` beside the other planned declarations, and
     `can_back_stab` lists the declarers who could declare an `attack` with `back_stab`. Use them to offer those two
@@ -1050,9 +1051,10 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       `areas` with their names, descriptions, and walked cells, visible `features` with opaque `feature:` IDs,
       known `transitions` without destinations or gates, and `entrance` when that cell is known. A feature's
       `emptied` is `true` once the party has emptied that authored cache, and `trap_state` on a feature or an area
-      is the trap's state as the party knows it. An edge's `trap_state` marks a door where the party has found or
-      sprung a room trap that opening the door springs. Feature cache contents, hidden discoveries, and destinations
-      that the party hasn't learned stay omitted.
+      is the trap's state as the party knows it, including `"removed"` for a trap that a thief or a referee's
+      `set_trap_state` disarmed. An edge's `trap_state` marks a door where the party knows of a room trap that
+      opening the door springs. Feature cache contents, hidden discoveries, and destinations that the party hasn't
+      learned stay omitted.
     - `features_here`: the feature IDs that `inspect_treasure`, `remove_treasure_trap`, and `take_treasure` accept as
       `feature_id` from where the party stands. It's empty outside `exploring` mode.
     - Exploration rejection maps: in `exploring` mode, the rejections the session would give five commands from each
@@ -1099,8 +1101,10 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       group's `id` as `target_group_id` for attacks, `close`, thrown splash items, and spells whose usage names a
       group (such as `fire_ball` and `sleep`). Each group also has `members` with individual `"monster-NNNN"` or
       `"npc-NNNN"` IDs and coarse `status` values. Use an `"alive"` member's `id` in `targets` for a `single` or
-      `up_to_n` spell or scroll. To find catalog templates matching a group's `family_id`, search
-      `GET /v1/rules/monsters` with `q` and check `family_id` on `GET /v1/rules/monsters/{monster_id}`. In
+      `up_to_n` spell or scroll. `ranks` lists every row of living members toward the nearest group, nearest row
+      first, each row in marching order, and its first row is `front_rank`. To find catalog templates matching a
+      group's `family_id`, search `GET /v1/rules/monsters` with `q` and check `family_id` on
+      `GET /v1/rules/monsters/{monster_id}`. In
       `encounter` mode, `evade_rejections` maps each `evade` `drop` value (`"none"`, `"treasure"`, and `"food"`) to
       the rejections the session would give that `evade` now, and an empty list means it would accept it. Read it to
       enable or disable each choice of a flee menu, and show the reason, such as

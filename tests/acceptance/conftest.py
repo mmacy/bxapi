@@ -434,8 +434,8 @@ class Oracle:
         return [self.execute(command) for command in commands]
 
     def view(self, visibility: Visibility = Visibility.PLAYER) -> dict[str, Any]:
-        """Return the view the API must return, serialized."""
-        return self.session.view(visibility).model_dump(mode="json")
+        """Return the view the API must return, serialized, with each area handle masked."""
+        return masked_area_handles(self.session.view(visibility).model_dump(mode="json"))
 
     def events(self, visibility: Visibility = Visibility.PLAYER) -> list[dict[str, Any]]:
         """Return the event log a caller with `visibility` sees."""
@@ -566,8 +566,22 @@ def send(client: TestClient, session_id: str, command: Mapping[str, Any], **para
 
 
 def view(client: TestClient, session_id: str) -> dict[str, Any]:
-    """Return a session's player view."""
-    return expect(client.get(f"/v1/sessions/{session_id}/view"), 200)
+    """Return a session's player view, with each area handle masked."""
+    return masked_area_handles(expect(client.get(f"/v1/sessions/{session_id}/view"), 200))
+
+
+def masked_area_handles(player_view: dict[str, Any]) -> dict[str, Any]:
+    """Return a player view with the `handle` of each entered area replaced by `area:`.
+
+    The server gives each session a random handle key, so its area handles differ from the handles of
+    an oracle that starts with the same seed.
+    """
+    masked = copy.deepcopy(player_view)
+    for level in masked.get("explored", []):
+        for area in level["areas"]:
+            assert area["handle"].startswith("area:")
+            area["handle"] = "area:"
+    return masked
 
 
 def referee_view(client: TestClient, session_id: str) -> dict[str, Any]:
