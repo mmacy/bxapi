@@ -27,7 +27,7 @@ from osrlib.crawl.commands import (
     Command,
     SessionMode,
 )
-from osrlib.crawl.events import AnyEvent
+from osrlib.crawl.events import AnyEvent, player_copy
 from osrlib.crawl.party import Party
 from osrlib.crawl.session import GameSession
 from osrlib.crawl.views import PlayerView, RefereeView, build_player_view, build_referee_view
@@ -121,8 +121,9 @@ _REFEREE_EVENTS = (
 VisibilityQuery = Annotated[
     Visibility,
     Query(
-        description="Event visibility filter (`player` or `referee`, defaults to `player`). `player` returns only "
-        "player-visible events, whereas `referee` returns both player and referee events (`referee` role required)."
+        description="Event visibility filter (`player` or `referee`, defaults to `player`). `player` returns osrlib's "
+        "player copy of each player-visible event, whereas `referee` returns both player and referee events as "
+        "osrlib emitted them (`referee` role required)."
     ),
 ]
 ExpectedRevisionQuery = Annotated[
@@ -371,10 +372,13 @@ class CommandOutcome(ApiModel):
     `accepted` is `true`."""
     events: list[AnyEventModel]
     """Ordered events emitted by the command and any triggered adventure logic, filtered to the
-    requested `visibility` (`player` by default)."""
+    requested `visibility` (`player` by default). For `player`, each is osrlib's player copy of the
+    event, with the fields that can contain an id the adventure's author wrote blanked, such as a
+    `monster_defeated` event's `template_id` and `xp`. For `referee`, each is the event as osrlib
+    emitted it."""
     messages: list[str]
     """Human-readable English summary line for each entry in `events`, in matching order, formatted
-    by osrlib's `format_message`."""
+    by osrlib's `format_message` from that entry, so a player's line names no blanked id."""
     mode: SessionMode
     """Session mode after the command."""
     ended: bool
@@ -391,8 +395,12 @@ class EventPage(ApiModel):
     """Slice of a session's chronological event log for one visibility level."""
 
     events: list[AnyEventModel | JsonObject]
-    """Events after the first `after` events of the requested `visibility`, oldest first. Events
-    written by a newer osrlib version without a local model class appear as raw JSON objects."""
+    """Events after the first `after` events of the requested `visibility`, oldest first. For
+    `player`, each is osrlib's player copy of the logged event, with the fields that can contain an id
+    the adventure's author wrote blanked, and an event written by a newer osrlib version without a
+    local model class is a JSON object with only its `event_type`, `code`, and `visibility`. For
+    `referee`, each is the event as logged, and an event without a local model class is the raw JSON
+    object."""
     messages: list[str]
     """Human-readable English line for each entry in `events` (or the event's `code` for unrecognized
     event classes)."""
@@ -464,7 +472,11 @@ def _require_visibility(visibility: Visibility, principal: Principal) -> None:
 
 
 def _shown(events: Iterable[_LoggedEvent], visibility: Visibility) -> list[_LoggedEvent]:
-    """Return the events that a caller with `visibility` may see, in order."""
+    """Return the events that a caller with `visibility` may see, as stored, in order.
+
+    The `after` cursor of `GET /v1/sessions/{session_id}/events` counts these events. For player
+    visibility, they're exactly the events for which osrlib's `player_copy` returns a copy.
+    """
     if visibility is Visibility.REFEREE:
         return list(events)
     return [
@@ -472,6 +484,18 @@ def _shown(events: Iterable[_LoggedEvent], visibility: Visibility) -> list[_Logg
         for event in events
         if (event.visibility if isinstance(event, Event) else event.get("visibility")) == Visibility.PLAYER
     ]
+
+
+def _sent(events: Iterable[_LoggedEvent], visibility: Visibility) -> list[_LoggedEvent]:
+    """Return what the server sends a caller with `visibility` for some events, in order.
+
+    A referee gets every event as stored. A player gets osrlib's `player_copy` of each player
+    event, which blanks the fields that can contain an id the adventure's author wrote, and nothing
+    for a referee event.
+    """
+    if visibility is Visibility.REFEREE:
+        return list(events)
+    return [copy for event in events if (copy := player_copy(event)) is not None]
 
 
 def _message(event: _LoggedEvent) -> str:
@@ -516,7 +540,7 @@ def _run(
     executed = _sessions(request).execute(
         principal.client, session_id, command, expected_revision=expected_revision, with_view=include == "view"
     )
-    shown = [event for event in _shown(executed.result.events, visibility) if isinstance(event, Event)]
+    shown = [event for event in _sent(executed.result.events, visibility) if isinstance(event, Event)]
     return CommandOutcome(
         accepted=executed.result.accepted,
         rejections=list(executed.result.rejections),
@@ -799,6 +823,13 @@ def send_command(
     the updated state before responding, increments `revision` by 1, and returns the command's events followed by any
     triggered quest or area events (filtered by `visibility`, which defaults to `player`).
 
+    With `player` visibility, each event is osrlib's player copy of the event (from `player_copy`), and `messages` is
+    built from the copies. The copy blanks each field that can contain an id the adventure's author wrote or a value
+    that would tell the players what the view hides, such as a defeated monster's `template_id` and `xp` or a trap's
+    `trap_ref`. Read the opaque handles and ids beside them instead: `area_handle` and `feature_id` on a `trap`
+    event, `finds` on a `search_completed` event, and `family_id` and `group_id` on a `monster_defeated` event. With
+    `referee` visibility, every event is as osrlib emitted it.
+
     To retry safely after a lost connection or timeout, send an `Idempotency-Key` header (which replays the original
     `CommandOutcome`) or pass `expected_revision` (which returns 409 `revision_conflict` if the first attempt
     already succeeded).
@@ -885,7 +916,8 @@ def add_session_member(
     command to `POST /v1/sessions/{session_id}/commands` instead.
 
     `expected_revision`, `visibility`, `include`, and the `Idempotency-Key` header work as they do on
-    `POST /v1/sessions/{session_id}/commands`. Send an `Idempotency-Key` or pass `expected_revision` to retry safely
+    `POST /v1/sessions/{session_id}/commands`, so the default `player` visibility returns osrlib's player copy of
+    each event. Send an `Idempotency-Key` or pass `expected_revision` to retry safely
     after a lost connection.
     """
     row = _db(request).get_character(principal.client, body.character_id)
@@ -1310,6 +1342,14 @@ def list_events(
     Pass `next_after` from the previous page as `after` to catch up after a reconnect. You have reached the end of
     the log when `next_after` equals `total`.
 
+    With `player` visibility, each event is osrlib's player copy of the logged event, the same copy that
+    `POST /v1/sessions/{session_id}/commands` returned for it, and `messages` is built from the copies. The copy
+    blanks each field that can contain an id the adventure's author wrote, such as a trap's `trap_ref` or a defeated
+    monster's `template_id`, and a defeated monster's `xp`. An entry that a newer osrlib wrote and this server's
+    osrlib has no class for comes back as a JSON object with only its `event_type`, `code`, and `visibility`. With
+    `referee` visibility, every event is as the log stores it. osrlib returns a copy for every player event, so
+    `after`, `next_after`, and `total` count the log's player events one for one.
+
     Because `POST /v1/sessions/{session_id}/commands` already returns the events caused by each command, you only
     need this endpoint when reconnecting, syncing across multiple clients, or reading events from before a save was
     restored. `CommandOutcome` omits `next_after`, and one command can emit zero or several events, so persist
@@ -1322,11 +1362,13 @@ def list_events(
         return _shown(game.event_log, visibility)
 
     shown = _sessions(request).read(principal.client, session_id, read)
-    page = shown[after : after + limit]
+    window = shown[after : after + limit]
+    # Copy only the page, so the copies cost time in proportion to `limit` and not to the length of the log.
+    page = _sent(window, visibility)
     return EventPage(
         events=page,
         messages=[_message(event) for event in page],
-        next_after=after + len(page),
+        next_after=after + len(window),
         total=len(shown),
     )
 

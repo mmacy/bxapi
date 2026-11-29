@@ -38,6 +38,7 @@ from osrlib.crawl.dungeon import (
     ValuableSpec,
     WanderingSpec,
 )
+from osrlib.crawl.events import player_copy
 from osrlib.crawl.interpreter import Interpreter
 from osrlib.crawl.narrative import NarrativeBlock
 from osrlib.crawl.party import Party
@@ -331,8 +332,11 @@ def event_json(events: Iterable[Event], visibility: Visibility) -> list[dict[str
 
 
 def visible(events: Iterable[Event], visibility: Visibility) -> list[Event]:
-    """Return the events a caller with `visibility` sees: every event for a referee."""
-    return [event for event in events if visibility is Visibility.REFEREE or event.visibility is Visibility.PLAYER]
+    """Return the events a caller with `visibility` sees: every event for a referee, and osrlib's player copy of
+    each player event for a player."""
+    if visibility is Visibility.REFEREE:
+        return list(events)
+    return [copy for event in events if (copy := player_copy(event)) is not None]
 
 
 def battle_round(player_view: Mapping[str, Any]) -> dict[str, Any]:

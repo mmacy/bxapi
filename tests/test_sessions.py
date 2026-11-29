@@ -32,12 +32,13 @@ from osrlib.crawl.dungeon import (
     TrapSpec,
     WanderingSpec,
 )
+from osrlib.crawl.events import player_copy
 from osrlib.crawl.interpreter import Interpreter
 from osrlib.crawl.party import Party
 from osrlib.crawl.session import GameSession
 from osrlib.crawl.triggers import AreaEnteredPattern, TriggerSpec
 from osrlib.crawl.views import build_player_view
-from osrlib.data import load_classes, load_spells
+from osrlib.data import load_classes, load_monsters, load_spells
 from osrlib.messages import format_message
 from osrlib.persistence import load_game, save_game
 from osrlib.versioning import SCHEMA_VERSION, engine_version
@@ -165,7 +166,11 @@ class Oracle:
 
 
 def visible(events: Iterable[Event], visibility: Visibility) -> list[Event]:
-    return [event for event in events if visibility is Visibility.REFEREE or event.visibility is Visibility.PLAYER]
+    """Return the events a caller with `visibility` gets: every event for a referee, and osrlib's player copy of each
+    player event for a player."""
+    if visibility is Visibility.REFEREE:
+        return list(events)
+    return [copy for event in events if (copy := player_copy(event)) is not None]
 
 
 def ok(response: Any, status: int = 200) -> Any:
@@ -1320,6 +1325,180 @@ def test_a_player_never_receives_the_seed_or_a_referee_event(player: TestClient,
     log = ok(player.get(f"/v1/sessions/{session_id}/events", params={"limit": 500}))["events"]
     assert log and all(event["visibility"] == "player" for event in log)
     assert "master_seed" not in ok(referee.get(f"/v1/sessions/{session_id}/referee-view"))
+
+
+DOPPELGANGER = (
+    load_monsters()
+    .get("goblin")
+    .model_copy(
+        update={"id": "barrow_doppelganger", "name": "Doppelganger", "family_id": "goblin", "display_name": "goblin"}
+    )
+)
+"""A bundled monster that the players see as a goblin, as osrlib-python issue 511 describes."""
+_GUARDS = BARROW.dungeons[0].levels[0].areas[0].encounter
+assert _GUARDS is not None
+DISGUISED = barrow_with_guard_room(
+    encounter=_GUARDS.model_copy(
+        update={
+            "monsters": (_GUARDS.monsters[0].model_copy(update={"template_id": DOPPELGANGER.id, "count_fixed": 1}),)
+        }
+    )
+).model_copy(update={"monsters": (DOPPELGANGER,)})
+"""The barrow with the doppelganger alone in its guard room."""
+
+
+def slay_the_doppelganger(client: TestClient, session_id: str, oracle: Oracle, **params: Any) -> list[dict[str, Any]]:
+    """Fight the doppelganger with the test seed, which slays it in the first round, and return each outcome."""
+    outcomes = []
+    for command in TO_BATTLE:
+        outcome = send(client, session_id, command, include="view", **params)
+        assert outcome == oracle.execute(command, Visibility(params.get("visibility", "player"))) | {
+            "view": outcome["view"]
+        }
+        outcomes.append(outcome)
+    declarers = outcomes[-1]["view"]["encounter"]["declarers"]
+    attack = {
+        "command_type": "resolve_battle_round",
+        "declarations": [
+            {"character_id": member, "action": "attack", "move": "close", "target_group_id": "group-0001"}
+            for member in declarers
+        ],
+    }
+    outcome = send(client, session_id, attack, **params)
+    assert outcome == oracle.execute(attack, Visibility(params.get("visibility", "player")))
+    return [*outcomes, outcome]
+
+
+def defeat_in(page: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    """Return the one `monster_defeated` event of a command outcome or an event page, and its message."""
+    [index] = [index for index, event in enumerate(page["events"]) if event["event_type"] == "monster_defeated"]
+    return page["events"][index], page["messages"][index]
+
+
+def test_a_player_never_receives_a_disguised_monsters_template(player: TestClient, referee: TestClient) -> None:
+    # osrlib 2.15.0 put the true template in every player's monster_defeated event and in its message.
+    uploaded = ok(referee.post("/v1/adventures", json=adventure_document(DISGUISED)), 201)
+    session_id = start(referee, adventure_id=uploaded["id"])["id"]
+    oracle = Oracle(roll_characters(), adventure=DISGUISED)
+    outcomes = slay_the_doppelganger(player, session_id, oracle)
+    defeated, line = defeat_in(outcomes[-1])
+    assert (defeated["template_id"], defeated["xp"], defeated["family_id"]) == ("", 0, "goblin")
+    assert defeated["group_id"] == "group-0001"
+    assert line == "monster-0001 (goblin) is slain."
+    events = f"/v1/sessions/{session_id}/events"
+    log = ok(player.get(events, params={"limit": 500}))
+    assert defeat_in(log) == (defeated, line)
+    bodies = [json.dumps(outcomes), json.dumps(log), player.get(f"/v1/sessions/{session_id}/view").text]
+    assert "doppelganger" not in "\n".join(bodies).lower()
+
+    # A referee who asks for referee visibility gets the event as osrlib emitted it, on both routes.
+    true_defeat, true_line = defeat_in(ok(referee.get(events, params={"visibility": "referee", "limit": 500})))
+    assert (true_defeat["template_id"], true_defeat["family_id"]) == (DOPPELGANGER.id, "goblin")
+    assert true_defeat["xp"] > 0
+    assert DOPPELGANGER.id in true_line
+    other = start(referee, adventure_id=uploaded["id"])["id"]
+    referee_outcomes = slay_the_doppelganger(
+        referee, other, Oracle(roll_characters(), adventure=DISGUISED), visibility="referee"
+    )
+    assert defeat_in(referee_outcomes[-1]) == (true_defeat, true_line)
+
+
+def without_area_handles(outcome: dict[str, Any]) -> dict[str, Any]:
+    """Return a command outcome with the `area_handle` of each event left out."""
+    return outcome | {"events": [{k: v for k, v in event.items() if k != "area_handle"} for event in outcome["events"]]}
+
+
+def test_a_player_never_receives_a_trapped_areas_id(player: TestClient, referee: TestClient) -> None:
+    # osrlib 2.15.0 put the trapped area's authored id in every player's trap event and in its message.
+    uploaded = ok(referee.post("/v1/adventures", json=adventure_document(TRAPPED)), 201)
+    session_id = start(referee, adventure_id=uploaded["id"])["id"]
+    oracle = Oracle(roll_characters(), adventure=TRAPPED)
+    for command in (ENTER, EAST):
+        assert send(player, session_id, command) == oracle.execute(command)
+    # The test seed springs the trap as the party first walks into the guard room.
+    outcome = send(player, session_id, EAST, include="view")
+    # The server's handle key is random, so its area handles differ from the oracle's.
+    expected = oracle.execute(EAST) | {"view": outcome["view"]}
+    assert without_area_handles(outcome) == without_area_handles(expected)
+    [index] = [index for index, event in enumerate(outcome["events"]) if event["event_type"] == "trap"]
+    sprung, line = outcome["events"][index], outcome["messages"][index]
+    [guard_room] = outcome["view"]["explored"][0]["areas"]
+    assert (sprung["code"], sprung["trap_ref"], sprung["area_handle"]) == (
+        "exploration.trap.sprung",
+        "",
+        guard_room["handle"],
+    )
+    assert guard_room["trap_state"] == "sprung"
+    assert line == "A trap springs on character-0001!"
+    events = f"/v1/sessions/{session_id}/events"
+    log = ok(player.get(events))
+    assert sprung in log["events"]
+    # The view names an area by its id once the party enters it, and so does the location_entered event. No other
+    # event or message names it.
+    assert guard_room["id"] == "guard_room"
+    naming = [
+        (event["event_type"], message)
+        for event, message in zip(log["events"], log["messages"], strict=True)
+        if "guard_room" in json.dumps(event) or "guard_room" in message
+    ]
+    assert naming == [("location_entered", "The party enters area guard_room (level 1).")]
+    as_referee = ok(referee.get(events, params={"visibility": "referee"}))["events"]
+    [true_trap] = [event for event in as_referee if event["event_type"] == "trap"]
+    assert true_trap == sprung | {"trap_ref": "barrow:1:guard_room"}
+
+
+def test_the_player_copies_keep_the_event_cursor(player: TestClient, referee: TestClient) -> None:
+    uploaded = ok(referee.post("/v1/adventures", json=adventure_document(DISGUISED)), 201)
+    session_id = start(referee, adventure_id=uploaded["id"])["id"]
+    oracle = Oracle(roll_characters(), adventure=DISGUISED)
+    slay_the_doppelganger(player, session_id, oracle)
+    logged = [event for event in oracle.game.event_log if isinstance(event, Event)]
+    # The log has events that the copy changes, and the cursor counts them as a filter on visibility does.
+    filtered = [event for event in logged if event.visibility is Visibility.PLAYER]
+    assert any(player_copy(event) != event for event in filtered)
+    path = f"/v1/sessions/{session_id}/events"
+    starts = range(0, len(filtered) + 4, 4)
+    pages = [ok(player.get(path, params={"after": after, "limit": 4})) for after in starts]
+    assert {page["total"] for page in pages} == {len(filtered)}
+    assert [page["next_after"] for page in pages] == [after + len(filtered[after : after + 4]) for after in starts]
+    assert [event for page in pages for event in page["events"]] == [
+        event.model_dump(mode="json") for event in visible(logged, Visibility.PLAYER)
+    ]
+    assert len(visible(logged, Visibility.PLAYER)) == len(filtered)
+
+
+def test_a_player_gets_only_the_type_and_code_of_an_unknown_event(
+    player: TestClient, referee: TestClient, keyed_settings: Settings
+) -> None:
+    # A newer osrlib can write an event type this osrlib has no class for, and load_game leaves it as a dict.
+    session_id = start(referee)["id"]
+    send(referee, session_id, ENTER)
+    future = {"event_type": "from_the_future", "code": "future.thing.happened"}
+    unknown = [
+        future | {"visibility": "player", "area_id": "lich_crypt"},
+        future | {"visibility": "referee", "area_id": "lich_crypt"},
+        future | {"area_id": "lich_crypt"},
+    ]
+    stored = database(referee).get_session_with_document("game", session_id)
+    assert stored is not None
+    document = copy.deepcopy(stored.document)
+    document["payload"]["event_log"].extend(unknown)
+    with sqlite3.connect(keyed_settings.database) as connection:
+        connection.execute(
+            "UPDATE sessions SET document = ?, revision = revision + 1 WHERE id = ?", (json.dumps(document), session_id)
+        )
+    path = f"/v1/sessions/{session_id}/events"
+    known = ok(player.get(path, params={"limit": 500}))["total"] - 1
+    as_player = ok(player.get(path, params={"after": known}))
+    assert as_player == {
+        "events": [future | {"visibility": "player"}],
+        "messages": ["future.thing.happened"],
+        "next_after": known + 1,
+        "total": known + 1,
+    }
+    everything = ok(referee.get(path, params={"visibility": "referee", "limit": 500}))
+    assert everything["events"][-3:] == unknown
+    assert everything["messages"][-3:] == ["future.thing.happened"] * 3
 
 
 # Durability and concurrency
