@@ -684,6 +684,40 @@ def test_a_stored_character_osrlib_refuses_to_load_is_content_invalid(
     assert state(referee, session["id"]) == before
 
 
+@pytest.mark.parametrize("route", ["members", "commands"])
+def test_a_full_party_refuses_another_member(referee: TestClient, route: str) -> None:
+    ash, bree = store_characters(referee)
+    body = {"adventure_id": BARROW_ID, "character_ids": [ash] * (MAX_PARTY_SIZE - 1)}
+    session_id = ok(referee.post("/v1/sessions", json=body), 201)["id"]
+
+    def join() -> Any:
+        if route == "members":
+            return add_member(referee, session_id, bree)
+        character = stored_character(referee, bree).model_dump(mode="json")
+        return referee.post(
+            f"/v1/sessions/{session_id}/commands", json={"command_type": "add_member", "character": character}
+        )
+
+    assert ok(join())["accepted"]
+    assert len(ok(referee.get(f"/v1/sessions/{session_id}/view"))["party"]) == MAX_PARTY_SIZE
+    before = state(referee, session_id)
+    refused = problem(join(), 422, "party_invalid")
+    assert str(MAX_PARTY_SIZE) in refused["detail"]
+    assert state(referee, session_id) == before
+
+
+def test_the_party_size_check_comes_before_osrlibs_mode_check(referee: TestClient) -> None:
+    ash, _ = store_characters(referee)
+    body = {"adventure_id": BARROW_ID, "character_ids": [ash] * MAX_PARTY_SIZE, "seed": SEED}
+    session_id = ok(referee.post("/v1/sessions", json=body), 201)["id"]
+    for command in TO_BATTLE:
+        send(referee, session_id, command)
+    assert ok(referee.get(f"/v1/sessions/{session_id}"))["mode"] == "battle"
+    before = state(referee, session_id)
+    problem(add_member(referee, session_id, ash), 422, "party_invalid")
+    assert state(referee, session_id) == before
+
+
 def preview(client: TestClient, session_id: str, declarations: list[dict[str, Any]]) -> Any:
     return client.post(f"/v1/sessions/{session_id}/battle-round/preview", json={"declarations": declarations})
 

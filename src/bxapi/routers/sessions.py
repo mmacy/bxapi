@@ -42,7 +42,6 @@ from bxapi.db import Database, JsonObject, SaveRow, SessionRow
 from bxapi.errors import (
     INTERNAL_ERROR,
     VALIDATION_ERROR,
-    ApiError,
     conflict,
     forbidden,
     invalid,
@@ -55,7 +54,7 @@ from bxapi.licensing import LINKS_LICENSE
 from bxapi.models import ApiModel, NameText, RequestModel, left_out_when_none
 from bxapi.pagination import Page, PageQuery
 from bxapi.seeds import Seed, referee_seed
-from bxapi.session_manager import MAX_PARTY_SIZE, SessionManager
+from bxapi.session_manager import MAX_PARTY_SIZE, SessionManager, party_too_large
 
 __all__ = [
     "MAX_PREVIEW_CANDIDATES",
@@ -153,6 +152,11 @@ _COMMAND_BUSY = (
     "the session concurrently. Nothing took effect, and `revision` reports the current revision. If you passed "
     "`expected_revision`, check `GET /v1/sessions/{session_id}` first and retry only when `revision` still matches "
     "`expected_revision`. Otherwise retry directly."
+)
+_PARTY_FULL = (
+    "`party_invalid`: The command is `add_member` and the party already has 20 members, the most the server allows. "
+    "The server checks the party's size before osrlib checks the command, so a full party gets this code in any mode. "
+    "Nothing ran, and `revision` stays as it was. Send `remove_member` first to make room."
 )
 
 
@@ -474,17 +478,13 @@ def _message(event: _LoggedEvent) -> str:
     return format_message(event) if isinstance(event, Event) else str(event.get("code", ""))
 
 
-def _too_large() -> ApiError:
-    return invalid("party_invalid", f"A party on this server has at most {MAX_PARTY_SIZE} members.")
-
-
 def _party(db: Database, principal: Principal, body: CreateSessionRequest) -> Party:
     if body.party_document is not None:
         # Count before osrlib parses the characters, so a huge document costs no more than the count.
         listed = body.party_document.get("payload")
         characters = listed.get("characters") if isinstance(listed, dict) else None
         if isinstance(characters, list) and len(characters) > MAX_PARTY_SIZE:
-            raise _too_large()
+            raise party_too_large()
         members = party_from_document(body.party_document)
     else:
         members = []
@@ -494,7 +494,7 @@ def _party(db: Database, principal: Principal, body: CreateSessionRequest) -> Pa
                 raise not_found("character", character_id)
             members.append(Character.from_document(row.document))
     if len(members) > MAX_PARTY_SIZE:
-        raise _too_large()
+        raise party_too_large()
     try:
         return Party(members=members)
     except ValidationError as error:
@@ -731,6 +731,7 @@ def list_session_commands(request: Request, principal: CurrentPrincipal, session
             409: [_REVISION_CONFLICT, _COMMAND_BUSY],
             422: [
                 VALIDATION_ERROR + " Missing or unknown `command_type` values return this code too.",
+                _PARTY_FULL,
             ],
             500: [
                 INTERNAL_ERROR,
@@ -839,6 +840,7 @@ def send_command(
             409: [_REVISION_CONFLICT, _COMMAND_BUSY],
             422: [
                 VALIDATION_ERROR,
+                _PARTY_FULL,
                 "`content_invalid`: The server's osrlib refuses the stored character, which an older osrlib version "
                 "accepted, such as a character whose custom class casts from two spell lists. `detail` has osrlib's "
                 "reason. Import a fixed character via `POST /v1/characters/import` and send its new id.",
@@ -869,6 +871,10 @@ def add_session_member(
     valuable. When osrlib refuses, this operation returns HTTP 200 with `accepted` set to `false` and osrlib's
     `rejections`, such as `session.command.wrong_mode` or `party.add.under_effects`, and the session and `revision`
     stay as they were. When osrlib accepts, the server stores the session and increments `revision` by 1.
+
+    The server allows at most 20 members in a party. When the party already has 20, this operation returns 422
+    `party_invalid` before osrlib checks the command, so a full party gets `party_invalid` even in a mode where
+    osrlib would refuse `add_member`. Nothing changes, and `revision` stays as it was.
 
     The session plays a copy of the character, as a session started with `character_ids` on `POST /v1/sessions`
     does. The stored character stays as it is, so you can add it to other sessions, or to the same session again as
