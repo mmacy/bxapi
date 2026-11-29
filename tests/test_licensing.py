@@ -44,6 +44,7 @@ LINKED_OPERATIONS = {
     "import_character",
     "get_character",
     "send_command",
+    "add_session_member",
     "get_player_view",
     "get_session_spell",
     "get_session_class",
