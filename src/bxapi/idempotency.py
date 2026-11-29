@@ -36,6 +36,7 @@ from starlette.requests import ClientDisconnect
 from bxapi.db import Database, IdempotencyRow
 from bxapi.errors import ApiError, invalid, is_reported_error, validation_error
 from bxapi.json_body import JsonRequest, body_limit
+from bxapi.licensing import LICENSE_LINK, links_license
 
 __all__ = [
     "IDEMPOTENCY_KEY_HEADER",
@@ -147,7 +148,7 @@ def key_interrupted() -> ApiError:
     )
 
 
-def _stored_response(row: IdempotencyRow, fingerprint: str, now: int) -> Response:
+def _stored_response(row: IdempotencyRow, fingerprint: str, now: int, headers: dict[str, str]) -> Response:
     if row.fingerprint != fingerprint:
         raise key_reused()
     if row.status is None and now - row.claimed_at < IN_PROGRESS_SECONDS:
@@ -158,7 +159,7 @@ def _stored_response(row: IdempotencyRow, fingerprint: str, now: int) -> Respons
         content=row.body or b"",
         status_code=row.status,
         media_type="application/json",
-        headers={REPLAYED_HEADER: "true"},
+        headers={**headers, REPLAYED_HEADER: "true"},
     )
 
 
@@ -188,7 +189,8 @@ class IdempotentRoute(APIRoute):
 
     - A 2xx response is stored with the key and sent. A later request with the same key, method,
       path, query string, body, and role gets the stored status and body, with the header
-      `Idempotent-Replayed: true`. The endpoint doesn't run again.
+      `Idempotent-Replayed: true`, and with the `Link` header to the license when the route lists
+      [`LINKS_LICENSE`][bxapi.licensing.LINKS_LICENSE]. The endpoint doesn't run again.
     - An error that the server reports on purpose, which is every problem document except 500
       `internal_error`, means that the request changed nothing. The route forgets the key, so the
       same request with the same key runs again.
@@ -212,6 +214,8 @@ class IdempotentRoute(APIRoute):
         """Return the route's handler, which checks the key before it runs the endpoint."""
         handler = super().get_route_handler()
         max_body_bytes = body_limit(self.endpoint)
+        # The database stores only a response's status and body, so a replay adds the license link itself.
+        replay_headers = {"Link": LICENSE_LINK} if links_license(self) else {}
 
         async def idempotent(request: Request) -> Response:
             # Nothing has read the body yet, so the new request reads it from the start.
@@ -245,7 +249,7 @@ class IdempotentRoute(APIRoute):
                 db.claim_idempotency_key, client, key, fingerprint, now=now, retention_seconds=RETENTION_SECONDS
             )
             if earlier is not None:
-                return _stored_response(earlier, fingerprint, now)
+                return _stored_response(earlier, fingerprint, now, replay_headers)
             try:
                 response = await handler(request)
             except Exception as error:

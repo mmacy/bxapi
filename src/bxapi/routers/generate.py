@@ -14,6 +14,7 @@ from pydantic import Field
 
 from bxapi.errors import VALIDATION_ERROR, invalid, problem_responses
 from bxapi.idempotency import IdempotentRoute
+from bxapi.licensing import LINKS_LICENSE
 from bxapi.models import ApiModel, RequestModel
 from bxapi.seeds import Seed, seed_or_draw
 
@@ -29,7 +30,7 @@ __all__ = [
     "router",
 ]
 
-router = APIRouter(prefix="/generate", tags=["generate"], route_class=IdempotentRoute)
+router = APIRouter(prefix="/generate", tags=["generate"], route_class=IdempotentRoute, dependencies=[LINKS_LICENSE])
 
 STOCKING_STREAM = "stocking"
 """The key of the stream the server rolls rooms from. osrlib's `StreamName` has no member for it. The example in the

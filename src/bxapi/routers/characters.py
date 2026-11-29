@@ -27,6 +27,7 @@ from bxapi.db import AbilityRollRow, CharacterDocumentRow, Database, fits_intege
 from bxapi.errors import VALIDATION_ERROR, ApiError, conflict, invalid, not_found, problem_responses
 from bxapi.idempotency import IdempotentRoute
 from bxapi.json_body import accepts_document
+from bxapi.licensing import LINKS_LICENSE
 from bxapi.models import ApiModel, RequestModel, has_control_character
 from bxapi.pagination import Page, PageQuery
 from bxapi.seeds import Seed, referee_seed, seed_or_draw
@@ -454,6 +455,7 @@ def get_adjustment_limits(
 
 @router.post(
     "/ability-rolls/{roll_id}/preview",
+    dependencies=[LINKS_LICENSE],
     tags=["characters"],
     summary="Preview a character from an ability roll",
     response_description="The character `POST /v1/characters` would store, its derived stats, and its dice.",
@@ -523,6 +525,7 @@ def preview_character(
 
 @router.post(
     "/characters",
+    dependencies=[LINKS_LICENSE],
     status_code=201,
     tags=["characters"],
     summary="Create a character",
@@ -576,6 +579,7 @@ def create_character(request: Request, principal: CurrentPrincipal, body: Charac
 
 @router.post(
     "/characters/import",
+    dependencies=[LINKS_LICENSE],
     status_code=201,
     tags=["characters"],
     summary="Import a character document",
@@ -669,6 +673,7 @@ def list_characters(request: Request, principal: CurrentPrincipal, page: PageQue
 
 @router.get(
     "/characters/{character_id}",
+    dependencies=[LINKS_LICENSE],
     tags=["characters"],
     summary="Get a stored character",
     response_description="Stored character with computed `derived` values.",
@@ -722,6 +727,7 @@ def delete_character(request: Request, principal: CurrentPrincipal, character_id
 
 @router.post(
     "/generate/character",
+    dependencies=[LINKS_LICENSE],
     tags=["generate"],
     summary="Roll a character without storing it",
     response_description="Generated character, derived stats, creation rolls, and the seed used.",

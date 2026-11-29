@@ -16,6 +16,7 @@ from bxapi.db import Database, JsonObject, SaveRow, fits_integer_column
 from bxapi.errors import INTERNAL_ERROR, VALIDATION_ERROR, invalid, not_found, problem_responses
 from bxapi.idempotency import IdempotentRoute
 from bxapi.json_body import accepts_document
+from bxapi.licensing import LINKS_LICENSE
 from bxapi.models import NameText, RequestModel, has_control_character
 from bxapi.pagination import Page, PageQuery
 from bxapi.routers.sessions import NAME_MAX_LENGTH, SaveInfo, SessionInfo, save_info, session_info
@@ -246,6 +247,7 @@ def restore_save(
 
 @router.get(
     "/{save_id}/document",
+    dependencies=[LINKS_LICENSE],
     summary="Get a save document",
     response_description="Full save document envelope.",
     responses=problem_responses(
