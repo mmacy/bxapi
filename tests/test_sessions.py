@@ -1,6 +1,7 @@
 import copy
 import json
 import logging
+import re
 import sqlite3
 import threading
 from collections.abc import Callable, Iterable, Iterator
@@ -30,6 +31,8 @@ from osrlib.crawl.dungeon import (
     DungeonSpec,
     Edge,
     EdgeKind,
+    FeatureSpec,
+    KeyedMonster,
     LevelSpec,
     TrapEffect,
     TrapSpec,
@@ -37,9 +40,10 @@ from osrlib.crawl.dungeon import (
 )
 from osrlib.crawl.events import player_copy
 from osrlib.crawl.interpreter import Interpreter
+from osrlib.crawl.narrative import NarrativeBlock
 from osrlib.crawl.party import Party
 from osrlib.crawl.session import GameSession
-from osrlib.crawl.triggers import AreaEnteredPattern, TriggerSpec
+from osrlib.crawl.triggers import AreaEnteredPattern, FlagSetPattern, TriggerSpec
 from osrlib.crawl.views import build_player_view
 from osrlib.data import load_classes, load_monsters, load_spells
 from osrlib.messages import format_message
@@ -2088,21 +2092,373 @@ def test_a_pick_at_a_door_with_no_lock_finds_none(player: TestClient, referee: T
     assert [rejection["code"] for rejection in again["rejections"]] == ["exploration.lock.not_locked"]
 
 
-def test_an_attack_at_a_standing_creature_is_refused(player: TestClient, referee: TestClient) -> None:
-    # osrlib 2.16.0 accepted an attack whose targets weren't empty and ignored them. osrlib 2.17.0 strikes the one
-    # fallen creature of the group that targets names, and refuses anything else with battle.declaration.unknown_target.
-    session_id = start(referee)["id"]
-    oracle = Oracle(roll_characters())
-    for command in TO_BATTLE:
-        assert send(player, session_id, command) == oracle.execute(command)
+SPAWN_GOBLINS = {"command_type": "spawn_monsters", "template_id": "goblin", "count_fixed": 4, "distance_feet": 5}
+"""A referee command that puts four goblins in front of the party, two of them behind the front rank of two."""
+
+
+def test_an_attack_strikes_the_living_monster_it_names(player: TestClient, referee: TestClient) -> None:
+    # osrlib 2.17.0 refused a living monster in an attack's targets with the reason not_fallen. osrlib 2.18.0 strikes
+    # the monster that targets names, and refuses a melee blow at a monster behind the group's front rank with the
+    # reason out_of_reach. The preview judges each monster as the round does.
+    party = [character_at("Hild", "fighter", 3), character_at("Bran", "fighter", 3)]
+    oracle = Oracle([member.model_copy(deep=True) for member in party], seed=13)
+    session_id = start(referee, party_document=party_to_document(party), seed=13)["id"]
+    for command in (ENTER, SPAWN_GOBLINS, ENGAGE):
+        assert send(referee, session_id, command) == oracle.execute(command)
     view = ok(player.get(f"/v1/sessions/{session_id}/view"))
-    standing = view["encounter"]["groups"][0]["members"][0]["id"]
-    plan = closing_on_the_goblins(view["encounter"]["declarers"])
-    for targets, reason in (([standing], "not_fallen"), (["monster-0999"], "not_in_group")):
-        battle_round = {"command_type": "resolve_battle_round", "declarations": [plan[0] | {"targets": targets}]}
-        battle_round["declarations"].extend(plan[1:])
-        refused = send(player, session_id, battle_round)
-        assert refused == oracle.execute(battle_round)
+    assert view == oracle.view()
+    assert view["mode"] == "battle" and view["encounter"]["formation_width"] == 2
+    hild, bran = view["encounter"]["declarers"]
+    monsters = [member["id"] for member in view["encounter"]["groups"][0]["members"]]
+    assert len(monsters) == 4
+
+    attack = {"character_id": hild, "action": "attack", "target_group_id": "group-0001"}
+    hold = {"character_id": bran, "action": "hold"}
+    candidate = {"declaration": attack, "target_field": "targets", "target_ids": [*monsters, "monster-0999"]}
+    body = {"declarations": [hold], "candidates": [candidate]}
+    found = ok(player.post(f"/v1/sessions/{session_id}/battle-round/preview", json=body))
+    expected = preview_battle_round(
+        oracle.game, [BattleDeclaration.model_validate(hold)], [BattleCandidate.model_validate(candidate)]
+    )
+    assert found == expected.model_dump(mode="json")
+    judged = found["candidates"][0]["rejections"]
+    reasons = {target: [rejection["params"].get("reason") for rejection in judged[target]] for target in judged}
+    assert reasons == {
+        monsters[0]: [],
+        monsters[1]: [],
+        monsters[2]: ["out_of_reach"],
+        monsters[3]: ["out_of_reach"],
+        "monster-0999": ["not_in_group"],
+    }
+
+    for target in (monsters[2], "monster-0999"):
+        refused_round = {"command_type": "resolve_battle_round", "declarations": [attack | {"targets": [target]}, hold]}
+        refused = send(player, session_id, refused_round)
+        assert refused == oracle.execute(refused_round)
         assert not refused["accepted"]
         [rejection] = refused["rejections"]
-        assert (rejection["code"], rejection["params"]["reason"]) == ("battle.declaration.unknown_target", reason)
+        assert rejection["code"] == "battle.declaration.unknown_target"
+        assert rejection["params"]["reason"] == reasons[target][0]
+
+    battle_round = {"command_type": "resolve_battle_round", "declarations": [attack | {"targets": [monsters[1]]}, hold]}
+    outcome = send(player, session_id, battle_round)
+    assert outcome == oracle.execute(battle_round)
+    assert outcome["accepted"]
+    blows = [event for event in outcome["events"] if event["event_type"] == "attack_rolled"]
+    [blow] = [event for event in blows if event["attacker_id"] == hild]
+    assert (blow["defender_id"], blow["missile"]) == (monsters[1], False)
+
+
+def caster_with_door_spells() -> Character:
+    """Return a third-level magic-user with *hold portal* and *knock* memorized."""
+    wren = character_at("Wren", "magic_user", 3)
+    wren.spell_book = ("hold_portal", "knock")
+    memorize_spells(
+        wren,
+        load_classes().get("magic_user"),
+        load_spells(),
+        [MemorizedSpell(spell_id="hold_portal"), MemorizedSpell(spell_id="knock")],
+    )
+    return wren
+
+
+def test_a_door_spell_names_a_door_from_the_view(player: TestClient, referee: TestClient) -> None:
+    # osrlib 2.17.0 played knock, hold portal, and wizard lock as manual spells that accepted a cast with no target.
+    # osrlib 2.18.0 takes a door reference from the player view's door_targets.
+    party = [caster_with_door_spells(), character_at("Hild", "fighter", 3)]
+    oracle = Oracle([member.model_copy(deep=True) for member in party], adventure=DOORED)
+    uploaded = ok(referee.post("/v1/adventures", json=adventure_document(DOORED)), 201)
+    session_id = start(referee, adventure_id=uploaded["id"], party_document=party_to_document(party))["id"]
+    assert send(player, session_id, ENTER) == oracle.execute(ENTER)
+    view = ok(player.get(f"/v1/sessions/{session_id}/view"))
+    assert view == oracle.view()
+    [door] = view["door_targets"]
+    assert (door["direction"], door["door_open"]) == ("east", False)
+    for spell_id in ("hold_portal", "knock"):
+        [usage] = view["spell_modes"][spell_id]
+        checks = (usage["manual"], usage["min_targets"], usage["accepts_cells"], usage["accepts_doors"])
+        assert checks == (False, 1, False, True)
+    caster = view["party"][0]["id"]
+    hold = {"command_type": "cast_spell", "character_id": caster, "spell_id": "hold_portal", "mode": "cast"}
+
+    untargeted = send(player, session_id, hold | {"targets": []})
+    assert untargeted == oracle.execute(hold | {"targets": []})
+    assert [rejection["code"] for rejection in untargeted["rejections"]] == ["magic.cast.target_count"]
+    at_a_cell = hold | {"targets": ["cell:barrow:1:0,0"]}
+    refused_cell = send(player, session_id, at_a_cell)
+    assert refused_cell == oracle.execute(at_a_cell)
+    assert [rejection["code"] for rejection in refused_cell["rejections"]] == ["magic.cast.target_must_be_door"]
+
+    held = send(player, session_id, hold | {"targets": [door["ref"]]}, include="view")
+    assert held == oracle.execute(hold | {"targets": [door["ref"]]}) | {"view": oracle.view()}
+    assert [(event["event_type"], event["code"]) for event in held["events"]] == [
+        ("spell_cast", "magic.cast.cast"),
+        ("door", "exploration.door.held"),
+    ]
+    edge = held["view"]["explored"][0]["edges"]["1,0:west"]
+    assert (edge["door_held"], edge["door_wizard_locked"]) == (True, False)
+    opening = {"command_type": "open_door", "direction": "east"}
+    refused = send(player, session_id, opening)
+    assert refused == oracle.execute(opening)
+    assert [rejection["code"] for rejection in refused["rejections"]] == ["exploration.door.held"]
+
+    knock = {"command_type": "cast_spell", "character_id": caster, "spell_id": "knock", "mode": "cast"}
+    knocked = send(player, session_id, knock | {"targets": [door["ref"]]})
+    assert knocked == oracle.execute(knock | {"targets": [door["ref"]]})
+    assert ("door", "exploration.door.knocked") in [(event["event_type"], event["code"]) for event in knocked["events"]]
+
+    # The hold's end and the caster's level are saved state, which only the save document has.
+    bodies = [player.get(f"/v1/sessions/{session_id}{path}").text for path in ("", "/view", "/events?limit=500")]
+    saved = json.dumps(save_game(oracle.game))
+    for key in ("held_until_round", "hold_caster_level", "known_held", "wizard_lock_pick_failures"):
+        assert key in saved
+        assert all(key not in body for body in bodies)
+
+
+HANDLE = re.compile(r"\b(feature|area):[0-9a-f]{64}")
+
+
+def unhandled(value: Any) -> Any:
+    """Return `value` with each feature or area handle in it replaced by its prefix.
+
+    The server gives each session a random handle key, so its handles differ from an oracle's.
+    """
+    return json.loads(HANDLE.sub(r"\1:", json.dumps(value)))
+
+
+GOBLIN_CHEST = FeatureSpec.model_validate(
+    {"id": "goblin_chest", "kind": "treasure_cache", "description": "A chest.", "cell": [2, 0], "coins": {"gp": 20}}
+)
+GUARDED = barrow_with_guard_room(features=(GOBLIN_CHEST,))
+"""The barrow with a chest that the goblins guard in their room."""
+RESOLVE_GUARD_ROOM = {
+    "command_type": "resolve_area",
+    "dungeon_id": "barrow",
+    "level_number": 1,
+    "area_id": "guard_room",
+}
+
+
+def test_a_guarded_cache_is_refused_until_the_area_is_resolved(player: TestClient, referee: TestClient) -> None:
+    # osrlib 2.17.0 left a guarded cache out of features_here and refused it with exploration.feature.unknown.
+    # osrlib 2.18.0 lists it with guarded set and refuses it with exploration.feature.guarded.
+    oracle = Oracle(roll_characters(), adventure=GUARDED)
+    uploaded = ok(referee.post("/v1/adventures", json=adventure_document(GUARDED)), 201)
+    session_id = start(referee, adventure_id=uploaded["id"])["id"]
+    for command in (ENTER, EAST, EAST):
+        assert send(player, session_id, command) == oracle.execute(command)
+    assert oracle.game.mode is SessionMode.ENCOUNTER, "precondition: the party meets the goblins"
+    early = send(referee, session_id, RESOLVE_GUARD_ROOM, visibility="referee")
+    assert early == oracle.execute(RESOLVE_GUARD_ROOM, Visibility.REFEREE)
+    assert [rejection["code"] for rejection in early["rejections"]] == ["session.area.encounter_open"]
+    departed = {"command_type": "end_encounter", "outcome": "departed"}
+    assert send(referee, session_id, departed) == oracle.execute(departed)
+
+    view = ok(player.get(f"/v1/sessions/{session_id}/view"))
+    assert unhandled(view) == unhandled(oracle.view())
+    [handle] = view["features_here"]
+    [chest] = [feature for feature in view["explored"][0]["features"] if feature["id"] == handle]
+    assert chest["guarded"] is True
+    take = {"command_type": "take_treasure", "character_id": view["party"][0]["id"], "feature_id": handle}
+    oracle_take = take | {"feature_id": oracle.view()["features_here"][0]}
+    refused = send(player, session_id, take)
+    assert unhandled(refused) == unhandled(oracle.execute(oracle_take))
+    assert refused["rejections"] == [{"code": "exploration.feature.guarded", "params": {"feature": handle}}]
+
+    resolved = send(referee, session_id, RESOLVE_GUARD_ROOM, visibility="referee")
+    assert resolved == oracle.execute(RESOLVE_GUARD_ROOM, Visibility.REFEREE)
+    assert [(event["event_type"], event["visibility"]) for event in resolved["events"]] == [
+        ("area_resolved", "referee")
+    ]
+    freed = ok(player.get(f"/v1/sessions/{session_id}/view"))
+    assert [feature["guarded"] for feature in freed["explored"][0]["features"] if feature["id"] == handle] == [False]
+    taken = send(player, session_id, take)
+    assert unhandled(taken) == unhandled(oracle.execute(oracle_take))
+    assert taken["accepted"]
+    log = ok(player.get(f"/v1/sessions/{session_id}/events", params={"limit": 500}))["events"]
+    assert "area_resolved" not in {event["event_type"] for event in log}
+
+
+REFEREE_COMMANDS_2_18 = [
+    {"command_type": "damage_member", "character_id": "character-0001", "amount": 3},
+    {"command_type": "heal_member", "character_id": "character-0001", "amount": 1, "source": "natural"},
+    {"command_type": "heal_member", "character_id": "character-0001", "amount": 1},
+    {"command_type": "set_member_condition", "character_id": "character-0002", "condition": "paralysed", "rounds": 5},
+    {"command_type": "clear_member_condition", "character_id": "character-0002", "condition": "paralysed"},
+    {"command_type": "increment_flag", "key": "skulls", "by": 2},
+    RESOLVE_GUARD_ROOM,
+    {
+        "command_type": "set_hidden_state",
+        "dungeon_id": "barrow",
+        "level_number": 1,
+        "feature_id": "idol_shrine",
+        "found": True,
+    },
+]
+"""One of each referee command that osrlib 2.18.0 adds, in an order that the barrow accepts after an entry."""
+
+
+def test_the_referee_commands_of_osrlib_2_18(player: TestClient, referee: TestClient) -> None:
+    session_id = start(referee)["id"]
+    oracle = Oracle(roll_characters())
+    assert send(player, session_id, ENTER) == oracle.execute(ENTER)
+    for command in REFEREE_COMMANDS_2_18:
+        refused = problem(player.post(f"/v1/sessions/{session_id}/commands", json=command), 403, "referee_command")
+        assert refused["command_type"] == command["command_type"]
+    assert {command["command_type"] for command in REFEREE_COMMANDS_2_18} == {
+        "damage_member",
+        "heal_member",
+        "set_member_condition",
+        "clear_member_condition",
+        "increment_flag",
+        "resolve_area",
+        "set_hidden_state",
+    }
+
+    outcomes: dict[str, list[dict[str, Any]]] = {}
+    for command in REFEREE_COMMANDS_2_18:
+        outcome = send(referee, session_id, command, visibility="referee")
+        assert outcome == oracle.execute(command, Visibility.REFEREE)
+        outcomes.setdefault(command["command_type"], []).append(outcome)
+    codes = {
+        kind: [[event["code"] for event in outcome["events"]] for outcome in found] for kind, found in outcomes.items()
+    }
+    assert codes["damage_member"] == [["combat.damage.dealt", "combat.state.hit_points"]]
+    assert codes["heal_member"] == [["combat.healing.applied", "combat.state.hit_points"]] * 2
+    assert codes["set_member_condition"] == [["effects.effect.attached", "effects.condition.gained"]]
+    assert codes["clear_member_condition"] == [["effects.effect.released", "effects.condition.removed"]]
+    assert codes["increment_flag"] == [["session.flag.set"]]
+    # The party hasn't met the goblins, so resolving their room sends them away unmet.
+    assert codes["resolve_area"] == [["session.area.resolved"]]
+    # The shrine's idol isn't hidden, so osrlib refuses to set it found.
+    [hidden] = outcomes["set_hidden_state"]
+    assert [rejection["code"] for rejection in hidden["rejections"]] == ["session.command.not_hidden"]
+
+    # In osrlib 2.18.0, heal_member's source is the kind of healing, which the command log records.
+    logged = ok(referee.get(f"/v1/sessions/{session_id}/referee-view"))["command_log"]
+    heals = [entry for entry in logged if entry["command_type"] == "heal_member"]
+    assert [entry["source"] for entry in heals] == ["natural", "magical"]
+    log = ok(player.get(f"/v1/sessions/{session_id}/events", params={"limit": 500}))["events"]
+    assert [event["code"] for event in log] == [event.code for event in oracle.log()]
+    assert {"area_resolved", "flag_set", "hit_points_reported"}.isdisjoint(event["event_type"] for event in log)
+
+
+STONE = FeatureSpec.model_validate(
+    {
+        "id": "loose_stone",
+        "kind": "treasure_cache",
+        "description": "A loose stone in the wall.",
+        "cell": [1, 0],
+        "coins": {"sp": 30},
+        "hidden": True,
+    }
+)
+WHISPERS = TriggerSpec(
+    id="bones",
+    name="The bones speak",
+    when=AreaEnteredPattern(dungeon_id="barrow", level_number=1, area_id="guard_room"),
+    narrative=NarrativeBlock(fired="The referee's line.", journal="The bones whisper.", speaker="the bones"),
+)
+
+
+def barrow_with_secrets() -> Adventure:
+    """Return the barrow with a hidden cache east of the entrance, goblins of stated hit points, and a named trigger."""
+    dungeon = BARROW.dungeons[0]
+    level = dungeon.levels[0]
+    guard_room, *others = level.areas
+    assert guard_room.encounter is not None
+    goblins = KeyedMonster(template_id="goblin", count_fixed=2, hit_points=(5, 6))
+    encounter = guard_room.encounter.model_copy(update={"monsters": (goblins,)})
+    areas = (guard_room.model_copy(update={"encounter": encounter}), *others)
+    changed = level.model_copy(update={"areas": areas, "features": (*level.features, STONE)})
+    dungeons = (dungeon.model_copy(update={"levels": (changed, *dungeon.levels[1:])}),)
+    return BARROW.model_copy(update={"dungeons": dungeons, "triggers": (WHISPERS,)})
+
+
+SECRETS = barrow_with_secrets()
+"""The barrow with a hidden cache, goblins of stated hit points, and a trigger with a name and a speaker."""
+
+
+def test_a_player_never_receives_what_the_author_hides(player: TestClient, referee: TestClient) -> None:
+    # osrlib 2.18.0 adds a hidden cache, a keyed monster's stated hit points, a trigger's name, and saved state that
+    # only the referee may read. The players get the cache once it's found, and the speaker of the trigger's journal.
+    oracle = Oracle(roll_characters(), adventure=SECRETS)
+    uploaded = ok(referee.post("/v1/adventures", json=adventure_document(SECRETS)), 201)
+    session_id = start(referee, adventure_id=uploaded["id"])["id"]
+    bodies = [player.get(f"/v1/adventures/{uploaded['id']}").text, player.get("/v1/adventures").text]
+    for command in (ENTER, EAST):
+        outcome = send(player, session_id, command, include="view")
+        assert outcome == oracle.execute(command) | {"view": oracle.view()}
+        bodies.append(json.dumps(outcome))
+    hidden = ok(player.get(f"/v1/sessions/{session_id}/view"))
+    assert (hidden["features_here"], hidden["explored"][0]["features"]) == ([], [])
+
+    found = {"command_type": "set_hidden_state", "dungeon_id": "barrow", "level_number": 1, "feature_id": "loose_stone"}
+    revealed = send(referee, session_id, found | {"found": True}, visibility="referee")
+    assert revealed == oracle.execute(found | {"found": True}, Visibility.REFEREE)
+    assert [event["event_type"] for event in revealed["events"]] == ["hidden_state_set"]
+    shown = ok(player.get(f"/v1/sessions/{session_id}/view"))
+    assert unhandled(shown) == unhandled(oracle.view())
+    [handle] = shown["features_here"]
+    assert [feature["id"] for feature in shown["explored"][0]["features"]] == [handle]
+
+    entered = send(player, session_id, EAST, include="view")
+    assert unhandled(entered) == unhandled(oracle.execute(EAST) | {"view": oracle.view()})
+    bodies.append(json.dumps(entered))
+    [journal] = [event for event in entered["events"] if event["event_type"] == "journal_entry_added"]
+    assert journal["speaker"] == "the bones"
+    assert entered["view"]["journal"][-1]["speaker"] == "the bones"
+    [goblins] = entered["view"]["encounter"]["groups"]
+    assert all(set(member) == {"id", "status", "helpless"} for member in goblins["members"])
+    referee_view = ok(referee.get(f"/v1/sessions/{session_id}/referee-view"))
+    assert [monster["max_hp"] for monster in referee_view["monsters"]] == [5, 6]
+    [fired] = [event for event in referee_view["event_log"] if event["event_type"] == "trigger_fired"]
+    assert (fired["name"], fired["speaker"]) == ("The bones speak", "the bones")
+
+    for path in ("", "/view", "/commands", "/events?limit=500"):
+        bodies.append(player.get(f"/v1/sessions/{session_id}{path}").text)
+    saved = json.dumps(save_game(oracle.game))
+    for secret in ("The bones speak", "The referee's line.", "loose_stone", "hidden_state_set", "trigger_fired"):
+        assert secret in saved
+        assert all(secret not in body for body in bodies)
+    for key in ("found_caches", "found_transitions", "reset_traps", "entry_found_away", "missiles_spent", "breath_day"):
+        assert key in saved
+        assert all(key not in body for body in bodies)
+
+
+def feeding_triggers(fan_out: int) -> Adventure:
+    """Return the barrow with two repeatable triggers that set each other's flag `fan_out` times each.
+
+    osrlib-python issue 585 describes the pair.
+    """
+    feed_b = TriggerSpec(
+        id="a", when=FlagSetPattern(key="a"), repeatable=True, consequences=(SetFlag(key="b", value=1),) * fan_out
+    )
+    feed_a = TriggerSpec(
+        id="b", when=FlagSetPattern(key="b"), repeatable=True, consequences=(SetFlag(key="a", value=1),) * fan_out
+    )
+    return BARROW.model_copy(update={"triggers": (feed_b, feed_a)})
+
+
+def test_triggers_that_feed_each_other_stop_at_the_command_limit(served: str) -> None:
+    # With twenty consequences each, osrlib 2.17.0 issued millions of commands for one SetFlag, which held the
+    # session's lock for minutes. osrlib 2.18.0 issues at most 1,000 commands for one command and records a note. The
+    # server runs in a daemon thread and the client gives up after a timeout, so a hang fails this test.
+    adventure = feeding_triggers(20)
+    oracle = Oracle(roll_characters(), adventure=adventure)
+    flag = {"command_type": "set_flag", "key": "a", "value": 1}
+    with httpx2.Client(base_url=served, headers=bearer(REFEREE_KEY), timeout=30) as http:
+        uploaded = ok(http.post("/v1/adventures", json=adventure_document(adventure)), 201)
+        body = {"adventure_id": uploaded["id"], "party_document": party_to_document(roll_characters()), "seed": SEED}
+        session_id = ok(http.post("/v1/sessions", json=body), 201)["id"]
+        commands = f"/v1/sessions/{session_id}/commands"
+        outcome = ok(http.post(commands, json=flag, params={"visibility": "referee"}))
+        view = http.get(f"/v1/sessions/{session_id}/view")
+    assert view.status_code == 200, view.text
+    assert outcome == oracle.execute(flag, Visibility.REFEREE)
+    assert outcome["accepted"]
+    # The interpreter's notes of the depth limit count toward the 1,000 commands, and the note of the command limit
+    # comes after them.
+    assert len(oracle.game.command_log) == 1_002
+    notes = [event["text"] for event in outcome["events"] if event["event_type"] == "note_recorded"]
+    assert "the limit" in notes[-1] and "1000" in notes[-1]

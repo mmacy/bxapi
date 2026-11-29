@@ -794,8 +794,11 @@ def send_command(
       entry in the player view's `spell_modes[spell_id]` (such as `"heal"` on `cure_light_wounds`, not the session's
       `SessionMode`), plus target IDs in `targets` (such as `["character-0001"]`). A usage whose `accepts_cells` is
       `true` also takes a cell of the level the party stands on, in the form `"cell:barrow:1:0,0"`. A usage whose
-      `one_target_per_missile` is `true` takes exactly the caster's `mode_missile_counts[spell_id][mode]` targets
-      (`reversed_mode_missile_counts` for a reversed cast).
+      `accepts_doors` is `true`, such as *knock*'s, *hold portal*'s, or *wizard lock*'s, takes one door reference,
+      the `ref` of an entry in the player view's `door_targets`, such as `"door:barrow:1:1,0:west"`, and osrlib
+      refuses a cast with no target with `magic.cast.target_count`. A usage whose `one_target_per_missile` is `true`
+      takes exactly the caster's `mode_missile_counts[spell_id][mode]` targets (`reversed_mode_missile_counts` for
+      a reversed cast).
     - **Scrolls (`use_item`):** An identified spell scroll's entry in a member's `inventory` lists the spells left on
       it in `spells`. Pass one of them as `spell_id`, or leave `spell_id` out to read the first. A scroll whose
       spell the session's catalog doesn't have, such as a scroll carried in from another adventure, stays in the
@@ -808,19 +811,27 @@ def send_command(
       member ID in `encounter.declarers`. Pass `target_group_id` from `encounter.groups[i].id` (such as
       `"group-0001"`) for `attack`, `close`, thrown splash items, and spells whose usage has a `target_group` of
       `"required"` or `"optional"` in `spell_modes` (such as `fire_ball`, or `sleep` with `spell_mode: "hd_budget"`).
-      Every `area` usage is `"optional"`: leave `target_group_id` out to centre the area on the one member in
-      `targets`, or on the caster when `targets` is empty. In battle, spell casts set `spell_mode` rather than
-      `mode`. Spells and scrolls with `single` or `up_to_n` targeting (such as `magic_missile` with
-      `spell_mode: "missiles"`) take individual `"monster-NNNN"` or `"npc-NNNN"` IDs from
-      `encounter.groups[i].members` in `targets`. Use an entry whose `status` is `"alive"`. To strike a fallen
-      creature, name it as the one ID in `targets` of an `attack`, a thrown flask, or a `damage` spell. osrlib
-      refuses an `attack` or a flask whose `targets` names anything else with `battle.declaration.unknown_target`,
-      whose `reason` param is `"count"`, `"not_in_group"`, `"not_fallen"`, or `"back_stab"`. Under the
-      `individual_initiative` ruleset option, read the order of play from the `initiative_rolled` event's `order`,
-      because two entries can have the same `total` and a roll-off settles the tie.
+      Every `area` usage is `"optional"`, except *bless* and both *protection from evil 10' radius* spells, which
+      are `"none"` and refuse a group with `battle.declaration.area_for_allies`. Leave `target_group_id` out to
+      centre the area on the one member in `targets`, or on the caster when `targets` is empty. In battle, spell
+      casts set `spell_mode` rather than `mode`. Spells and scrolls with `single` or `up_to_n` targeting (such as
+      `magic_missile` with `spell_mode: "missiles"`) take individual `"monster-NNNN"` or `"npc-NNNN"` IDs from
+      `encounter.groups[i].members` in `targets`. Use an entry whose `status` is `"alive"`. An `attack`, a shot, or
+      a thrown flask can name one monster of its group in `targets`. A melee blow can name a monster of the group's
+      front rank, the first `encounter.formation_width` living members, and a shot or a flask can name any monster
+      of the group.
+      When the named monster is gone by the time the blow comes up, the blow goes to the first living, visible
+      monster of the front rank, and the `attack_rolled` event's `defender_id` names the monster struck. osrlib
+      refuses an invisible monster with `battle.declaration.invisible_target`, and other names with
+      `battle.declaration.unknown_target`, whose `reason` param is `"count"`, `"not_in_group"`, `"out_of_reach"`
+      (a melee blow behind the front rank), or `"back_stab"`. To strike a fallen creature, name it the same way, or
+      as the one ID in `targets` of a `damage` spell. Under the `individual_initiative` ruleset option, read the
+      order of play from the `initiative_rolled` event's `order`, because two entries can have the same `total` and
+      a roll-off settles the tie. A participant with a fixed place is in the event's `fixed` instead of `entries`.
     - **Treasure caches (`inspect_treasure`, `remove_treasure_trap`, `take_treasure`):** Pass a handle from the
       player view's `features_here` as `feature_id`. The list has the `explored[i].features[j].id` of each treasure
-      cache the party can reach from where it stands. The handle starts with `feature:`. Don't parse it. A referee
+      cache the party can reach from where it stands. osrlib refuses a cache whose `guarded` is `true` with
+      `exploration.feature.guarded`. The handle starts with `feature:`. Don't parse it. A referee
       tool reads the same handle from `feature_handles` in the referee view. osrlib also accepts the feature's
       authored ID from the adventure document, a legacy form, and resolves either form only among the features at
       the party's location.
@@ -1091,12 +1102,18 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       known `transitions` without destinations or gates, and `entrance` when that cell is known. A feature's
       `emptied` is `true` once the party has emptied that authored cache, and `trap_state` on a feature or an area
       is the trap's state as the party knows it, including `"removed"` for a trap that a thief or a referee's
-      `set_trap_state` disarmed. An edge's `trap_state` marks a door where the party knows of a room trap that
-      opening the door springs. Feature cache contents, hidden discoveries, and destinations that the party hasn't
-      learned stay omitted.
+      `set_trap_state` disarmed. An edge's `trap_state` marks a known room trap beyond that edge, which can be a
+      door or an open side, and shows `"sprung"` over `"found"` over `"removed"` when the edge has two. A door's
+      `door_held` and `door_wizard_locked` are `true` while a *hold portal* or a *wizard lock* that the party knows
+      of is on it. A cache's `guarded` is `true` while monsters that the party has met in its area guard it.
+      Feature cache contents, hidden caches and transitions that the party hasn't found, and destinations that the
+      party hasn't learned stay omitted.
     - `features_here`: the feature IDs that `inspect_treasure`, `remove_treasure_trap`, and `take_treasure` accept as
-      `feature_id` from where the party stands. It's empty outside `exploring` mode, and it leaves out a cache in a
-      keyed area whose monsters remain.
+      `feature_id` from where the party stands. It's empty outside `exploring` mode. It lists a guarded cache, which
+      the three commands refuse with `exploration.feature.guarded`. A cache in a room whose monsters the party
+      hasn't met looks and answers as a cache in an empty room does.
+    - `door_targets`: the doors on the sides of the party's cell that a door spell can name, each with the `ref` to
+      send in `targets`, its `direction`, and `door_open`. It's filled in `exploring` and `encounter` mode.
     - Exploration rejection maps: in `exploring` mode, the rejections the session would give five commands from each
       member now, keyed by member ID, with an empty list where it would accept the command. Read them to disable a
       member's control and show the reason instead of sending the command to find out. On each door of the party's
@@ -1109,7 +1126,9 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       `exploration.feature.unknown` until the party finds a trap on the cache, whether or not it has one, and a
       pick-lock entry answers for a door as for a locked one until the party unlocks it, opens it, or learns that
       it has no lock. A `pick_lock` at a door with no lock is accepted with a `door` event at
-      `exploration.door.not_locked`, and from then on the entry has `exploration.lock.not_locked`.
+      `exploration.door.not_locked`, and from then on the entry has `exploration.lock.not_locked`. A failed pick
+      has a `door` event at `exploration.door.pick_failed`, and a pick at a wizard lock the party knows of gets
+      `exploration.lock.wizard_locked`.
     - `take_items_rejections`: the rejections a `take_items` would get now, keyed by the member whose goods are
       taken and then by the member who takes them. Offer a member's goods to another member when the list is
       empty. The taker has to be able to act, and the source has to be dead, paralysed, or asleep.
@@ -1126,8 +1145,9 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       normal form and its reverse. Each entry is osrlib's `SpellModeView` of one usage: its `key`, which you send as
       `cast_spell`'s `mode`, a battle `cast` declaration's `spell_mode`, or a scroll's `mode`, its `display_name`,
       whether it's `manual`, what a manual usage is aimed at in `manual_target`, and the checks the session makes
-      of its targets (`targeting`, `min_targets`, `max_targets`, `accepts_cells`, `target_group`,
-      `one_target_per_missile`, and `scroll_missile_count`).
+      of its targets (`targeting`, `min_targets`, `max_targets`, `accepts_cells`, `accepts_doors`, `target_group`,
+      `one_target_per_missile`, and `scroll_missile_count`). A usage whose `accepts_doors` is `true` takes one ref
+      from `door_targets`.
       `spell_ranges` and `reversed_spell_ranges` give each form's range as osrlib's `RangeSpec`, and
       `spell_range_texts` and `reversed_spell_range_texts` give it as the spell's page prints it, to show the player.
       Each member's `mode_missile_counts` and `reversed_mode_missile_counts` give how many targets that member's
@@ -1150,9 +1170,12 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
     - `encounter`: active encounter state, or `null`. Pass `declarers` to build `resolve_battle_round`, and pass a
       group's `id` as `target_group_id` for attacks, `close`, thrown splash items, and spells whose usage names a
       group (such as `fire_ball` and `sleep`). Each group also has `members` with individual `"monster-NNNN"` or
-      `"npc-NNNN"` IDs and coarse `status` values. Use an `"alive"` member's `id` in `targets` for a `single` or
-      `up_to_n` spell or scroll. `turn_undead_rejections` gives, for each member, the rejections a turning by that
-      member would get now. `ranks` lists every row of living members toward the nearest group, nearest row
+      `"npc-NNNN"` IDs, coarse `status` values, and `helpless`, which is `true` in a battle when the players can see
+      that the creature is asleep, paralysed, or turned to stone. A group that no member can see has empty
+      `visible_conditions` and `condition_counts`. Use an `"alive"` member's `id` in `targets` for a `single` or
+      `up_to_n` spell or scroll, or for an `attack`. `turn_undead_rejections` gives, for each member, the
+      rejections a turning by that member would get now. `ranks` lists every row of living members toward the
+      nearest group, nearest row
       first, each row in marching order, and its first row is `front_rank`. To find catalog templates matching a
       group's `family_id`, search `GET /v1/rules/monsters` with `q` and check `family_id` on
       `GET /v1/rules/monsters/{monster_id}`. In
@@ -1170,7 +1193,8 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       encounter opens when the party walks into the area, not on a step inside it, and a return visit meets the
       survivors. A party that evades or escapes a keyed area's monsters goes back to the cell it entered the area
       from, and a `party_moved` event is the last event of that command.
-    - `journal` and `quests`: discovered journal entries and active or completed quests.
+    - `journal` and `quests`: discovered journal entries and active or completed quests. Each journal entry and
+      quest has a `speaker`, the attribution the author wrote, or `null`.
     - `supplies`: how long the party's light and food last, in rounds and days, so a client can show "light left"
       and "food left" without counting items. `light_reserve_usable` says whether the party has what a
       `light_source` for a carried torch or lantern needs, and `food_days` is the fewest rations any living member
