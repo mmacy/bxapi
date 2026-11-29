@@ -33,6 +33,7 @@ from osrlib.data import (
 
 from bxapi.commands import CommandKind
 from bxapi.errors import not_found, problem_responses
+from bxapi.licensing import LINKS_LICENSE
 from bxapi.models import ApiModel
 from bxapi.pagination import Page, PageQuery, paginate
 from bxapi.rules_catalog import (
@@ -88,7 +89,7 @@ def _set_cache_control(response: Response) -> None:
     response.headers["Cache-Control"] = CACHE_CONTROL
 
 
-router = APIRouter(prefix="/rules", tags=["rules"], dependencies=[Depends(_set_cache_control)])
+router = APIRouter(prefix="/rules", tags=["rules"], dependencies=[Depends(_set_cache_control), LINKS_LICENSE])
 
 
 class License(ApiModel):

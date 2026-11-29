@@ -3,8 +3,10 @@ name = "bxapi"
 version = "0.5.0"
 description = "HTTP API for the B/X rules, built with FastAPI on osrlib"
 readme = "README.md"
-license = "MIT"
-license-files = ["LICENSE"]
+# The wheel contains Open Game Content (the recorded responses in openapi_examples.json) beside MIT-licensed code,
+# so the expression names both. LicenseRef- is PEP 639's form for a license that isn't on the SPDX list.
+license = "MIT AND LicenseRef-OGL-1.0a"
+license-files = ["LICENSE", "LICENSE-OGL.md"]
 authors = [{ name = "Marsh Macy" }]
 requires-python = ">=3.14"
 dependencies = [

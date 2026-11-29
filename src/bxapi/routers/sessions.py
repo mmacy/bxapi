@@ -44,6 +44,7 @@ from bxapi.errors import (
 )
 from bxapi.idempotency import IdempotentRoute
 from bxapi.json_body import accepts_document
+from bxapi.licensing import LINKS_LICENSE
 from bxapi.models import ApiModel, NameText, RequestModel, left_out_when_none
 from bxapi.pagination import Page, PageQuery
 from bxapi.seeds import Seed, referee_seed
@@ -641,6 +642,7 @@ def list_session_commands(request: Request, principal: CurrentPrincipal, session
 
 @router.post(
     "/{session_id}/commands",
+    dependencies=[LINKS_LICENSE],
     summary="Send a command to a session",
     response_description="Command outcome, with the updated player-visible session view when `include=view` "
     "(`accepted: false` with `rejections` when refused by the B/X rules).",
@@ -893,6 +895,7 @@ def preview_battle_round(
 
 @router.get(
     "/{session_id}/view",
+    dependencies=[LINKS_LICENSE],
     summary="Get the player view",
     response_description="osrlib's player-visible session state, including known map and encounter IDs.",
     responses=problem_responses({404: [_NOT_FOUND], 409: [_BUSY], 500: [INTERNAL_ERROR, _UNREADABLE]}),
@@ -1000,6 +1003,7 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
 
 @router.get(
     "/{session_id}/rules/spells/{spell_id}",
+    dependencies=[LINKS_LICENSE],
     summary="Get a spell the player view names",
     response_description="osrlib's `SpellTemplate`, from the session's spell catalog.",
     responses=problem_responses(
@@ -1053,6 +1057,7 @@ def get_session_spell(
 
 @router.get(
     "/{session_id}/rules/classes/{class_id}",
+    dependencies=[LINKS_LICENSE],
     summary="Get a party member's class",
     response_description="osrlib's `ClassDefinition` of the party member's class.",
     responses=problem_responses(
@@ -1100,6 +1105,7 @@ def get_session_class(
 
 @router.get(
     "/{session_id}/referee-view",
+    dependencies=[LINKS_LICENSE],
     summary="Get the referee view",
     response_description="osrlib's `RefereeView` of the session.",
     responses=problem_responses(
@@ -1131,6 +1137,7 @@ def get_referee_view(request: Request, principal: RefereePrincipal, session_id: 
 
 @router.get(
     "/{session_id}/events",
+    dependencies=[LINKS_LICENSE],
     summary="Read the event log",
     response_description="Chronological page of events and messages, with `next_after` cursor.",
     responses=problem_responses(

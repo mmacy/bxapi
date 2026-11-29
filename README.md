@@ -73,6 +73,7 @@ Read the guides and reference on GitHub or at <https://mmacy.github.io/bxapi/>:
 - [Configure and deploy](docs/configuration.md): `BXAPI_` environment variables, API key generation, CORS, SQLite backups, reverse proxies, and multi-process setups.
 - [Example client](examples/README.md): standard-library Python script that plays the first battle of `builtin-barrow`.
 - [API reference](https://mmacy.github.io/bxapi/reference/): every endpoint, request and response schema, HTTP convention, and error code.
+- [Open Game License](LICENSE-OGL.md): which parts of bxapi are Open Game Content, and the full license text.
 
 ## Contribute
 
@@ -99,6 +100,12 @@ Read [AGENTS.md](AGENTS.md) for contributor rules and [docs/spec.md](docs/spec.m
 
 The code is licensed under the [MIT license](LICENSE).
 
-The rules content served by the API comes from osrlib under the Open Game License 1.0a. [`GET /v1/rules/license`](https://mmacy.github.io/bxapi/reference/endpoint/rules#operation-get_license) returns the license text and Section 15 copyright notice.
+The rules and game content that the API returns come from osrlib, which compiles them from the Old-School Essentials System Reference Document. They're Open Game Content under the Open Game License 1.0a. [`LICENSE-OGL.md`](LICENSE-OGL.md) contains the license and its Section 15 copyright notice, and lists which parts of bxapi are Open Game Content:
+
+- The rules and game content in API responses. Each successful response that contains it has the header `Link: </v1/rules/license>; rel="license"`.
+- The rules and game content in the recorded example responses in `src/bxapi/openapi_examples.json`.
+- The passages of the System Reference Document that osrlib's docstrings quote, which appear in the OpenAPI document and the API reference.
+
+The rest of bxapi, including the built-in adventure in `src/bxapi/data/barrow.json`, is MIT-licensed and isn't Open Game Content. [`GET /v1/rules/license`](https://mmacy.github.io/bxapi/reference/endpoint/rules#operation-get_license) returns the license to API callers.
 
 bxapi is an independent project and is not affiliated with or endorsed by Necrotic Gnome. "Old-School Essentials" is a trademark of Necrotic Gnome, used here only to identify the source document of the rules content. bxapi makes no claim of compatibility.

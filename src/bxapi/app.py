@@ -49,6 +49,7 @@ from bxapi.errors import (
 )
 from bxapi.idempotency import IDEMPOTENCY_KEY_HEADER, REPLAYED_HEADER
 from bxapi.json_body import MAX_JSON_DEPTH, SMALL_BODY_BYTES, body_limit
+from bxapi.licensing import LICENSE_LINK, LICENSE_PATH, links_license
 from bxapi.openapi_examples import add_examples
 from bxapi.rate_limit import RateLimiter
 from bxapi.request_ids import REQUEST_ID_HEADER, RequestIdMiddleware, request_id_of
@@ -93,6 +94,9 @@ bxapi runs games of the 1981 B/X (Basic/Expert) fantasy adventure game over HTTP
 bxapi adds API keys, SQLite storage, one-at-a-time access to each game, and RFC 9457 error
 responses. Your client application draws the screen and reads the player's input. bxapi rolls the
 dice, applies the rules, stores the game, and returns what happened.
+
+The rules and game content in the responses are Open Game Content under the Open Game License
+1.0a, and `GET /v1/rules/license` returns the license.
 
 ## Base URL
 
@@ -200,6 +204,10 @@ doesn't exist.
   `Cache-Control: private, max-age=3600`, while other `/v1` `GET` responses include
   `Cache-Control: private, no-cache`.
 - **HEAD.** Every `GET` operation also answers `HEAD` with the same status and headers and no body.
+- **License link.** A successful response whose body contains Open Game Content, like a rules
+  entry, a generated monster, a character, or a session view, includes the header
+  `Link: </v1/rules/license>; rel="license"`. Each such operation lists the header with its
+  responses.
 - **Idempotency keys.** To retry a `POST` under `/v1` without running it twice, send an
   `Idempotency-Key` header (1 to 255 printable ASCII characters with no spaces, such as a UUID) on
   the first request and on every retry. The server stores a 2xx response for 24 hours and returns
@@ -289,7 +297,8 @@ Each list operation returns a page of summaries, and each detail operation retur
 model for one entry. Pass an entry's `id` from a list to the matching detail operation. Where a
 list accepts `q`, it filters to entries whose `id` or `name` contains that text, ignoring case.
 Every 200 response includes `Cache-Control: private, max-age=3600`, because the catalogs change
-only when the server's osrlib version changes. Both `player` and `referee` keys can read every
+only when the server's osrlib version changes, and `Link: </v1/rules/license>; rel="license"`,
+because the catalogs are Open Game Content. Both `player` and `referee` keys can read every
 entry, including details that remain hidden in play until identified, such as whether a magic item
 is cursed.
 
@@ -869,6 +878,23 @@ def _describe_request_ids(schema: dict[str, Any]) -> None:
                 response.setdefault("headers", {})[REQUEST_ID_HEADER] = reference
 
 
+def _describe_license_links(schema: dict[str, Any], operations: frozenset[str]) -> None:
+    # One header definition, which the successful and 304 responses of each operation that links the license refer to.
+    schema.setdefault("components", {}).setdefault("headers", {})["Link"] = {
+        "description": f"`{LICENSE_LINK}`. The body contains Open Game Content under the Open Game License 1.0a, "
+        f"and `GET {LICENSE_PATH}` returns the license.",
+        "schema": {"type": "string"},
+    }
+    reference = {"$ref": "#/components/headers/Link"}
+    for path in schema.get("paths", {}).values():
+        for operation in path.values():
+            if operation.get("operationId") not in operations:
+                continue
+            for status, response in operation.get("responses", {}).items():
+                if status.startswith("2") or status == "304":
+                    response.setdefault("headers", {})["Link"] = reference
+
+
 def _discriminators(value: object) -> Iterator[dict[str, Any]]:
     if isinstance(value, dict):
         if isinstance(value.get("discriminator"), dict):
@@ -1064,11 +1090,18 @@ def _install_openapi(app: FastAPI) -> None:
                 for route in router.routes
                 if isinstance(route, APIRoute) and body_limit(route.endpoint) is not None
             )
+            licensed_operations = frozenset(
+                route.name
+                for router in V1_ROUTERS
+                for route in router.routes
+                if isinstance(route, APIRoute) and links_license(route)
+            )
             _describe_problems(schema, small_body_operations)
             _describe_validation_errors(schema)
             _describe_idempotency(schema)
             _describe_storage(schema)
             _describe_conditional_gets(schema)
+            _describe_license_links(schema, licensed_operations)
             _describe_request_ids(schema)
             _require_discriminators(schema)
             _describe_in_json_terms(schema.get("components", {}).get("schemas", {}))
@@ -1168,7 +1201,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_origins=list(settings.cors_origins),
             allow_methods=["*"],
             allow_headers=["*"],
-            expose_headers=["WWW-Authenticate", "Retry-After", "ETag", REPLAYED_HEADER, REQUEST_ID_HEADER],
+            expose_headers=["WWW-Authenticate", "Retry-After", "ETag", "Link", REPLAYED_HEADER, REQUEST_ID_HEADER],
         )
     app.add_middleware(GZipMiddleware, minimum_size=COMPRESSION_MINIMUM_BYTES, compresslevel=6)
     app.add_middleware(HeadMiddleware)

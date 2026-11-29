@@ -9,6 +9,7 @@ const sidebars = {
     "docs/client-guide",
     "docs/configuration",
     { type: "doc", id: "examples/README", label: "Example client" },
+    { type: "doc", id: "LICENSE-OGL", label: "Open Game License" },
   ],
   // The pages Docs MD generates from the OpenAPI document, in the workflow order `_TAGS` defines.
   reference: [

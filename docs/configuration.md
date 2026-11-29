@@ -94,7 +94,7 @@ If a browser single-page application calls bxapi directly, list its exact origin
 BXAPI_API_KEYS="[{\"client\": \"my-game\", \"key\": \"$PLAYER_KEY\", \"role\": \"player\"}]" BXAPI_CORS_ORIGINS='["https://game.example"]' uv run bxapi
 ```
 
-bxapi answers unauthenticated `OPTIONS` preflight requests automatically and exposes `WWW-Authenticate`, `Retry-After`, `ETag`, `Idempotent-Replayed`, and `X-Request-Id` to browser scripts via `Access-Control-Expose-Headers`. Embed only a `player` key in browser code, never a `referee` key.
+bxapi answers unauthenticated `OPTIONS` preflight requests automatically and exposes `WWW-Authenticate`, `Retry-After`, `ETag`, `Link`, `Idempotent-Replayed`, and `X-Request-Id` to browser scripts via `Access-Control-Expose-Headers`. Embed only a `player` key in browser code, never a `referee` key.
 
 ### Store and back up the SQLite database
 
@@ -128,6 +128,10 @@ The `bxapi` command runs a single process. To scale on one machine, run multiple
 - **SQLite write locks:** Processes serialize database writes and wait up to 5 seconds for the write lock before returning 503 `database_busy` with `Retry-After: 1`.
 - **Quotas and rate limits:** SQLite tracks `BXAPI_MAX_CLIENT_BYTES` across all processes, whereas each process tracks `BXAPI_RATE_LIMIT_PER_MINUTE` in memory (so *N* processes allow up to *N* times `BXAPI_RATE_LIMIT_PER_MINUTE` requests per minute).
 - **Version parity:** Configure every process with the exact same `BXAPI_API_KEYS`, bxapi version, and osrlib version. If one process writes a session with an incompatible osrlib version, another process that can't deserialize it returns 500 `session_unreadable`.
+
+### Keep the license available
+
+A server that other callers reach distributes Open Game Content: the rules and game content that osrlib compiles from the Old-School Essentials System Reference Document. The Open Game License 1.0a requires a copy of the license with every copy of that content. `GET /v1/rules/license` returns the license to every API key, and each response that contains the content has the header `Link: </v1/rules/license>; rel="license"`. If your reverse proxy filters paths or response headers, let `GET /v1/rules/license` and the `Link` header through. [The license file](../LICENSE-OGL.md) lists which parts of bxapi are Open Game Content.
 
 ### Disable public API docs
 
