@@ -1000,6 +1000,14 @@ _SCHEMA_OVERRIDES = {
 }
 
 
+def _is_issuer_note(prop: dict[str, Any]) -> bool:
+    # Every osrlib command inherits `source`, a nullable note of who issued it. A command can redefine the field with
+    # a meaning of its own, like osrlib 2.18.0's `heal_member`, whose `source` is the kind of healing and can't be
+    # null. Only the nullable string is the issuer note.
+    options = prop.get("anyOf", [])
+    return {"type": "null"} in options and any(option.get("type") == "string" for option in options)
+
+
 def _format_doc_section(match: re.Match[str]) -> str:
     heading, body = match.group(1), match.group(2)
     dedented = "\n".join(line.removeprefix("    ") for line in body.splitlines()).strip()
@@ -1058,8 +1066,9 @@ def _describe_commands_and_schemas(schema: dict[str, Any]) -> None:
         tag = properties.get("command_type")
         if isinstance(tag, dict) and isinstance(tag.get("const"), str):
             tag["description"] = f'Always `"{tag["const"]}"`. Pass it in every request body to select this command.'
-        if "source" in properties and isinstance(properties["source"], dict):
-            properties["source"]["description"] = _COMMAND_SOURCE_DESCRIPTION
+        issuer = properties.get("source")
+        if isinstance(issuer, dict) and _is_issuer_note(issuer):
+            issuer["description"] = _COMMAND_SOURCE_DESCRIPTION
     paths = schema.get("paths", {})
     if "/v1/generate/character" in paths and "/v1/generate/treasure" in paths:
         reordered: dict[str, Any] = {}

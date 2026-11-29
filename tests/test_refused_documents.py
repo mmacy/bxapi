@@ -8,7 +8,9 @@ member who isn't in the party. osrlib 2.15.0 also refuses a spell whose missile 
 also refuses a monster, body armour, or a class's level row whose two presentations of one value disagree, such as an
 `ac` and an `ac_ascending` that don't add up to 19, and a breath weapon whose area covers nobody. osrlib 2.17.0
 also refuses a level whose `light` is neither `"dark"` nor `"daylight"`, and a save whose `keyed_groups` names a
-monster the save doesn't have. Each test
+monster the save doesn't have. osrlib 2.18.0 also refuses a trap, a door, a feature, a keyed encounter, or a trigger
+whose new fields play can't use, a bundled spell with a `door` effect that doesn't target one door, and a boolean
+where play reads a whole number. Each test
 sends one such document to a route and checks that the client gets 422 `content_invalid`, or, for a stored row
 that a client can't write, 500 `session_unreadable` or 422 `content_invalid` as `docs/spec.md` describes.
 """
@@ -22,6 +24,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from osrlib.core.character import party_to_document
+from osrlib.crawl.commands import SetFlag
+from osrlib.crawl.triggers import FlagSetPattern, TriggerSpec
 from osrlib.data import load_classes, load_equipment, load_monsters, load_spells
 from osrlib.persistence import save_game
 
@@ -102,6 +106,42 @@ def dusk_level(payload: dict[str, Any]) -> None:
     payload["dungeons"][0]["levels"][0]["light"] = "dusk"
 
 
+def touchy_trap(payload: dict[str, Any]) -> None:
+    trap = {
+        "kind": "room",
+        "trigger": "enter",
+        "affects": "party",
+        "effect": {"damage_dice": "1d2"},
+        "chance_in_six": 7,
+    }
+    payload["dungeons"][0]["levels"][0]["areas"][0]["trap"] = trap
+
+
+def key_to_a_door_with_no_lock(payload: dict[str, Any]) -> None:
+    door = {"locked": False, "key_item_id": "torch"}
+    payload["dungeons"][0]["levels"][0]["edges"]["1,0:west"] = {"kind": "door", "door": door}
+
+
+def unguarded_cache_outside_a_keyed_area(payload: dict[str, Any]) -> None:
+    payload["dungeons"][0]["levels"][0]["areas"][1]["features"][0]["guarded"] = False
+
+
+def one_listed_hit_point_total_for_two_goblins(payload: dict[str, Any]) -> None:
+    payload["dungeons"][0]["levels"][0]["areas"][0]["encounter"]["monsters"][0]["hit_points"] = [5]
+
+
+def long_trigger_name(payload: dict[str, Any]) -> None:
+    trigger = TriggerSpec(id="named", when=FlagSetPattern(key="a"), consequences=(SetFlag(key="b", value=1),))
+    payload["triggers"] = [*payload["triggers"], trigger.model_dump(mode="json") | {"name": "x" * 201}]
+
+
+def hold_portal_for_several_doors(payload: dict[str, Any]) -> None:
+    spell: dict[str, Any] = load_spells().get("hold_portal").model_dump(mode="json")
+    spell |= {"id": "bog_hold_portal", "name": "Bog hold portal"}
+    spell["modes"][0]["targeting"] |= {"mode": "up_to_n", "count": 2}
+    payload["spells"] = [*payload.get("spells", []), spell]
+
+
 def deep_pit(payload: dict[str, Any]) -> None:
     pit = {"kind": "room", "trigger": "enter", "affects": "party", "effect": {"fall_feet": 10_000}}
     payload["dungeons"][0]["levels"][0]["areas"][0]["trap"] = pit
@@ -133,6 +173,16 @@ ADVENTURES_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
         "covers nobody",
     ),
     "level light that is neither dark nor daylight": (dusk_level, "light"),
+    "trap chance above 6 in 6": (touchy_trap, "chance_in_six"),
+    "key to a door with no lock": (key_to_a_door_with_no_lock, "key_item_id"),
+    "unguarded cache outside a keyed area": (unguarded_cache_outside_a_keyed_area, "guarded"),
+    "listed hit points that don't match the count": (one_listed_hit_point_total_for_two_goblins, "hit_points"),
+    "trigger name longer than 200 characters": (long_trigger_name, "200"),
+    "door spell with several targets": (hold_portal_for_several_doors, "door effect"),
+    "breath uses per day that is a boolean": (
+        add_monster("black_dragon", ability_param("breath_weapon", "uses_per_day", True)),
+        "uses_per_day",
+    ),
 }
 """Changes to an adventure payload that osrlib refuses when it loads it, and a part of the reason it gives."""
 
@@ -387,6 +437,13 @@ SAVES_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
     "bundled level light that is neither dark nor daylight": (
         lambda payload: dusk_level(payload["adventure"]),
         "light",
+    ),
+    "bundled trap chance above 6 in 6": (lambda payload: touchy_trap(payload["adventure"]), "chance_in_six"),
+    "bundled breath uses per day that is a boolean": (
+        lambda payload: add_monster("black_dragon", ability_param("breath_weapon", "uses_per_day", True))(
+            payload["adventure"]
+        ),
+        "uses_per_day",
     ),
 }
 """Changes to a save payload that osrlib refuses when it loads it, and a part of the reason it gives."""

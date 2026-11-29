@@ -19,8 +19,8 @@ Walk through a dungeon-crawl session (one game in progress) of `builtin-barrow`,
 
    ```json
    {
-     "api_version": "0.9.0",
-     "engine_version": "2.17.0",
+     "api_version": "0.10.0",
+     "engine_version": "2.18.0",
      "schema_version": 4,
      "auth_enabled": true,
      "client": "my-game",
@@ -138,7 +138,7 @@ The output blocks below format and abbreviate the server's compact JSON with `..
      "revision": 0,
      "clock": {"rounds": 0, "turns": 0, "days": 0},
      "schema_version": 4,
-     "engine_version": "2.17.0",
+     "engine_version": "2.18.0",
      "created_at": "2026-11-21T05:24:33Z",
      "updated_at": "2026-11-21T05:24:33Z"
    }
@@ -285,7 +285,7 @@ The output blocks below format and abbreviate the server's compact JSON with `..
    curl -sS -w '\n' -X POST "http://127.0.0.1:8640/v1/sessions/$SESSION/battle-round/preview" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"declarations": [{"character_id": "character-0001", "action": "attack", "target_group_id": "group-0001", "move": "close"}, {"character_id": "character-0002", "action": "attack", "target_group_id": "group-0001", "move": "close"}], "candidates": [{"declaration": {"character_id": "character-0003", "action": "attack", "move": "close", "weapon_id": "dagger"}, "target_field": "target_group_id", "target_ids": ["group-0001"]}]}'
    ```
 
-   The response's `candidates` has one entry for each candidate. Its `rejections` lists the refusals for each target ID, and an empty list means the session would accept the action at that target. Its `attack_kinds` says whether the attack would be a melee or a missile attack there: a dagger is a missile attack when the close stops short of the group.
+   The response's `candidates` has one entry for each candidate. Its `rejections` lists the refusals for each target ID, and an empty list means the session would accept the action at that target. Its `attack_kinds` says whether the attack would be a melee or a missile attack there: a dagger is a missile attack when the close stops short of the group. To let the player pick which goblin a member strikes, send a candidate whose `target_field` is `"targets"` and whose `target_ids` are the ids in the group's `members`, and put the chosen id in the declaration's `targets`. A melee blow can name only a monster in the group's front rank, and osrlib refuses one further back with `battle.declaration.unknown_target` and the `reason` `out_of_reach`.
 
 3. Submit one valid declaration per character in your current `view.encounter.declarers` (if a surprise round already closed the gap to 5 feet or knocked out a character, omit `"move": "close"` or drop that character's entry to match `view.encounter`):
 

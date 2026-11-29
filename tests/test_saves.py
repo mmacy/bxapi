@@ -302,6 +302,11 @@ def entry_checked_in_no_area(payload: dict[str, Any]) -> None:
     payload["dungeon_state"]["entry_checked_area"] = "barrow:1:nowhere"
 
 
+def entry_found_away_elsewhere(payload: dict[str, Any]) -> None:
+    # osrlib 2.18.0 latches a keyed area's absent monsters for the area whose entry it checked last.
+    payload["dungeon_state"]["entry_found_away"] = "barrow:1:guard_room"
+
+
 SAVES_OSRLIB_REFUSES = [
     nowhere,
     off_the_grid,
@@ -309,6 +314,7 @@ SAVES_OSRLIB_REFUSES = [
     battle_without_a_battle,
     keyed_groups_in_an_unkeyed_area,
     entry_checked_in_no_area,
+    entry_found_away_elsewhere,
 ]
 """Changes that make a save's state one that `load_game` refuses, such as a party location the adventure lacks."""
 
