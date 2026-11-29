@@ -4,9 +4,9 @@ osrlib 2.13.0 refuses at load a document whose content would raise during play: 
 ability, a spell effect, or a saved effect param that play can't read, a flag that is neither true nor false, a
 number with no sensible upper limit, and a save whose state refers to something play can't find. osrlib 2.14.0
 also refuses a save in which any field has the wrong JSON type, at any depth, and a save whose open battle hides a
-member who isn't in the party. Each test sends one such document to a route and checks that the client gets 422
-`content_invalid`, or, for a stored row that a client can't write, 500 `session_unreadable` or 422
-`content_invalid` as `docs/spec.md` describes.
+member who isn't in the party. osrlib 2.15.0 also refuses a spell whose missile count can fall below 1. Each test
+sends one such document to a route and checks that the client gets 422 `content_invalid`, or, for a stored row
+that a client can't write, 500 `session_unreadable` or 422 `content_invalid` as `docs/spec.md` describes.
 """
 
 import copy
@@ -89,6 +89,7 @@ ADVENTURES_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
         "uses_per_day",
     ),
     "spell effect param": (add_spell("magic_missile", "missiles_base", "many"), "missiles_base"),
+    "no missiles at 1st level": (add_spell("magic_missile", "missiles_base", 0), "can't be below 1"),
     "spell effect flag": (add_spell("feeblemind", "permanent", "yes"), "permanent"),
     "monster ability flag": (
         add_monster("ghoul", ability_param("paralysis", "attacks_others", "yes")),
@@ -314,6 +315,10 @@ SAVES_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
     "two members with one id": (members_with_one_id, "more than one member"),
     "provisions day": (provisions_day_off_the_clock, "provisions_day"),
     "exploring in town": (exploring_in_town, "isn't in a dungeon"),
+    "bundled spell with no missiles": (
+        lambda payload: add_spell("magic_missile", "missiles_base", 0)(payload["adventure"]),
+        "can't be below 1",
+    ),
 }
 """Changes to a save payload that osrlib refuses when it loads it, and a part of the reason it gives."""
 
