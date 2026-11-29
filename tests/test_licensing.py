@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable
 from importlib import resources
 from pathlib import Path
@@ -10,7 +11,9 @@ from bxapi.openapi import build_openapi
 from bxapi.settings import Settings
 
 LICENSE_FILE = Path(__file__).parents[1] / "LICENSE-OGL.md"
-BODY_START = "DESIGNATION OF PRODUCT IDENTITY"
+# The heading on a line of its own. A preamble may quote the heading in a sentence, as osrlib main's copy does,
+# and that mention is not the start of the license text.
+BODY_START = re.compile(r"^DESIGNATION OF PRODUCT IDENTITY$", re.MULTILINE)
 FIGHTER = {"name": "Brenna", "class_id": "fighter", "alignment": "lawful"}
 
 # The operations whose successful responses contain content from osrlib's catalogs.
@@ -51,13 +54,21 @@ LINKED_OPERATIONS = {
 
 
 def _body(text: str) -> str:
-    return text[text.index(BODY_START) :]
+    heading = BODY_START.search(text)
+    assert heading is not None, "the license file has no DESIGNATION OF PRODUCT IDENTITY heading line"
+    return text[heading.start() :]
 
 
 def _start(client: TestClient) -> tuple[str, str]:
     character = client.post("/v1/characters", json=FIGHTER).json()["id"]
     session = client.post("/v1/sessions", json={"adventure_id": "builtin-barrow", "character_ids": [character]})
     return character, session.json()["id"]
+
+
+def test_the_license_body_starts_at_the_heading_line_not_at_a_mention() -> None:
+    preamble = 'Everything from "DESIGNATION OF PRODUCT IDENTITY" on reproduces the page.\n\n'
+    license_text = "DESIGNATION OF PRODUCT IDENTITY\n\nThe names.\n\nEND OF LICENSE\n"
+    assert _body(preamble + license_text) == license_text
 
 
 def test_the_license_file_has_the_license_osrlib_installs() -> None:
