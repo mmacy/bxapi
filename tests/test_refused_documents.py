@@ -6,7 +6,9 @@ number with no sensible upper limit, and a save whose state refers to something 
 also refuses a save in which any field has the wrong JSON type, at any depth, and a save whose open battle hides a
 member who isn't in the party. osrlib 2.15.0 also refuses a spell whose missile count can fall below 1. osrlib 2.16.0
 also refuses a monster, body armour, or a class's level row whose two presentations of one value disagree, such as an
-`ac` and an `ac_ascending` that don't add up to 19, and a breath weapon whose area covers nobody. Each test
+`ac` and an `ac_ascending` that don't add up to 19, and a breath weapon whose area covers nobody. osrlib 2.17.0
+also refuses a level whose `light` is neither `"dark"` nor `"daylight"`, and a save whose `keyed_groups` names a
+monster the save doesn't have. Each test
 sends one such document to a route and checks that the client gets 422 `content_invalid`, or, for a stored row
 that a client can't write, 500 `session_unreadable` or 422 `content_invalid` as `docs/spec.md` describes.
 """
@@ -96,6 +98,10 @@ def add_armour(payload: dict[str, Any]) -> None:
     payload["items"] = [*payload.get("items", []), mismatched_leather()]
 
 
+def dusk_level(payload: dict[str, Any]) -> None:
+    payload["dungeons"][0]["levels"][0]["light"] = "dusk"
+
+
 def deep_pit(payload: dict[str, Any]) -> None:
     pit = {"kind": "room", "trigger": "enter", "affects": "party", "effect": {"fall_feet": 10_000}}
     payload["dungeons"][0]["levels"][0]["areas"][0]["trap"] = pit
@@ -126,6 +132,7 @@ ADVENTURES_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
         add_monster("black_dragon", ability_param("breath_weapon", "length_feet", 0)),
         "covers nobody",
     ),
+    "level light that is neither dark nor daylight": (dusk_level, "light"),
 }
 """Changes to an adventure payload that osrlib refuses when it loads it, and a part of the reason it gives."""
 
@@ -297,6 +304,10 @@ def provisions_day_off_the_clock(payload: dict[str, Any]) -> None:
     payload["exploration"]["provisions_day"] = payload["exploration"]["provisions_day"] + 5
 
 
+def keyed_group_without_its_monster(payload: dict[str, Any]) -> None:
+    payload["dungeon_state"]["keyed_groups"] = {"barrow:1:guard_room": [{"monster_ids": ["monster-0999"]}]}
+
+
 def wrong_type(*path: str, value: object) -> tuple[Change, str]:
     """Return a change that sets the field at `path` in a save payload to `value`, and the path osrlib reports."""
 
@@ -371,6 +382,11 @@ SAVES_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
     "carried armour classes disagree": (
         lambda payload: carried_armour_disagrees(payload["party"]["members"][0]),
         "ac 7 and ac_ascending 13",
+    ),
+    "keyed group names a missing monster": (keyed_group_without_its_monster, "monster-0999"),
+    "bundled level light that is neither dark nor daylight": (
+        lambda payload: dusk_level(payload["adventure"]),
+        "light",
     ),
 }
 """Changes to a save payload that osrlib refuses when it loads it, and a part of the reason it gives."""

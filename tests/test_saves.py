@@ -294,7 +294,22 @@ def battle_without_a_battle(payload: dict[str, Any]) -> None:
     payload["mode"] = "battle"
 
 
-SAVES_OSRLIB_REFUSES = [nowhere, off_the_grid, encounter_without_an_encounter, battle_without_a_battle]
+def keyed_groups_in_an_unkeyed_area(payload: dict[str, Any]) -> None:
+    payload["dungeon_state"]["keyed_groups"] = {"barrow:1:shrine": [{"monster_ids": ["monster-0001"]}]}
+
+
+def entry_checked_in_no_area(payload: dict[str, Any]) -> None:
+    payload["dungeon_state"]["entry_checked_area"] = "barrow:1:nowhere"
+
+
+SAVES_OSRLIB_REFUSES = [
+    nowhere,
+    off_the_grid,
+    encounter_without_an_encounter,
+    battle_without_a_battle,
+    keyed_groups_in_an_unkeyed_area,
+    entry_checked_in_no_area,
+]
 """Changes that make a save's state one that `load_game` refuses, such as a party location the adventure lacks."""
 
 

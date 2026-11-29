@@ -1,11 +1,14 @@
 """Shared fixtures: settings that point at a temporary database, and clients for each role."""
 
 import os
+import threading
+import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 
 from bxapi.app import create_app
@@ -29,6 +32,27 @@ def problem_without_id(response: Any) -> dict[str, Any]:
     body = response.json()
     assert body.pop("request_id") == response.headers["x-request-id"]
     return body
+
+
+def serve(settings: Settings) -> Iterator[str]:
+    """Run the application on a free local port in a background thread, and yield its URL.
+
+    The thread is a daemon, and so is each worker thread its event loop starts, so a request that never returns
+    leaves a thread that ends with the test run instead of keeping it from ending.
+    """
+    server = uvicorn.Server(uvicorn.Config(create_app(settings), host="127.0.0.1", port=0, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10
+    while not server.started:
+        assert thread.is_alive() and time.monotonic() < deadline, "the server didn't start"
+        time.sleep(0.01)
+    port = server.servers[0].sockets[0].getsockname()[1]
+    try:
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
 
 
 def bearer(key: str) -> dict[str, str]:

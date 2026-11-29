@@ -225,7 +225,7 @@ def test_character_round_trip_and_client_filter(db: Database) -> None:
 
 
 def test_adventure_round_trip_and_client_filter(db: Database) -> None:
-    info = {"town": "Threshold", "dungeons": [{"id": "d1", "levels": 2}]}
+    info = {"town": "Startingdale", "dungeons": [{"id": "d1", "levels": 2}]}
     document = {"kind": "adventure", "payload": {"secret": "the map"}}
     row = db.insert_adventure(ME, name="The Cold Vein", info=info, document=document)
     assert row.id.startswith("adv_")

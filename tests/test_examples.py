@@ -2,48 +2,27 @@
 
 import subprocess
 import sys
-import threading
-import time
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-import uvicorn
 
-from bxapi.app import create_app
 from bxapi.settings import Settings
-from tests.conftest import PLAYER_KEY
+from tests.conftest import PLAYER_KEY, serve
 
 _SCRIPT = Path(__file__).resolve().parent.parent / "examples" / "play_barrow.py"
-
-
-def _serve(settings: Settings) -> Iterator[str]:
-    """Run the application on a free local port in a background thread, and yield its URL."""
-    server = uvicorn.Server(uvicorn.Config(create_app(settings), host="127.0.0.1", port=0, log_level="warning"))
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 10
-    while not server.started:
-        assert thread.is_alive() and time.monotonic() < deadline, "the server didn't start"
-        time.sleep(0.01)
-    port = server.servers[0].sockets[0].getsockname()[1]
-    try:
-        yield f"http://127.0.0.1:{port}"
-    finally:
-        server.should_exit = True
-        thread.join(timeout=10)
 
 
 @pytest.fixture
 def open_url(settings: Settings) -> Iterator[str]:
     """The URL of a server that asks for no API key."""
-    yield from _serve(settings)
+    yield from serve(settings)
 
 
 @pytest.fixture
 def keyed_url(keyed_settings: Settings) -> Iterator[str]:
     """The URL of a server that asks for an API key."""
-    yield from _serve(keyed_settings)
+    yield from serve(keyed_settings)
 
 
 def _run(*arguments: str) -> subprocess.CompletedProcess[str]:

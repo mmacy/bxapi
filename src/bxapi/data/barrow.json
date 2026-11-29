@@ -10,7 +10,7 @@
     ],
     "party": null,
     "town": {
-      "name": "Threshold",
+      "name": "Startingdale",
       "description": "A walled market town at the edge of the moors.",
       "services": [
         "equipment",
@@ -494,7 +494,7 @@
               "success": "",
               "fired": "",
               "offer": "",
-              "progress": "Threshold's gate shuts behind you with the idol inside it.",
+              "progress": "Startingdale's gate shuts behind you with the idol inside it.",
               "completion": "",
               "journal": "",
               "guidance": "",
