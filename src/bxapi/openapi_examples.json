@@ -29,8 +29,8 @@
       "path": "/v1/meta",
       "status": 200,
       "response": {
-        "api_version": "0.6.0",
-        "engine_version": "2.14.1",
+        "api_version": "0.7.0",
+        "engine_version": "2.15.0",
         "schema_version": 4,
         "auth_enabled": true,
         "client": "my-game",
@@ -702,8 +702,8 @@
         },
         "abilities": [
           {
-            "tag": "infravision_srd_index_php_hazards_and_challenges_infravision_hazards_and_challenges",
-            "name": "[Infravision](/srd/index.php/Hazards_and_Challenges#Infravision \"Hazards and Challenges\")",
+            "tag": "infravision",
+            "name": "Infravision",
             "prose": "90’.",
             "manual": true,
             "params": {}
@@ -723,8 +723,8 @@
             "params": {}
           },
           {
-            "tag": "hate_dwarves_srd_index_php_dwarf_monster_dwarf_monster",
-            "name": "Hate [dwarves](/srd/index.php/Dwarf_(Monster) \"Dwarf (Monster)\")",
+            "tag": "hate_dwarves",
+            "name": "Hate dwarves",
             "prose": "Attack on sight.",
             "manual": true,
             "params": {}
@@ -1564,7 +1564,7 @@
             "summary": "Put out every torch and lantern one member has burning (takes no game time)."
           }
         ],
-        "total": 14,
+        "total": 15,
         "limit": 4,
         "offset": 0
       }
@@ -2538,8 +2538,8 @@
               },
               "abilities": [
                 {
-                  "tag": "infravision_srd_index_php_hazards_and_challenges_infravision_hazards_and_challenges",
-                  "name": "[Infravision](/srd/index.php/Hazards_and_Challenges#Infravision \"Hazards and Challenges\")",
+                  "tag": "infravision",
+                  "name": "Infravision",
                   "prose": "90’.",
                   "manual": true,
                   "params": {}
@@ -2559,8 +2559,8 @@
                   "params": {}
                 },
                 {
-                  "tag": "hate_dwarves_srd_index_php_dwarf_monster_dwarf_monster",
-                  "name": "Hate [dwarves](/srd/index.php/Dwarf_(Monster) \"Dwarf (Monster)\")",
+                  "tag": "hate_dwarves",
+                  "name": "Hate dwarves",
                   "prose": "Attack on sight.",
                   "manual": true,
                   "params": {}
@@ -2844,7 +2844,7 @@
       "path": "/v1/ability-rolls",
       "status": 201,
       "response": {
-        "id": "rol_MLXXgWxTk36WGMoUId6JOw",
+        "id": "rol_XmZWEaO4QGsO7mDxLhubNg",
         "scores": {
           "str": 9,
           "int": 9,
@@ -2908,7 +2908,7 @@
           "thief"
         ],
         "used": false,
-        "created_at": "2026-11-29T09:25:48Z"
+        "created_at": "2026-11-29T10:52:02Z"
       }
     }
   },
@@ -2932,7 +2932,7 @@
       },
       "status": 201,
       "response": {
-        "id": "rol_iu4aHGo8pGw9NlC9d2oeWA",
+        "id": "rol_Nm2JTjIzBbmE-zeNUO1U_w",
         "scores": {
           "str": 4,
           "int": 10,
@@ -2996,7 +2996,7 @@
           "thief"
         ],
         "used": false,
-        "created_at": "2026-11-29T09:25:48Z"
+        "created_at": "2026-11-29T10:52:02Z"
       }
     }
   },
@@ -3010,10 +3010,10 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/ability-rolls/rol_MLXXgWxTk36WGMoUId6JOw",
+      "path": "/v1/ability-rolls/rol_XmZWEaO4QGsO7mDxLhubNg",
       "status": 200,
       "response": {
-        "id": "rol_MLXXgWxTk36WGMoUId6JOw",
+        "id": "rol_XmZWEaO4QGsO7mDxLhubNg",
         "scores": {
           "str": 9,
           "int": 9,
@@ -3077,7 +3077,7 @@
           "thief"
         ],
         "used": false,
-        "created_at": "2026-11-29T09:25:48Z"
+        "created_at": "2026-11-29T10:52:02Z"
       }
     }
   },
@@ -3101,7 +3101,7 @@
       },
       "status": 201,
       "response": {
-        "id": "rol_CqMdYvLOLCBYv2Rq961Mdw",
+        "id": "rol_YtSsySMkKqmb6yqckKAuTw",
         "scores": {
           "str": 16,
           "int": 13,
@@ -3165,7 +3165,7 @@
           "thief"
         ],
         "used": false,
-        "created_at": "2026-11-29T09:25:48Z"
+        "created_at": "2026-11-29T10:52:02Z"
       }
     }
   },
@@ -3182,7 +3182,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/ability-rolls/rol_CqMdYvLOLCBYv2Rq961Mdw/adjustment-limits",
+      "path": "/v1/ability-rolls/rol_YtSsySMkKqmb6yqckKAuTw/adjustment-limits",
       "query": {
         "class_id": "fighter"
       },
@@ -3344,7 +3344,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/ability-rolls/rol_MLXXgWxTk36WGMoUId6JOw/preview",
+      "path": "/v1/ability-rolls/rol_XmZWEaO4QGsO7mDxLhubNg/preview",
       "body": {
         "name": "Aldric",
         "class_id": "fighter",
@@ -3561,7 +3561,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/ability-rolls/rol_MLXXgWxTk36WGMoUId6JOw/preview",
+      "path": "/v1/ability-rolls/rol_XmZWEaO4QGsO7mDxLhubNg/preview",
       "body": {
         "name": "Aldric",
         "class_id": "fighter",
@@ -3580,7 +3580,7 @@
         "status": 422,
         "detail": "The starting gold doesn't cover the purchases.",
         "code": "character_invalid",
-        "request_id": "req_vrwD4Tzk8LT4_oURwpZudw",
+        "request_id": "req_HeB-5gzUQ7Fdx7N9ZUTuZw",
         "rejections": [
           {
             "code": "items.purchase.insufficient_funds",
@@ -3614,7 +3614,7 @@
         "name": "Wren",
         "class_id": "magic_user",
         "alignment": "neutral",
-        "ability_roll_id": "rol_MLXXgWxTk36WGMoUId6JOw"
+        "ability_roll_id": "rol_XmZWEaO4QGsO7mDxLhubNg"
       },
       "status": 422,
       "response": {
@@ -3623,7 +3623,7 @@
         "status": 422,
         "detail": "The starting spells don't fit the class's first spell book.",
         "code": "character_invalid",
-        "request_id": "req_pqNnNw5uO0sAE0xxeUbddA",
+        "request_id": "req_lYhqusVb_wmptPKRbd1Qkg",
         "rejections": [
           {
             "code": "magic.book.capacity_mismatch",
@@ -3670,7 +3670,7 @@
         "name": "Aldric",
         "class_id": "fighter",
         "alignment": "lawful",
-        "ability_roll_id": "rol_MLXXgWxTk36WGMoUId6JOw",
+        "ability_roll_id": "rol_XmZWEaO4QGsO7mDxLhubNg",
         "purchases": [
           {
             "item_id": "sword"
@@ -3686,11 +3686,11 @@
       },
       "status": 201,
       "response": {
-        "id": "chr_2JBCl6xSVBgAjUsZhhhyiQ",
+        "id": "chr_VF3qm9A8kl_z6-60kRvnqA",
         "name": "Aldric",
         "class_id": "fighter",
         "level": 1,
-        "created_at": "2026-11-29T09:25:48Z",
+        "created_at": "2026-11-29T10:52:02Z",
         "character": {
           "id": null,
           "name": "Aldric",
@@ -3825,16 +3825,16 @@
         "name": "Aldric",
         "class_id": "fighter",
         "alignment": "lawful",
-        "ability_roll_id": "rol_MLXXgWxTk36WGMoUId6JOw"
+        "ability_roll_id": "rol_XmZWEaO4QGsO7mDxLhubNg"
       },
       "status": 409,
       "response": {
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "A character was already created from the ability roll 'rol_MLXXgWxTk36WGMoUId6JOw'.",
+        "detail": "A character was already created from the ability roll 'rol_XmZWEaO4QGsO7mDxLhubNg'.",
         "code": "ability_roll_used",
-        "request_id": "req_6mqcCj-wgJGBnX1g-Ib4JQ"
+        "request_id": "req_rf8DTZ5n_SJFOGGgltAP_g"
       }
     }
   },
@@ -3853,7 +3853,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/ability-rolls/rol_MLXXgWxTk36WGMoUId6JOw/preview",
+      "path": "/v1/ability-rolls/rol_XmZWEaO4QGsO7mDxLhubNg/preview",
       "body": {
         "name": "Aldric",
         "class_id": "fighter",
@@ -3864,9 +3864,9 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "A character was already created from the ability roll 'rol_MLXXgWxTk36WGMoUId6JOw'.",
+        "detail": "A character was already created from the ability roll 'rol_XmZWEaO4QGsO7mDxLhubNg'.",
         "code": "ability_roll_used",
-        "request_id": "req_LzRJX7PxUGNkFmMjHDKNRg"
+        "request_id": "req_KhVPDxkPnEMGycQu1qgUfw"
       }
     }
   },
@@ -3885,12 +3885,12 @@
       "response": {
         "items": [
           {
-            "id": "chr_2JBCl6xSVBgAjUsZhhhyiQ",
+            "id": "chr_VF3qm9A8kl_z6-60kRvnqA",
             "name": "Aldric",
             "class_id": "fighter",
             "level": 1,
             "max_hp": 8,
-            "created_at": "2026-11-29T09:25:48Z"
+            "created_at": "2026-11-29T10:52:02Z"
           }
         ],
         "total": 1,
@@ -3909,14 +3909,14 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/characters/chr_2JBCl6xSVBgAjUsZhhhyiQ",
+      "path": "/v1/characters/chr_VF3qm9A8kl_z6-60kRvnqA",
       "status": 200,
       "response": {
-        "id": "chr_2JBCl6xSVBgAjUsZhhhyiQ",
+        "id": "chr_VF3qm9A8kl_z6-60kRvnqA",
         "name": "Aldric",
         "class_id": "fighter",
         "level": 1,
-        "created_at": "2026-11-29T09:25:48Z",
+        "created_at": "2026-11-29T10:52:02Z",
         "character": {
           "id": null,
           "name": "Aldric",
@@ -4051,7 +4051,7 @@
       "body": {
         "kind": "character",
         "schema_version": 4,
-        "engine_version": "2.14.1",
+        "engine_version": "2.15.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -4138,11 +4138,11 @@
       },
       "status": 201,
       "response": {
-        "id": "chr_JnJsHnKp1zU1Umcd_Vz8JQ",
+        "id": "chr_PIQWuKxnWbMT272mlYvMMw",
         "name": "Aldric",
         "class_id": "fighter",
         "level": 1,
-        "created_at": "2026-11-29T09:25:48Z",
+        "created_at": "2026-11-29T10:52:02Z",
         "character": {
           "id": null,
           "name": "Aldric",
@@ -5335,9 +5335,9 @@
             "name": "The Old Well"
           }
         ],
-        "id": "adv_fN98fycDzVQadx2NXF-heA",
+        "id": "adv_IRwYayms9d0bO1Ff30n1Cg",
         "builtin": false,
-        "created_at": "2026-11-29T09:25:48Z"
+        "created_at": "2026-11-29T10:52:02Z"
       }
     }
   },
@@ -5361,12 +5361,12 @@
       "body": {
         "adventure_id": "builtin-barrow",
         "character_ids": [
-          "chr_2JBCl6xSVBgAjUsZhhhyiQ"
+          "chr_VF3qm9A8kl_z6-60kRvnqA"
         ]
       },
       "status": 201,
       "response": {
-        "id": "ses_dCwu2Izt1fjLhaVKhlgb3w",
+        "id": "ses_It-hp_FfNI8laMCGJrkbyQ",
         "name": "The Barrow of the Forgotten King",
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
@@ -5379,9 +5379,9 @@
           "days": 0
         },
         "schema_version": 4,
-        "engine_version": "2.14.1",
-        "created_at": "2026-11-29T09:25:48Z",
-        "updated_at": "2026-11-29T09:25:48Z"
+        "engine_version": "2.15.0",
+        "created_at": "2026-11-29T10:52:02Z",
+        "updated_at": "2026-11-29T10:52:02Z"
       }
     }
   },
@@ -5400,7 +5400,7 @@
       "response": {
         "items": [
           {
-            "id": "ses_dCwu2Izt1fjLhaVKhlgb3w",
+            "id": "ses_It-hp_FfNI8laMCGJrkbyQ",
             "name": "The Barrow of the Forgotten King",
             "adventure_id": "builtin-barrow",
             "adventure_name": "The Barrow of the Forgotten King",
@@ -5413,9 +5413,9 @@
               "days": 0
             },
             "schema_version": 4,
-            "engine_version": "2.14.1",
-            "created_at": "2026-11-29T09:25:48Z",
-            "updated_at": "2026-11-29T09:25:48Z"
+            "engine_version": "2.15.0",
+            "created_at": "2026-11-29T10:52:02Z",
+            "updated_at": "2026-11-29T10:52:02Z"
           }
         ],
         "total": 1,
@@ -5434,10 +5434,10 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_dCwu2Izt1fjLhaVKhlgb3w",
+      "path": "/v1/sessions/ses_It-hp_FfNI8laMCGJrkbyQ",
       "status": 200,
       "response": {
-        "id": "ses_dCwu2Izt1fjLhaVKhlgb3w",
+        "id": "ses_It-hp_FfNI8laMCGJrkbyQ",
         "name": "The Barrow of the Forgotten King",
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
@@ -5450,9 +5450,9 @@
           "days": 0
         },
         "schema_version": 4,
-        "engine_version": "2.14.1",
-        "created_at": "2026-11-29T09:25:48Z",
-        "updated_at": "2026-11-29T09:25:48Z"
+        "engine_version": "2.15.0",
+        "created_at": "2026-11-29T10:52:02Z",
+        "updated_at": "2026-11-29T10:52:02Z"
       }
     }
   },
@@ -5469,13 +5469,13 @@
     },
     "recorded": {
       "method": "PATCH",
-      "path": "/v1/sessions/ses_dCwu2Izt1fjLhaVKhlgb3w",
+      "path": "/v1/sessions/ses_It-hp_FfNI8laMCGJrkbyQ",
       "body": {
         "name": "Aldric's first delve"
       },
       "status": 200,
       "response": {
-        "id": "ses_dCwu2Izt1fjLhaVKhlgb3w",
+        "id": "ses_It-hp_FfNI8laMCGJrkbyQ",
         "name": "Aldric's first delve",
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
@@ -5488,9 +5488,9 @@
           "days": 0
         },
         "schema_version": 4,
-        "engine_version": "2.14.1",
-        "created_at": "2026-11-29T09:25:48Z",
-        "updated_at": "2026-11-29T09:25:48Z"
+        "engine_version": "2.15.0",
+        "created_at": "2026-11-29T10:52:02Z",
+        "updated_at": "2026-11-29T10:52:02Z"
       }
     }
   },
@@ -5504,7 +5504,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_dCwu2Izt1fjLhaVKhlgb3w/commands",
+      "path": "/v1/sessions/ses_It-hp_FfNI8laMCGJrkbyQ/commands",
       "status": 200,
       "response": {
         "mode": "town",
@@ -5565,6 +5565,10 @@
           {
             "command_type": "purchase_healing",
             "kind": "play"
+          },
+          {
+            "command_type": "exchange_coins",
+            "kind": "play"
           }
         ]
       }
@@ -5587,7 +5591,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_dCwu2Izt1fjLhaVKhlgb3w/commands",
+      "path": "/v1/sessions/ses_It-hp_FfNI8laMCGJrkbyQ/commands",
       "query": {
         "expected_revision": 0
       },
@@ -5649,7 +5653,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_dCwu2Izt1fjLhaVKhlgb3w/commands",
+      "path": "/v1/sessions/ses_It-hp_FfNI8laMCGJrkbyQ/commands",
       "query": {
         "expected_revision": 1
       },
@@ -5693,7 +5697,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_dCwu2Izt1fjLhaVKhlgb3w/commands",
+      "path": "/v1/sessions/ses_It-hp_FfNI8laMCGJrkbyQ/commands",
       "query": {
         "expected_revision": 1
       },
@@ -5742,7 +5746,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_dCwu2Izt1fjLhaVKhlgb3w/commands",
+      "path": "/v1/sessions/ses_It-hp_FfNI8laMCGJrkbyQ/commands",
       "query": {
         "expected_revision": 1
       },
@@ -5757,7 +5761,7 @@
         "status": 409,
         "detail": "The session is at revision 2, not 1. Read the view and decide whether to send the command again.",
         "code": "revision_conflict",
-        "request_id": "req_TO8IgpmS1rCO1byzCa8Nzw",
+        "request_id": "req_U5_6q8kyfpa0gygSaK9R5w",
         "revision": 2
       }
     }
@@ -5772,7 +5776,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_dCwu2Izt1fjLhaVKhlgb3w/view",
+      "path": "/v1/sessions/ses_It-hp_FfNI8laMCGJrkbyQ/view",
       "status": 200,
       "response": {
         "adventure_name": "The Barrow of the Forgotten King",
@@ -5903,6 +5907,13 @@
               "spells": 16
             },
             "movement_rate_feet": 90,
+            "encumbrance": {
+              "mode": "basic",
+              "carried_coins": 80,
+              "max_load_coins": 1600,
+              "movement_bands": [],
+              "carrying_treasure": false
+            },
             "languages": [
               "alignment_lawful",
               "common"
@@ -5913,6 +5924,8 @@
             "learnable_spells": [],
             "missile_counts": {},
             "reversed_missile_counts": {},
+            "mode_missile_counts": {},
+            "reversed_mode_missile_counts": {},
             "reverses_at": null,
             "can_prepare_now": false,
             "needs_sleep_to_prepare": false,
@@ -6131,7 +6144,7 @@
     "role": "referee",
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_dCwu2Izt1fjLhaVKhlgb3w/referee-view",
+      "path": "/v1/sessions/ses_It-hp_FfNI8laMCGJrkbyQ/referee-view",
       "status": 200,
       "response": {
         "ruleset": {
@@ -6948,7 +6961,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_dCwu2Izt1fjLhaVKhlgb3w/events",
+      "path": "/v1/sessions/ses_It-hp_FfNI8laMCGJrkbyQ/events",
       "status": 200,
       "response": {
         "events": [
@@ -7006,14 +7019,14 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_dCwu2Izt1fjLhaVKhlgb3w/saves",
+      "path": "/v1/sessions/ses_It-hp_FfNI8laMCGJrkbyQ/saves",
       "body": {
         "label": "Inside the barrow"
       },
       "status": 201,
       "response": {
-        "id": "sav_tey6n1oLWcflMW3_jwGorQ",
-        "session_id": "ses_dCwu2Izt1fjLhaVKhlgb3w",
+        "id": "sav_YTt-rmCX64OXlivobBig6A",
+        "session_id": "ses_It-hp_FfNI8laMCGJrkbyQ",
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
         "label": "Inside the barrow",
@@ -7023,7 +7036,7 @@
           "turns": 2,
           "days": 0
         },
-        "created_at": "2026-11-29T09:25:48Z"
+        "created_at": "2026-11-29T10:52:02Z"
       }
     }
   },
@@ -7042,14 +7055,14 @@
       "method": "GET",
       "path": "/v1/saves",
       "query": {
-        "session_id": "ses_dCwu2Izt1fjLhaVKhlgb3w"
+        "session_id": "ses_It-hp_FfNI8laMCGJrkbyQ"
       },
       "status": 200,
       "response": {
         "items": [
           {
-            "id": "sav_tey6n1oLWcflMW3_jwGorQ",
-            "session_id": "ses_dCwu2Izt1fjLhaVKhlgb3w",
+            "id": "sav_YTt-rmCX64OXlivobBig6A",
+            "session_id": "ses_It-hp_FfNI8laMCGJrkbyQ",
             "adventure_id": "builtin-barrow",
             "adventure_name": "The Barrow of the Forgotten King",
             "label": "Inside the barrow",
@@ -7059,7 +7072,7 @@
               "turns": 2,
               "days": 0
             },
-            "created_at": "2026-11-29T09:25:48Z"
+            "created_at": "2026-11-29T10:52:02Z"
           }
         ],
         "total": 1,
@@ -7078,11 +7091,11 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/saves/sav_tey6n1oLWcflMW3_jwGorQ",
+      "path": "/v1/saves/sav_YTt-rmCX64OXlivobBig6A",
       "status": 200,
       "response": {
-        "id": "sav_tey6n1oLWcflMW3_jwGorQ",
-        "session_id": "ses_dCwu2Izt1fjLhaVKhlgb3w",
+        "id": "sav_YTt-rmCX64OXlivobBig6A",
+        "session_id": "ses_It-hp_FfNI8laMCGJrkbyQ",
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
         "label": "Inside the barrow",
@@ -7092,7 +7105,7 @@
           "turns": 2,
           "days": 0
         },
-        "created_at": "2026-11-29T09:25:48Z"
+        "created_at": "2026-11-29T10:52:02Z"
       }
     }
   },
@@ -7109,14 +7122,14 @@
     },
     "recorded": {
       "method": "PATCH",
-      "path": "/v1/saves/sav_tey6n1oLWcflMW3_jwGorQ",
+      "path": "/v1/saves/sav_YTt-rmCX64OXlivobBig6A",
       "body": {
         "label": "Past the first door"
       },
       "status": 200,
       "response": {
-        "id": "sav_tey6n1oLWcflMW3_jwGorQ",
-        "session_id": "ses_dCwu2Izt1fjLhaVKhlgb3w",
+        "id": "sav_YTt-rmCX64OXlivobBig6A",
+        "session_id": "ses_It-hp_FfNI8laMCGJrkbyQ",
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
         "label": "Past the first door",
@@ -7126,7 +7139,7 @@
           "turns": 2,
           "days": 0
         },
-        "created_at": "2026-11-29T09:25:48Z"
+        "created_at": "2026-11-29T10:52:02Z"
       }
     }
   },
@@ -7141,12 +7154,12 @@
     "role": "referee",
     "recorded": {
       "method": "GET",
-      "path": "/v1/saves/sav_tey6n1oLWcflMW3_jwGorQ/document",
+      "path": "/v1/saves/sav_YTt-rmCX64OXlivobBig6A/document",
       "status": 200,
       "response": {
         "kind": "save",
         "schema_version": 4,
-        "engine_version": "2.14.1",
+        "engine_version": "2.15.0",
         "payload": {
           "master_seed": 4127730658136791,
           "ruleset": {
@@ -7974,7 +7987,7 @@
       "body": {
         "kind": "save",
         "schema_version": 4,
-        "engine_version": "2.14.1",
+        "engine_version": "2.15.0",
         "payload": {
           "master_seed": 4127730658136791,
           "ruleset": {
@@ -8786,7 +8799,7 @@
       },
       "status": 201,
       "response": {
-        "id": "sav_LoghRb8FxfaAxP4rWuanFQ",
+        "id": "sav_BcSAo2TaIGLY9s5eJZvuSQ",
         "session_id": null,
         "adventure_id": null,
         "adventure_name": "The Barrow of the Forgotten King",
@@ -8797,7 +8810,7 @@
           "turns": 2,
           "days": 0
         },
-        "created_at": "2026-11-29T09:25:48Z"
+        "created_at": "2026-11-29T10:52:02Z"
       }
     }
   },
@@ -8814,13 +8827,13 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/saves/sav_tey6n1oLWcflMW3_jwGorQ/restore",
+      "path": "/v1/saves/sav_YTt-rmCX64OXlivobBig6A/restore",
       "body": {
         "name": "Aldric, second try"
       },
       "status": 201,
       "response": {
-        "id": "ses_VTSuz4-2tAir0h8an9Qt2A",
+        "id": "ses_R3ypkzP1u6I4QrGdRJrIJQ",
         "name": "Aldric, second try",
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
@@ -8833,9 +8846,9 @@
           "days": 0
         },
         "schema_version": 4,
-        "engine_version": "2.14.1",
-        "created_at": "2026-11-29T09:25:48Z",
-        "updated_at": "2026-11-29T09:25:48Z"
+        "engine_version": "2.15.0",
+        "created_at": "2026-11-29T10:52:02Z",
+        "updated_at": "2026-11-29T10:52:02Z"
       }
     }
   },
@@ -8849,7 +8862,7 @@
     },
     "recorded": {
       "method": "DELETE",
-      "path": "/v1/saves/sav_LoghRb8FxfaAxP4rWuanFQ",
+      "path": "/v1/saves/sav_BcSAo2TaIGLY9s5eJZvuSQ",
       "status": 204,
       "response": null
     }
@@ -8871,7 +8884,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_VTSuz4-2tAir0h8an9Qt2A/commands",
+      "path": "/v1/sessions/ses_R3ypkzP1u6I4QrGdRJrIJQ/commands",
       "query": {
         "include": "view"
       },
@@ -9119,6 +9132,13 @@
                 "spells": 16
               },
               "movement_rate_feet": 90,
+              "encumbrance": {
+                "mode": "basic",
+                "carried_coins": 80,
+                "max_load_coins": 1600,
+                "movement_bands": [],
+                "carrying_treasure": false
+              },
               "languages": [
                 "alignment_lawful",
                 "common"
@@ -9129,6 +9149,8 @@
               "learnable_spells": [],
               "missile_counts": {},
               "reversed_missile_counts": {},
+              "mode_missile_counts": {},
+              "reversed_mode_missile_counts": {},
               "reverses_at": null,
               "can_prepare_now": false,
               "needs_sleep_to_prepare": false,
@@ -9428,7 +9450,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_VTSuz4-2tAir0h8an9Qt2A/battle-round/preview",
+      "path": "/v1/sessions/ses_R3ypkzP1u6I4QrGdRJrIJQ/battle-round/preview",
       "body": {
         "declarations": [
           {
@@ -9476,7 +9498,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_VTSuz4-2tAir0h8an9Qt2A/battle-round/preview",
+      "path": "/v1/sessions/ses_R3ypkzP1u6I4QrGdRJrIJQ/battle-round/preview",
       "body": {
         "declarations": [
           {
@@ -9539,7 +9561,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_VTSuz4-2tAir0h8an9Qt2A/battle-round/preview",
+      "path": "/v1/sessions/ses_R3ypkzP1u6I4QrGdRJrIJQ/battle-round/preview",
       "body": {
         "declarations": [],
         "candidates": [
@@ -9640,7 +9662,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_VTSuz4-2tAir0h8an9Qt2A/battle-round/preview",
+      "path": "/v1/sessions/ses_R3ypkzP1u6I4QrGdRJrIJQ/battle-round/preview",
       "body": {
         "declarations": [],
         "candidates": [
@@ -9665,7 +9687,7 @@
         "status": 422,
         "detail": "osrlib can't judge the request: candidate 0 for 'character-0001' already sets target_group_id",
         "code": "declaration_invalid",
-        "request_id": "req_4pFKHTSo_t2r9G-jN0ko1g"
+        "request_id": "req_U7HZu7-gXb7E4XZaQzEveA"
       }
     }
   },
@@ -9687,7 +9709,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_VTSuz4-2tAir0h8an9Qt2A/battle-round/preview",
+      "path": "/v1/sessions/ses_R3ypkzP1u6I4QrGdRJrIJQ/battle-round/preview",
       "body": {
         "declarations": [
           {
@@ -9703,7 +9725,7 @@
         "status": 422,
         "detail": "osrlib can't judge the request: 'character-0009' isn't one of this round's declarers",
         "code": "declaration_invalid",
-        "request_id": "req_wLbxXkMUcwcJkQbE_2jFvQ"
+        "request_id": "req_CvmuD9GefS-oTejiou7AQg"
       }
     }
   },
@@ -9805,7 +9827,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_VTSuz4-2tAir0h8an9Qt2A/battle-round/preview",
+      "path": "/v1/sessions/ses_R3ypkzP1u6I4QrGdRJrIJQ/battle-round/preview",
       "body": {
         "declarations": [
           {
@@ -9901,7 +9923,7 @@
         "status": 422,
         "detail": "The request failed validation. See `errors` for each field.",
         "code": "validation_error",
-        "request_id": "req_YDXHc2CKd9w4Zly_GZ5Dvg",
+        "request_id": "req_sp6pQiM8eOFcL5SND-qcNw",
         "errors": [
           {
             "loc": [
@@ -9929,7 +9951,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_dCwu2Izt1fjLhaVKhlgb3w/battle-round/preview",
+      "path": "/v1/sessions/ses_It-hp_FfNI8laMCGJrkbyQ/battle-round/preview",
       "body": {
         "declarations": []
       },
@@ -9940,7 +9962,7 @@
         "status": 409,
         "detail": "The session is in 'exploring' mode, not 'battle'.",
         "code": "not_in_battle",
-        "request_id": "req_Ey5ZVMGgTc7oCIIf_akXVA",
+        "request_id": "req_UKgNtUmn2niEhA9PDEbmMA",
         "mode": "exploring"
       }
     }
@@ -9965,7 +9987,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_VTSuz4-2tAir0h8an9Qt2A/commands",
+      "path": "/v1/sessions/ses_R3ypkzP1u6I4QrGdRJrIJQ/commands",
       "body": {
         "command_type": "resolve_battle_round",
         "declarations": [
@@ -10118,7 +10140,7 @@
     },
     "recorded": {
       "method": "DELETE",
-      "path": "/v1/sessions/ses_VTSuz4-2tAir0h8an9Qt2A",
+      "path": "/v1/sessions/ses_R3ypkzP1u6I4QrGdRJrIJQ",
       "status": 204,
       "response": null
     }
@@ -10133,7 +10155,7 @@
     },
     "recorded": {
       "method": "DELETE",
-      "path": "/v1/adventures/adv_fN98fycDzVQadx2NXF-heA",
+      "path": "/v1/adventures/adv_IRwYayms9d0bO1Ff30n1Cg",
       "status": 204,
       "response": null
     }
@@ -10148,7 +10170,7 @@
     },
     "recorded": {
       "method": "DELETE",
-      "path": "/v1/characters/chr_JnJsHnKp1zU1Umcd_Vz8JQ",
+      "path": "/v1/characters/chr_PIQWuKxnWbMT272mlYvMMw",
       "status": 204,
       "response": null
     }
@@ -10171,7 +10193,7 @@
         "status": 404,
         "detail": "No class has the id 'paladin'.",
         "code": "not_found",
-        "request_id": "req_teG_rvnIjSxa2kle9hMvZw",
+        "request_id": "req_z8MGGRRu-Iwp1HOl7pRO1A",
         "resource": "class",
         "id": "paladin"
       }
@@ -10195,7 +10217,7 @@
         "status": 404,
         "detail": "No monster has the id 'tarrasque'.",
         "code": "not_found",
-        "request_id": "req_CvMGnweWmTW2m67wjdNj5Q",
+        "request_id": "req_yDnq44Smtp_uYguzw01IqQ",
         "resource": "monster",
         "id": "tarrasque"
       }
@@ -10225,7 +10247,7 @@
         "status": 404,
         "detail": "No class has the id 'paladin'.",
         "code": "not_found",
-        "request_id": "req_WIODpTI7vhaiJIhoP-SmSg",
+        "request_id": "req_M9cZccrPxp1q-MMqGp9cqg",
         "resource": "class",
         "id": "paladin"
       }
@@ -10249,7 +10271,7 @@
         "status": 404,
         "detail": "No spell has the id 'wish'.",
         "code": "not_found",
-        "request_id": "req_oyCHDysvdfC-Ps2s4r4qtg",
+        "request_id": "req_jrsU6TA8SVk749YGQ1KmaA",
         "resource": "spell",
         "id": "wish"
       }
@@ -10273,7 +10295,7 @@
         "status": 404,
         "detail": "No equipment item has the id 'musket'.",
         "code": "not_found",
-        "request_id": "req_kXRWglFGVQWXg7MTkohYug",
+        "request_id": "req_4ASYzwA1OFFoqiZaM__8gQ",
         "resource": "equipment item",
         "id": "musket"
       }
@@ -10297,7 +10319,7 @@
         "status": 404,
         "detail": "No magic item has the id 'vorpal_sword'.",
         "code": "not_found",
-        "request_id": "req_NTg7gJ6xelzHSZH5DThPTQ",
+        "request_id": "req_GwJa18d1ZI9eCD10m4ceKA",
         "resource": "magic item",
         "id": "vorpal_sword"
       }
@@ -10321,7 +10343,7 @@
         "status": 404,
         "detail": "No table has the id 'weather'.",
         "code": "not_found",
-        "request_id": "req_QJh7Fwatw_jLGZaF-7jLpA",
+        "request_id": "req_8RKruijAZU7FxtnYpYXtzQ",
         "resource": "table",
         "id": "weather"
       }
@@ -10345,7 +10367,7 @@
         "status": 404,
         "detail": "No command has the id 'teleport'.",
         "code": "not_found",
-        "request_id": "req_D28JYNsBFNEo7uLBDOFz5Q",
+        "request_id": "req_hh_StPpJJyBy_Z0CSfuANQ",
         "resource": "command",
         "id": "teleport"
       }
@@ -10375,7 +10397,7 @@
         "status": 422,
         "detail": "die size must be one of [2, 3, 4, 6, 8, 10, 12, 20, 100]: '3d7'",
         "code": "content_invalid",
-        "request_id": "req_z1F_4Hquda6-ETppfU2yPA"
+        "request_id": "req_6CKTCW4zQJMFjYpQYcO9QA"
       }
     }
   },
@@ -10405,7 +10427,7 @@
         "status": 422,
         "detail": "unknown treasure type 'Z'",
         "code": "content_invalid",
-        "request_id": "req_2KDMS5D9N_zqEfzbEENF-Q"
+        "request_id": "req_3irGUjo7bMKoaEKa0-R-RA"
       }
     }
   },
@@ -10435,7 +10457,7 @@
         "status": 422,
         "detail": "unknown monster id 'tarrasque'",
         "code": "content_invalid",
-        "request_id": "req_fDiPm5eODBpCEUCxllsGIA"
+        "request_id": "req_XCvBdl95RT9VpMseU4GXbw"
       }
     }
   },
@@ -10473,7 +10495,7 @@
         "status": 422,
         "detail": "The purchases don't include 'sword'.",
         "code": "character_invalid",
-        "request_id": "req_VNFFFLd2jbpHwVKusIXAmA",
+        "request_id": "req_nAALaZAXCtM3WHcjgIZqWw",
         "id": "sword",
         "field": "equip_item_ids",
         "index": 0
@@ -10504,7 +10526,7 @@
         "status": 403,
         "detail": "Only an API key with the referee role can choose a seed.",
         "code": "referee_required",
-        "request_id": "req_HDitPa0b4gp5VZvJSbmENQ"
+        "request_id": "req_GpQ0PkFjTbosJ8bMJd6dvQ"
       }
     }
   },
@@ -10526,7 +10548,7 @@
         "status": 404,
         "detail": "No ability roll has the id 'rol_5mJq0nY2bXr8TzW4cH1eKd'.",
         "code": "not_found",
-        "request_id": "req_lQDM07PIKCofksT1KOAN_Q",
+        "request_id": "req_sti4yVK61slganqovZpiJg",
         "resource": "ability roll",
         "id": "rol_5mJq0nY2bXr8TzW4cH1eKd"
       }
@@ -10562,7 +10584,7 @@
         "status": 403,
         "detail": "Only an API key with the referee role can choose a seed.",
         "code": "referee_required",
-        "request_id": "req_0dwgwLR3FtQ-RoNs22S4oQ"
+        "request_id": "req_3icw2caZqk72M-e_L-zssg"
       }
     }
   },
@@ -10596,7 +10618,7 @@
         "status": 404,
         "detail": "No ability roll has the id 'rol_5mJq0nY2bXr8TzW4cH1eKd'.",
         "code": "not_found",
-        "request_id": "req_GXfgsyi42_AXLjesmjqfnA",
+        "request_id": "req_IhKEPV644KJVlDRGNn5dWw",
         "resource": "ability roll",
         "id": "rol_5mJq0nY2bXr8TzW4cH1eKd"
       }
@@ -10630,7 +10652,7 @@
         "status": 404,
         "detail": "No ability roll has the id 'rol_5mJq0nY2bXr8TzW4cH1eKd'.",
         "code": "not_found",
-        "request_id": "req_mOeGT-VOv9SByVft8t52xA",
+        "request_id": "req___KBDOwFs6Z67lDIv5-_kg",
         "resource": "ability roll",
         "id": "rol_5mJq0nY2bXr8TzW4cH1eKd"
       }
@@ -10652,7 +10674,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/ability-rolls/rol_MLXXgWxTk36WGMoUId6JOw/preview",
+      "path": "/v1/ability-rolls/rol_XmZWEaO4QGsO7mDxLhubNg/preview",
       "body": {
         "name": "Wren",
         "class_id": "fighter",
@@ -10666,7 +10688,7 @@
         "status": 422,
         "detail": "The request failed validation. See `errors` for each field.",
         "code": "validation_error",
-        "request_id": "req_4bMCa3MmwyEH7VFxNL3ZZQ",
+        "request_id": "req_YLd9YuwnbdGdf19A2ixwRw",
         "errors": [
           {
             "loc": [
@@ -10705,7 +10727,7 @@
         "status": 404,
         "detail": "No ability roll has the id 'rol_5mJq0nY2bXr8TzW4cH1eKd'.",
         "code": "not_found",
-        "request_id": "req_zjdvdJJQmWNcfbswPk3DaQ",
+        "request_id": "req_05TvVE8rZ9XAwIRg7JDWCA",
         "resource": "ability roll",
         "id": "rol_5mJq0nY2bXr8TzW4cH1eKd"
       }
@@ -10724,7 +10746,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/ability-rolls/rol_CqMdYvLOLCBYv2Rq961Mdw/adjustment-limits",
+      "path": "/v1/ability-rolls/rol_YtSsySMkKqmb6yqckKAuTw/adjustment-limits",
       "query": {
         "class_id": "paladin"
       },
@@ -10735,7 +10757,7 @@
         "status": 422,
         "detail": "No class has the id 'paladin'.",
         "code": "character_invalid",
-        "request_id": "req_elOxrhq1Y02OBgSKxNZ3Fg",
+        "request_id": "req_4aOSBcF3cgLSV3AIQGzbQQ",
         "id": "paladin",
         "field": "class_id"
       }
@@ -10761,7 +10783,7 @@
       },
       "status": 201,
       "response": {
-        "id": "rol_mRv0Oivsgem3Ok0mluvU8Q",
+        "id": "rol_vLTgNysinhFE1Mpw5nPjoQ",
         "scores": {
           "str": 10,
           "int": 9,
@@ -10823,7 +10845,7 @@
           "thief"
         ],
         "used": false,
-        "created_at": "2026-11-29T09:25:48Z"
+        "created_at": "2026-11-29T10:52:02Z"
       }
     }
   },
@@ -10840,7 +10862,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/ability-rolls/rol_mRv0Oivsgem3Ok0mluvU8Q/adjustment-limits",
+      "path": "/v1/ability-rolls/rol_vLTgNysinhFE1Mpw5nPjoQ/adjustment-limits",
       "query": {
         "class_id": "dwarf"
       },
@@ -10851,7 +10873,7 @@
         "status": 422,
         "detail": "The ability scores don't meet the requirements of the class 'dwarf'.",
         "code": "character_invalid",
-        "request_id": "req_OJ2PDwHGrdwVCsd8i8nV7A",
+        "request_id": "req_YEa5zt1HPQD43bfOvXiPOQ",
         "rejections": [
           {
             "code": "creation.class.requirements_not_met",
@@ -10886,7 +10908,7 @@
       "body": {
         "kind": "character",
         "schema_version": 4,
-        "engine_version": "2.14.1",
+        "engine_version": "2.15.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -10978,7 +11000,7 @@
         "status": 403,
         "detail": "This request needs an API key with the referee role.",
         "code": "referee_required",
-        "request_id": "req_UX8q-51t0pw10PMIi_MIaQ"
+        "request_id": "req_BrNmR2W3qsQcV8s9oGLHBg"
       }
     }
   },
@@ -11003,7 +11025,7 @@
       "body": {
         "kind": "adventure",
         "schema_version": 4,
-        "engine_version": "2.14.1",
+        "engine_version": "2.15.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -11095,7 +11117,7 @@
         "status": 422,
         "detail": "expected a 'character' document, got kind 'adventure'",
         "code": "content_invalid",
-        "request_id": "req_cuGm9Ghdqm3szm8bgjF4iA"
+        "request_id": "req_SmJQuyWZqcaDhbbTa6qajg"
       }
     }
   },
@@ -11120,7 +11142,7 @@
       "body": {
         "kind": "character",
         "schema_version": 99,
-        "engine_version": "2.14.1",
+        "engine_version": "2.15.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -11212,7 +11234,7 @@
         "status": 409,
         "detail": "document schema_version 99 is newer than the supported 4",
         "code": "version_unsupported",
-        "request_id": "req__Jz_3IUan2awpeEUKrPuIA"
+        "request_id": "req_hYE_72sz_zVCriVMNqLqeA"
       }
     }
   },
@@ -11226,17 +11248,17 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/characters/chr_JnJsHnKp1zU1Umcd_Vz8JQ",
+      "path": "/v1/characters/chr_PIQWuKxnWbMT272mlYvMMw",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No character has the id 'chr_JnJsHnKp1zU1Umcd_Vz8JQ'.",
+        "detail": "No character has the id 'chr_PIQWuKxnWbMT272mlYvMMw'.",
         "code": "not_found",
-        "request_id": "req_w1m8dCqaOSe3D62OSzem1A",
+        "request_id": "req_1ICJ7fz3Q5NNY3tlK2OzKw",
         "resource": "character",
-        "id": "chr_JnJsHnKp1zU1Umcd_Vz8JQ"
+        "id": "chr_PIQWuKxnWbMT272mlYvMMw"
       }
     }
   },
@@ -11250,17 +11272,17 @@
     },
     "recorded": {
       "method": "DELETE",
-      "path": "/v1/characters/chr_JnJsHnKp1zU1Umcd_Vz8JQ",
+      "path": "/v1/characters/chr_PIQWuKxnWbMT272mlYvMMw",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No character has the id 'chr_JnJsHnKp1zU1Umcd_Vz8JQ'.",
+        "detail": "No character has the id 'chr_PIQWuKxnWbMT272mlYvMMw'.",
         "code": "not_found",
-        "request_id": "req_k8N1esrQAxkEHdWRwd0G2A",
+        "request_id": "req_LBB5salWM0C9rO3_0PTcIA",
         "resource": "character",
-        "id": "chr_JnJsHnKp1zU1Umcd_Vz8JQ"
+        "id": "chr_PIQWuKxnWbMT272mlYvMMw"
       }
     }
   },
@@ -11400,7 +11422,7 @@
         "status": 422,
         "detail": "adventure validation failed:\nwell level 1: area 'cistern' references unknown monster 'rat_giant'",
         "code": "content_invalid",
-        "request_id": "req_Mcu8yRQ5rJkWUgjgPT_iNw"
+        "request_id": "req_21ix1tzS_qvBNq9_zwkOSw"
       }
     }
   },
@@ -11424,7 +11446,7 @@
       "body": {
         "kind": "adventure",
         "schema_version": 99,
-        "engine_version": "2.14.1",
+        "engine_version": "2.15.0",
         "payload": {}
       },
       "status": 409,
@@ -11434,7 +11456,7 @@
         "status": 409,
         "detail": "document schema_version 99 is newer than the supported 4",
         "code": "version_unsupported",
-        "request_id": "req_Frc5shJJiFvAZs5zafQfqQ"
+        "request_id": "req_V0xrYAtUkAwKKfiCGZDVpA"
       }
     }
   },
@@ -11448,17 +11470,17 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/adventures/adv_fN98fycDzVQadx2NXF-heA",
+      "path": "/v1/adventures/adv_IRwYayms9d0bO1Ff30n1Cg",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No adventure has the id 'adv_fN98fycDzVQadx2NXF-heA'.",
+        "detail": "No adventure has the id 'adv_IRwYayms9d0bO1Ff30n1Cg'.",
         "code": "not_found",
-        "request_id": "req_K3KkTsjBA_kjEFFcnI47UA",
+        "request_id": "req_Xl-4OAtskw5qQ2xYg90MUg",
         "resource": "adventure",
-        "id": "adv_fN98fycDzVQadx2NXF-heA"
+        "id": "adv_IRwYayms9d0bO1Ff30n1Cg"
       }
     }
   },
@@ -11480,7 +11502,7 @@
         "status": 403,
         "detail": "The adventure 'builtin-barrow' comes with the server.",
         "code": "adventure_read_only",
-        "request_id": "req_fXIybHTt3XDui5tTi9neqw"
+        "request_id": "req_OF266p--UBAolUQ74gYnwQ"
       }
     }
   },
@@ -11494,17 +11516,17 @@
     },
     "recorded": {
       "method": "DELETE",
-      "path": "/v1/adventures/adv_fN98fycDzVQadx2NXF-heA",
+      "path": "/v1/adventures/adv_IRwYayms9d0bO1Ff30n1Cg",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No adventure has the id 'adv_fN98fycDzVQadx2NXF-heA'.",
+        "detail": "No adventure has the id 'adv_IRwYayms9d0bO1Ff30n1Cg'.",
         "code": "not_found",
-        "request_id": "req_CHA7OD8PAOTsWukUIzK2fg",
+        "request_id": "req_l2OIYSr8pSNHnu4pN5PpCQ",
         "resource": "adventure",
-        "id": "adv_fN98fycDzVQadx2NXF-heA"
+        "id": "adv_IRwYayms9d0bO1Ff30n1Cg"
       }
     }
   },
@@ -11526,7 +11548,7 @@
         "status": 403,
         "detail": "This request needs an API key with the referee role.",
         "code": "referee_required",
-        "request_id": "req_ynOFZvxZkUmL-vdzJa_WJQ"
+        "request_id": "req_0Nw3QCtUT0zC8xbFAEs8cA"
       }
     }
   },
@@ -11541,17 +11563,17 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/adventures/adv_fN98fycDzVQadx2NXF-heA/document",
+      "path": "/v1/adventures/adv_IRwYayms9d0bO1Ff30n1Cg/document",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No adventure has the id 'adv_fN98fycDzVQadx2NXF-heA'.",
+        "detail": "No adventure has the id 'adv_IRwYayms9d0bO1Ff30n1Cg'.",
         "code": "not_found",
-        "request_id": "req_sECneP7-kRatAbFVCGq-lw",
+        "request_id": "req_fz_ADV3hLQCEXLzzdIr2Qw",
         "resource": "adventure",
-        "id": "adv_fN98fycDzVQadx2NXF-heA"
+        "id": "adv_IRwYayms9d0bO1Ff30n1Cg"
       }
     }
   },
@@ -11581,7 +11603,7 @@
         "status": 422,
         "detail": "The characters can't form a party. List should have at least 1 item after validation, not 0",
         "code": "party_invalid",
-        "request_id": "req_yxxRLVGa2yWHin2drMKU2w"
+        "request_id": "req_MsVlej8TQV6RHjFV5Smfwg"
       }
     }
   },
@@ -11611,7 +11633,7 @@
         "party_document": {
           "kind": "character",
           "schema_version": 4,
-          "engine_version": "2.14.1",
+          "engine_version": "2.15.0",
           "payload": {
             "id": null,
             "name": "Aldric",
@@ -11704,7 +11726,7 @@
         "status": 422,
         "detail": "expected a 'party' document, got kind 'character'",
         "code": "content_invalid",
-        "request_id": "req_mBSnaURAlgP4thuVwlbxjQ"
+        "request_id": "req_HEMM022q0SWEy0P0ePiyyA"
       }
     }
   },
@@ -11729,7 +11751,7 @@
       "body": {
         "adventure_id": "builtin-barrow",
         "character_ids": [
-          "chr_2JBCl6xSVBgAjUsZhhhyiQ"
+          "chr_VF3qm9A8kl_z6-60kRvnqA"
         ],
         "seed": 20261120
       },
@@ -11740,7 +11762,7 @@
         "status": 403,
         "detail": "Only an API key with the referee role can choose a seed.",
         "code": "referee_required",
-        "request_id": "req_3sV0T5ClpU4NvJoI2mLAKw"
+        "request_id": "req_tEhHBeThxw6euCh6kkLZag"
       }
     }
   },
@@ -11764,7 +11786,7 @@
       "body": {
         "adventure_id": "builtin-barrow",
         "character_ids": [
-          "chr_JnJsHnKp1zU1Umcd_Vz8JQ"
+          "chr_PIQWuKxnWbMT272mlYvMMw"
         ]
       },
       "status": 404,
@@ -11772,11 +11794,11 @@
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No character has the id 'chr_JnJsHnKp1zU1Umcd_Vz8JQ'.",
+        "detail": "No character has the id 'chr_PIQWuKxnWbMT272mlYvMMw'.",
         "code": "not_found",
-        "request_id": "req_ROqrHYIdhlErsV1x3pp7iA",
+        "request_id": "req_oEz8AqvQ4YKHMiBSxNFhKg",
         "resource": "character",
-        "id": "chr_JnJsHnKp1zU1Umcd_Vz8JQ"
+        "id": "chr_PIQWuKxnWbMT272mlYvMMw"
       }
     }
   },
@@ -11790,17 +11812,17 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_VTSuz4-2tAir0h8an9Qt2A",
+      "path": "/v1/sessions/ses_R3ypkzP1u6I4QrGdRJrIJQ",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No session has the id 'ses_VTSuz4-2tAir0h8an9Qt2A'.",
+        "detail": "No session has the id 'ses_R3ypkzP1u6I4QrGdRJrIJQ'.",
         "code": "not_found",
-        "request_id": "req_V7oKOPelKuMkMPT6u-6rCg",
+        "request_id": "req_36xZHkCr3oGrnLQoAtouFg",
         "resource": "session",
-        "id": "ses_VTSuz4-2tAir0h8an9Qt2A"
+        "id": "ses_R3ypkzP1u6I4QrGdRJrIJQ"
       }
     }
   },
@@ -11817,7 +11839,7 @@
     },
     "recorded": {
       "method": "PATCH",
-      "path": "/v1/sessions/ses_VTSuz4-2tAir0h8an9Qt2A",
+      "path": "/v1/sessions/ses_R3ypkzP1u6I4QrGdRJrIJQ",
       "body": {
         "name": "Aldric, third try"
       },
@@ -11826,11 +11848,11 @@
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No session has the id 'ses_VTSuz4-2tAir0h8an9Qt2A'.",
+        "detail": "No session has the id 'ses_R3ypkzP1u6I4QrGdRJrIJQ'.",
         "code": "not_found",
-        "request_id": "req_hBtdwpofSchza_ZEtiZ14g",
+        "request_id": "req_Xtka8IW6QR_TAiwdYr-4rw",
         "resource": "session",
-        "id": "ses_VTSuz4-2tAir0h8an9Qt2A"
+        "id": "ses_R3ypkzP1u6I4QrGdRJrIJQ"
       }
     }
   },
@@ -11844,17 +11866,17 @@
     },
     "recorded": {
       "method": "DELETE",
-      "path": "/v1/sessions/ses_VTSuz4-2tAir0h8an9Qt2A",
+      "path": "/v1/sessions/ses_R3ypkzP1u6I4QrGdRJrIJQ",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No session has the id 'ses_VTSuz4-2tAir0h8an9Qt2A'.",
+        "detail": "No session has the id 'ses_R3ypkzP1u6I4QrGdRJrIJQ'.",
         "code": "not_found",
-        "request_id": "req_b2Fk0jiL2uXYnn6vm7Rdyw",
+        "request_id": "req_K8M9er0j2hkAwILhuGKA6w",
         "resource": "session",
-        "id": "ses_VTSuz4-2tAir0h8an9Qt2A"
+        "id": "ses_R3ypkzP1u6I4QrGdRJrIJQ"
       }
     }
   },
@@ -11868,17 +11890,17 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_VTSuz4-2tAir0h8an9Qt2A/commands",
+      "path": "/v1/sessions/ses_R3ypkzP1u6I4QrGdRJrIJQ/commands",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No session has the id 'ses_VTSuz4-2tAir0h8an9Qt2A'.",
+        "detail": "No session has the id 'ses_R3ypkzP1u6I4QrGdRJrIJQ'.",
         "code": "not_found",
-        "request_id": "req_GsquSjHQ7ZrvGbU63dmBbw",
+        "request_id": "req_RJ2Idp3iSuuFICddeiHmOQ",
         "resource": "session",
-        "id": "ses_VTSuz4-2tAir0h8an9Qt2A"
+        "id": "ses_R3ypkzP1u6I4QrGdRJrIJQ"
       }
     }
   },
@@ -11899,7 +11921,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_dCwu2Izt1fjLhaVKhlgb3w/commands",
+      "path": "/v1/sessions/ses_It-hp_FfNI8laMCGJrkbyQ/commands",
       "body": {
         "command_type": "grant_coins",
         "character_id": "character-0001",
@@ -11914,7 +11936,7 @@
         "status": 403,
         "detail": "Only an API key with the referee role can send 'grant_coins'.",
         "code": "referee_command",
-        "request_id": "req_u2RAusuvNYBUqetImHsK0g",
+        "request_id": "req_frRx1HasKTpmHcKgEFmyxg",
         "command_type": "grant_coins"
       }
     }
@@ -11934,7 +11956,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_dCwu2Izt1fjLhaVKhlgb3w/commands",
+      "path": "/v1/sessions/ses_It-hp_FfNI8laMCGJrkbyQ/commands",
       "body": {
         "command_type": "move_party",
         "direction": "east",
@@ -11947,7 +11969,7 @@
         "status": 403,
         "detail": "Only an API key with the referee role can set a command's source.",
         "code": "referee_required",
-        "request_id": "req_xH4kqHR7GW_7_2j-pL_jPg"
+        "request_id": "req_PqPahosQj64p2nk34Jz2Uw"
       }
     }
   },
@@ -11965,7 +11987,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_VTSuz4-2tAir0h8an9Qt2A/commands",
+      "path": "/v1/sessions/ses_R3ypkzP1u6I4QrGdRJrIJQ/commands",
       "body": {
         "command_type": "move_party",
         "direction": "east"
@@ -11975,11 +11997,11 @@
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No session has the id 'ses_VTSuz4-2tAir0h8an9Qt2A'.",
+        "detail": "No session has the id 'ses_R3ypkzP1u6I4QrGdRJrIJQ'.",
         "code": "not_found",
-        "request_id": "req_pr99WxcGNKu6T-lT2dWTWQ",
+        "request_id": "req_KtYlcCC3gGKuQGh76QTlxg",
         "resource": "session",
-        "id": "ses_VTSuz4-2tAir0h8an9Qt2A"
+        "id": "ses_R3ypkzP1u6I4QrGdRJrIJQ"
       }
     }
   },
@@ -11996,7 +12018,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_VTSuz4-2tAir0h8an9Qt2A/battle-round/preview",
+      "path": "/v1/sessions/ses_R3ypkzP1u6I4QrGdRJrIJQ/battle-round/preview",
       "body": {
         "declarations": []
       },
@@ -12005,11 +12027,11 @@
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No session has the id 'ses_VTSuz4-2tAir0h8an9Qt2A'.",
+        "detail": "No session has the id 'ses_R3ypkzP1u6I4QrGdRJrIJQ'.",
         "code": "not_found",
-        "request_id": "req_jW2QA4IZowbsQHSN7Tl3jg",
+        "request_id": "req_KgLzP_CZwxWstZ45NyX1lA",
         "resource": "session",
-        "id": "ses_VTSuz4-2tAir0h8an9Qt2A"
+        "id": "ses_R3ypkzP1u6I4QrGdRJrIJQ"
       }
     }
   },
@@ -12023,17 +12045,17 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_VTSuz4-2tAir0h8an9Qt2A/view",
+      "path": "/v1/sessions/ses_R3ypkzP1u6I4QrGdRJrIJQ/view",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No session has the id 'ses_VTSuz4-2tAir0h8an9Qt2A'.",
+        "detail": "No session has the id 'ses_R3ypkzP1u6I4QrGdRJrIJQ'.",
         "code": "not_found",
-        "request_id": "req_0XEx5llaUNp7OAnO1ON-Jg",
+        "request_id": "req_sjHyrgHaZM0aFp0wPxXiew",
         "resource": "session",
-        "id": "ses_VTSuz4-2tAir0h8an9Qt2A"
+        "id": "ses_R3ypkzP1u6I4QrGdRJrIJQ"
       }
     }
   },
@@ -12047,7 +12069,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_dCwu2Izt1fjLhaVKhlgb3w/referee-view",
+      "path": "/v1/sessions/ses_It-hp_FfNI8laMCGJrkbyQ/referee-view",
       "status": 403,
       "response": {
         "type": "about:blank",
@@ -12055,7 +12077,7 @@
         "status": 403,
         "detail": "This request needs an API key with the referee role.",
         "code": "referee_required",
-        "request_id": "req_gT2Rp513rP67KwzEo7k58A"
+        "request_id": "req_S0fBeZy7j66SU5KvXmpEIQ"
       }
     }
   },
@@ -12070,17 +12092,17 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_VTSuz4-2tAir0h8an9Qt2A/referee-view",
+      "path": "/v1/sessions/ses_R3ypkzP1u6I4QrGdRJrIJQ/referee-view",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No session has the id 'ses_VTSuz4-2tAir0h8an9Qt2A'.",
+        "detail": "No session has the id 'ses_R3ypkzP1u6I4QrGdRJrIJQ'.",
         "code": "not_found",
-        "request_id": "req_heM2Z9dMEuLDj3iVmV2FFw",
+        "request_id": "req_-0NtGDHuUKHUAn2Ic15Rng",
         "resource": "session",
-        "id": "ses_VTSuz4-2tAir0h8an9Qt2A"
+        "id": "ses_R3ypkzP1u6I4QrGdRJrIJQ"
       }
     }
   },
@@ -12097,7 +12119,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_dCwu2Izt1fjLhaVKhlgb3w/events",
+      "path": "/v1/sessions/ses_It-hp_FfNI8laMCGJrkbyQ/events",
       "query": {
         "visibility": "referee"
       },
@@ -12108,7 +12130,7 @@
         "status": 403,
         "detail": "Only an API key with the referee role can read referee events.",
         "code": "referee_required",
-        "request_id": "req_xUT9L1uaA8e7zJDpRIXLtA"
+        "request_id": "req_7VHzkR-1BYco3jJohidqJg"
       }
     }
   },
@@ -12122,17 +12144,17 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_VTSuz4-2tAir0h8an9Qt2A/events",
+      "path": "/v1/sessions/ses_R3ypkzP1u6I4QrGdRJrIJQ/events",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No session has the id 'ses_VTSuz4-2tAir0h8an9Qt2A'.",
+        "detail": "No session has the id 'ses_R3ypkzP1u6I4QrGdRJrIJQ'.",
         "code": "not_found",
-        "request_id": "req_Oj5IsiOO6ebmVWyaRwzraA",
+        "request_id": "req_syKi50J-dvZcuynCVSjcDQ",
         "resource": "session",
-        "id": "ses_VTSuz4-2tAir0h8an9Qt2A"
+        "id": "ses_R3ypkzP1u6I4QrGdRJrIJQ"
       }
     }
   },
@@ -12149,7 +12171,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_VTSuz4-2tAir0h8an9Qt2A/saves",
+      "path": "/v1/sessions/ses_R3ypkzP1u6I4QrGdRJrIJQ/saves",
       "body": {
         "label": "Too late"
       },
@@ -12158,11 +12180,11 @@
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No session has the id 'ses_VTSuz4-2tAir0h8an9Qt2A'.",
+        "detail": "No session has the id 'ses_R3ypkzP1u6I4QrGdRJrIJQ'.",
         "code": "not_found",
-        "request_id": "req_mYS59NcLqlUI0FXDzLadKQ",
+        "request_id": "req_9Q4PE5TmouQLO8HyBU6oDw",
         "resource": "session",
-        "id": "ses_VTSuz4-2tAir0h8an9Qt2A"
+        "id": "ses_R3ypkzP1u6I4QrGdRJrIJQ"
       }
     }
   },
@@ -12181,7 +12203,7 @@
       "body": {
         "kind": "save",
         "schema_version": 4,
-        "engine_version": "2.14.1",
+        "engine_version": "2.15.0",
         "payload": {
           "master_seed": 4127730658136791,
           "ruleset": {
@@ -12998,7 +13020,7 @@
         "status": 403,
         "detail": "This request needs an API key with the referee role.",
         "code": "referee_required",
-        "request_id": "req_OBlqWsKswepG-X82k9h8Mg"
+        "request_id": "req_DJJUgnyLIh5DWsh4IB-JFg"
       }
     }
   },
@@ -13023,7 +13045,7 @@
       "body": {
         "kind": "character",
         "schema_version": 4,
-        "engine_version": "2.14.1",
+        "engine_version": "2.15.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -13115,7 +13137,7 @@
         "status": 422,
         "detail": "expected a 'save' document, got kind 'character'",
         "code": "content_invalid",
-        "request_id": "req_ihgIn1i4eEEFvzresSc9nw"
+        "request_id": "req_J5btE4mTLxI-UCjfqk61ZA"
       }
     }
   },
@@ -13140,7 +13162,7 @@
       "body": {
         "kind": "save",
         "schema_version": 99,
-        "engine_version": "2.14.1",
+        "engine_version": "2.15.0",
         "payload": {}
       },
       "status": 409,
@@ -13150,7 +13172,7 @@
         "status": 409,
         "detail": "document schema_version 99 is newer than the supported 4",
         "code": "version_unsupported",
-        "request_id": "req_yIJFN04XoLUeYuMIL9Or4Q"
+        "request_id": "req_0Wue8YNXFPUOxYDxxjwe2A"
       }
     }
   },
@@ -13164,17 +13186,17 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/saves/sav_LoghRb8FxfaAxP4rWuanFQ",
+      "path": "/v1/saves/sav_BcSAo2TaIGLY9s5eJZvuSQ",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No save has the id 'sav_LoghRb8FxfaAxP4rWuanFQ'.",
+        "detail": "No save has the id 'sav_BcSAo2TaIGLY9s5eJZvuSQ'.",
         "code": "not_found",
-        "request_id": "req_W87ciKf5oxQprdXNeyyAjA",
+        "request_id": "req_p-kJa8tcUL5GTKoUfEiI3A",
         "resource": "save",
-        "id": "sav_LoghRb8FxfaAxP4rWuanFQ"
+        "id": "sav_BcSAo2TaIGLY9s5eJZvuSQ"
       }
     }
   },
@@ -13191,7 +13213,7 @@
     },
     "recorded": {
       "method": "PATCH",
-      "path": "/v1/saves/sav_LoghRb8FxfaAxP4rWuanFQ",
+      "path": "/v1/saves/sav_BcSAo2TaIGLY9s5eJZvuSQ",
       "body": {
         "label": "Gone"
       },
@@ -13200,11 +13222,11 @@
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No save has the id 'sav_LoghRb8FxfaAxP4rWuanFQ'.",
+        "detail": "No save has the id 'sav_BcSAo2TaIGLY9s5eJZvuSQ'.",
         "code": "not_found",
-        "request_id": "req_JqFWZMRVU8tNTbgOAglUIg",
+        "request_id": "req_WiG4OizoKd-S4HOvL9OIKA",
         "resource": "save",
-        "id": "sav_LoghRb8FxfaAxP4rWuanFQ"
+        "id": "sav_BcSAo2TaIGLY9s5eJZvuSQ"
       }
     }
   },
@@ -13218,17 +13240,17 @@
     },
     "recorded": {
       "method": "DELETE",
-      "path": "/v1/saves/sav_LoghRb8FxfaAxP4rWuanFQ",
+      "path": "/v1/saves/sav_BcSAo2TaIGLY9s5eJZvuSQ",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No save has the id 'sav_LoghRb8FxfaAxP4rWuanFQ'.",
+        "detail": "No save has the id 'sav_BcSAo2TaIGLY9s5eJZvuSQ'.",
         "code": "not_found",
-        "request_id": "req_-a-ZMVYiCAoiGV0eHeGosQ",
+        "request_id": "req_Be8P_fOTA10QryU2-UxFKw",
         "resource": "save",
-        "id": "sav_LoghRb8FxfaAxP4rWuanFQ"
+        "id": "sav_BcSAo2TaIGLY9s5eJZvuSQ"
       }
     }
   },
@@ -13243,18 +13265,18 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/saves/sav_LoghRb8FxfaAxP4rWuanFQ/restore",
+      "path": "/v1/saves/sav_BcSAo2TaIGLY9s5eJZvuSQ/restore",
       "body": {},
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No save has the id 'sav_LoghRb8FxfaAxP4rWuanFQ'.",
+        "detail": "No save has the id 'sav_BcSAo2TaIGLY9s5eJZvuSQ'.",
         "code": "not_found",
-        "request_id": "req_Q6rWZOUE06ppETjdvUvpNg",
+        "request_id": "req_mV4tiYkKbaFy60wZMxSyuA",
         "resource": "save",
-        "id": "sav_LoghRb8FxfaAxP4rWuanFQ"
+        "id": "sav_BcSAo2TaIGLY9s5eJZvuSQ"
       }
     }
   },
@@ -13268,7 +13290,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/saves/sav_tey6n1oLWcflMW3_jwGorQ/document",
+      "path": "/v1/saves/sav_YTt-rmCX64OXlivobBig6A/document",
       "status": 403,
       "response": {
         "type": "about:blank",
@@ -13276,7 +13298,7 @@
         "status": 403,
         "detail": "This request needs an API key with the referee role.",
         "code": "referee_required",
-        "request_id": "req_8AKvV66xIRqTSuUd7vvb5g"
+        "request_id": "req_RuUYhZu6JhVGrZqtFMEpxw"
       }
     }
   },
@@ -13291,17 +13313,17 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/saves/sav_LoghRb8FxfaAxP4rWuanFQ/document",
+      "path": "/v1/saves/sav_BcSAo2TaIGLY9s5eJZvuSQ/document",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No save has the id 'sav_LoghRb8FxfaAxP4rWuanFQ'.",
+        "detail": "No save has the id 'sav_BcSAo2TaIGLY9s5eJZvuSQ'.",
         "code": "not_found",
-        "request_id": "req_ZLQj3mWhKWmQYzcmctoDtg",
+        "request_id": "req_z9LW-r4_2TksbXAZFMT27A",
         "resource": "save",
-        "id": "sav_LoghRb8FxfaAxP4rWuanFQ"
+        "id": "sav_BcSAo2TaIGLY9s5eJZvuSQ"
       }
     }
   },
@@ -13322,7 +13344,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_dCwu2Izt1fjLhaVKhlgb3w/commands",
+      "path": "/v1/sessions/ses_It-hp_FfNI8laMCGJrkbyQ/commands",
       "query": {
         "include": "view"
       },
@@ -13480,6 +13502,13 @@
                 "spells": 16
               },
               "movement_rate_feet": 90,
+              "encumbrance": {
+                "mode": "basic",
+                "carried_coins": 80,
+                "max_load_coins": 1600,
+                "movement_bands": [],
+                "carrying_treasure": false
+              },
               "languages": [
                 "alignment_lawful",
                 "common"
@@ -13490,6 +13519,8 @@
               "learnable_spells": [],
               "missile_counts": {},
               "reversed_missile_counts": {},
+              "mode_missile_counts": {},
+              "reversed_mode_missile_counts": {},
               "reverses_at": null,
               "can_prepare_now": false,
               "needs_sleep_to_prepare": false,
@@ -13711,7 +13742,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_dCwu2Izt1fjLhaVKhlgb3w/commands",
+      "path": "/v1/sessions/ses_It-hp_FfNI8laMCGJrkbyQ/commands",
       "body": {
         "command_type": "travel_to_town"
       },
@@ -13761,7 +13792,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_dCwu2Izt1fjLhaVKhlgb3w/commands",
+      "path": "/v1/sessions/ses_It-hp_FfNI8laMCGJrkbyQ/commands",
       "body": {
         "command_type": "purchase_equipment",
         "character_id": "character-0001",
@@ -13839,11 +13870,11 @@
       },
       "status": 201,
       "response": {
-        "id": "chr_0CjefCvsCMS3N5rQyaUVxw",
+        "id": "chr_YaK5_hOB-YFCeivCsgRMPA",
         "name": "Wren",
         "class_id": "magic_user",
         "level": 1,
-        "created_at": "2026-11-29T09:25:48Z",
+        "created_at": "2026-11-29T10:52:02Z",
         "character": {
           "id": null,
           "name": "Wren",
@@ -13938,12 +13969,12 @@
       "body": {
         "adventure_id": "builtin-barrow",
         "character_ids": [
-          "chr_0CjefCvsCMS3N5rQyaUVxw"
+          "chr_YaK5_hOB-YFCeivCsgRMPA"
         ]
       },
       "status": 201,
       "response": {
-        "id": "ses_zhsu0HTW1lVE8HItO3mEiQ",
+        "id": "ses_1PDFKlkNZU0P551PVlZCKA",
         "name": "The Barrow of the Forgotten King",
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
@@ -13956,9 +13987,9 @@
           "days": 0
         },
         "schema_version": 4,
-        "engine_version": "2.14.1",
-        "created_at": "2026-11-29T09:25:48Z",
-        "updated_at": "2026-11-29T09:25:48Z"
+        "engine_version": "2.15.0",
+        "created_at": "2026-11-29T10:52:02Z",
+        "updated_at": "2026-11-29T10:52:02Z"
       }
     }
   },
@@ -13972,7 +14003,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_zhsu0HTW1lVE8HItO3mEiQ/rules/spells/sleep",
+      "path": "/v1/sessions/ses_1PDFKlkNZU0P551PVlZCKA/rules/spells/sleep",
       "status": 200,
       "response": {
         "id": "sleep",
@@ -14074,7 +14105,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_zhsu0HTW1lVE8HItO3mEiQ/rules/spells/fire_ball",
+      "path": "/v1/sessions/ses_1PDFKlkNZU0P551PVlZCKA/rules/spells/fire_ball",
       "status": 404,
       "response": {
         "type": "about:blank",
@@ -14082,7 +14113,7 @@
         "status": 404,
         "detail": "No spell in the session's player view has the id 'fire_ball'.",
         "code": "not_found",
-        "request_id": "req_mpuDWW78uuBIRh7HjAM2Xw",
+        "request_id": "req_U9jISToyzrgsmMDeSdbA4A",
         "resource": "spell",
         "id": "fire_ball"
       }
@@ -14098,7 +14129,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_zhsu0HTW1lVE8HItO3mEiQ/rules/classes/magic_user",
+      "path": "/v1/sessions/ses_1PDFKlkNZU0P551PVlZCKA/rules/classes/magic_user",
       "status": 200,
       "response": {
         "id": "magic_user",
@@ -14574,7 +14605,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_zhsu0HTW1lVE8HItO3mEiQ/rules/classes/thief",
+      "path": "/v1/sessions/ses_1PDFKlkNZU0P551PVlZCKA/rules/classes/thief",
       "status": 404,
       "response": {
         "type": "about:blank",
@@ -14582,7 +14613,7 @@
         "status": 404,
         "detail": "No class of a member of the session's party has the id 'thief'.",
         "code": "not_found",
-        "request_id": "req_y97Ky-iOu_PHBsw7UbVYVg",
+        "request_id": "req_QicUAWk8nfZHFfOlaIDISg",
         "resource": "class",
         "id": "thief"
       }
@@ -14598,7 +14629,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_zhsu0HTW1lVE8HItO3mEiQ/view",
+      "path": "/v1/sessions/ses_1PDFKlkNZU0P551PVlZCKA/view",
       "status": 200,
       "response": {
         "adventure_name": "The Barrow of the Forgotten King",
@@ -14778,6 +14809,13 @@
               "spells": 15
             },
             "movement_rate_feet": 120,
+            "encumbrance": {
+              "mode": "basic",
+              "carried_coins": 110,
+              "max_load_coins": 1600,
+              "movement_bands": [],
+              "carrying_treasure": false
+            },
             "languages": [
               "alignment_neutral",
               "common"
@@ -14799,6 +14837,8 @@
             "learnable_spells": [],
             "missile_counts": {},
             "reversed_missile_counts": {},
+            "mode_missile_counts": {},
+            "reversed_mode_missile_counts": {},
             "reverses_at": "memorize",
             "can_prepare_now": false,
             "needs_sleep_to_prepare": true,
@@ -14916,7 +14956,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_zhsu0HTW1lVE8HItO3mEiQ/commands",
+      "path": "/v1/sessions/ses_1PDFKlkNZU0P551PVlZCKA/commands",
       "body": {
         "command_type": "purchase_healing",
         "character_id": "character-0001",
@@ -14960,7 +15000,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_zhsu0HTW1lVE8HItO3mEiQ/commands",
+      "path": "/v1/sessions/ses_1PDFKlkNZU0P551PVlZCKA/commands",
       "body": {
         "command_type": "purchase_healing",
         "character_id": "character-0001",
@@ -15012,7 +15052,7 @@
       },
       "status": 201,
       "response": {
-        "id": "rol_Xc0Gj5_kW8-3T1wrFzP-Dg",
+        "id": "rol_PNSDadLcxqbySrNcPoVq9w",
         "scores": {
           "str": 12,
           "int": 11,
@@ -15083,7 +15123,7 @@
           "thief"
         ],
         "used": false,
-        "created_at": "2026-11-29T09:25:48Z"
+        "created_at": "2026-11-29T10:52:02Z"
       }
     }
   },
@@ -15106,7 +15146,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/ability-rolls/rol_Xc0Gj5_kW8-3T1wrFzP-Dg/preview",
+      "path": "/v1/ability-rolls/rol_PNSDadLcxqbySrNcPoVq9w/preview",
       "body": {
         "name": "Brenna",
         "class_id": "fighter",
@@ -15275,7 +15315,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/ability-rolls/rol_Xc0Gj5_kW8-3T1wrFzP-Dg/preview",
+      "path": "/v1/ability-rolls/rol_PNSDadLcxqbySrNcPoVq9w/preview",
       "body": {
         "name": "Brenna",
         "class_id": "fighter",
@@ -15288,7 +15328,7 @@
         "status": 409,
         "detail": "The ability roll was made with the method '4d6_drop_lowest', and the request's ruleset has '3d6'. Send the ruleset the roll was made under, or make a new roll.",
         "code": "ability_roll_ruleset_mismatch",
-        "request_id": "req_D2zcTnP6AFovK4g3Ag4BcA",
+        "request_id": "req_4lL-UITUbEURdPLyhqJ4EQ",
         "ability_score_method": "4d6_drop_lowest"
       }
     }
@@ -15314,7 +15354,7 @@
         "name": "Brenna",
         "class_id": "fighter",
         "alignment": "lawful",
-        "ability_roll_id": "rol_Xc0Gj5_kW8-3T1wrFzP-Dg"
+        "ability_roll_id": "rol_PNSDadLcxqbySrNcPoVq9w"
       },
       "status": 409,
       "response": {
@@ -15323,7 +15363,7 @@
         "status": 409,
         "detail": "The ability roll was made with the method '4d6_drop_lowest', and the request's ruleset has '3d6'. Send the ruleset the roll was made under, or make a new roll.",
         "code": "ability_roll_ruleset_mismatch",
-        "request_id": "req_8ET6fMAXddyInBuz4ncoNA",
+        "request_id": "req_YMd_8IN00Qg3NLG0MvlUpQ",
         "ability_score_method": "4d6_drop_lowest"
       }
     }
@@ -15353,7 +15393,7 @@
         "name": "Brenna",
         "class_id": "fighter",
         "alignment": "lawful",
-        "ability_roll_id": "rol_Xc0Gj5_kW8-3T1wrFzP-Dg",
+        "ability_roll_id": "rol_PNSDadLcxqbySrNcPoVq9w",
         "ruleset": {
           "ability_score_method": "4d6_drop_lowest",
           "max_hp_at_first_level": true
@@ -15361,11 +15401,11 @@
       },
       "status": 201,
       "response": {
-        "id": "chr_okcL71zjk2w5wd7cwzzYNA",
+        "id": "chr_vKPoyNtUkvgx5RM4swvpPA",
         "name": "Brenna",
         "class_id": "fighter",
         "level": 1,
-        "created_at": "2026-11-29T09:25:48Z",
+        "created_at": "2026-11-29T10:52:02Z",
         "character": {
           "id": null,
           "name": "Brenna",
@@ -15455,12 +15495,12 @@
     "role": "referee",
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_zhsu0HTW1lVE8HItO3mEiQ/members",
+      "path": "/v1/sessions/ses_1PDFKlkNZU0P551PVlZCKA/members",
       "query": {
         "expected_revision": 0
       },
       "body": {
-        "character_id": "chr_2JBCl6xSVBgAjUsZhhhyiQ"
+        "character_id": "chr_VF3qm9A8kl_z6-60kRvnqA"
       },
       "status": 200,
       "response": {
@@ -15594,7 +15634,7 @@
       "body": {
         "kind": "character",
         "schema_version": 4,
-        "engine_version": "2.14.1",
+        "engine_version": "2.15.0",
         "payload": {
           "id": null,
           "name": "Osric",
@@ -15686,11 +15726,11 @@
       },
       "status": 201,
       "response": {
-        "id": "chr_PsZFCqGTkg_hwuX4F00zlA",
+        "id": "chr_iGrwL9uozMH21CuLoMZxtg",
         "name": "Osric",
         "class_id": "fighter",
         "level": 1,
-        "created_at": "2026-11-29T09:25:48Z",
+        "created_at": "2026-11-29T10:52:02Z",
         "character": {
           "id": null,
           "name": "Osric",
@@ -15823,9 +15863,9 @@
     "role": "referee",
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_zhsu0HTW1lVE8HItO3mEiQ/members",
+      "path": "/v1/sessions/ses_1PDFKlkNZU0P551PVlZCKA/members",
       "body": {
-        "character_id": "chr_PsZFCqGTkg_hwuX4F00zlA"
+        "character_id": "chr_iGrwL9uozMH21CuLoMZxtg"
       },
       "status": 200,
       "response": {
@@ -15863,12 +15903,12 @@
     "role": "referee",
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_zhsu0HTW1lVE8HItO3mEiQ/members",
+      "path": "/v1/sessions/ses_1PDFKlkNZU0P551PVlZCKA/members",
       "query": {
         "expected_revision": 0
       },
       "body": {
-        "character_id": "chr_2JBCl6xSVBgAjUsZhhhyiQ"
+        "character_id": "chr_VF3qm9A8kl_z6-60kRvnqA"
       },
       "status": 409,
       "response": {
@@ -15877,7 +15917,7 @@
         "status": 409,
         "detail": "The session is at revision 1, not 0. Read the view and decide whether to send the command again.",
         "code": "revision_conflict",
-        "request_id": "req_Ph9pB7O8MLS6mJrOVi7TfQ",
+        "request_id": "req_lYZy22ls1mkDxn78K-WLNw",
         "revision": 1
       }
     }
@@ -15895,9 +15935,9 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_zhsu0HTW1lVE8HItO3mEiQ/members",
+      "path": "/v1/sessions/ses_1PDFKlkNZU0P551PVlZCKA/members",
       "body": {
-        "character_id": "chr_2JBCl6xSVBgAjUsZhhhyiQ"
+        "character_id": "chr_VF3qm9A8kl_z6-60kRvnqA"
       },
       "status": 403,
       "response": {
@@ -15906,7 +15946,7 @@
         "status": 403,
         "detail": "This request needs an API key with the referee role.",
         "code": "referee_required",
-        "request_id": "req_NrwuJklu0K9uM6vcGdCKlA"
+        "request_id": "req_SGy01ZuCJy1PxQJdCy01XA"
       }
     }
   },
@@ -15924,20 +15964,20 @@
     "role": "referee",
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_zhsu0HTW1lVE8HItO3mEiQ/members",
+      "path": "/v1/sessions/ses_1PDFKlkNZU0P551PVlZCKA/members",
       "body": {
-        "character_id": "chr_JnJsHnKp1zU1Umcd_Vz8JQ"
+        "character_id": "chr_PIQWuKxnWbMT272mlYvMMw"
       },
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No character has the id 'chr_JnJsHnKp1zU1Umcd_Vz8JQ'.",
+        "detail": "No character has the id 'chr_PIQWuKxnWbMT272mlYvMMw'.",
         "code": "not_found",
-        "request_id": "req_Be8DGdF8WG8rnR4mON4G5A",
+        "request_id": "req_Zm61PHYrTTHVZpD0UsIvfg",
         "resource": "character",
-        "id": "chr_JnJsHnKp1zU1Umcd_Vz8JQ"
+        "id": "chr_PIQWuKxnWbMT272mlYvMMw"
       }
     }
   },
@@ -15955,20 +15995,400 @@
     "role": "referee",
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_VTSuz4-2tAir0h8an9Qt2A/members",
+      "path": "/v1/sessions/ses_R3ypkzP1u6I4QrGdRJrIJQ/members",
       "body": {
-        "character_id": "chr_2JBCl6xSVBgAjUsZhhhyiQ"
+        "character_id": "chr_VF3qm9A8kl_z6-60kRvnqA"
       },
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No session has the id 'ses_VTSuz4-2tAir0h8an9Qt2A'.",
+        "detail": "No session has the id 'ses_R3ypkzP1u6I4QrGdRJrIJQ'.",
         "code": "not_found",
-        "request_id": "req_byG93HUOzD-t7fQp6RDZOg",
+        "request_id": "req_uvnt6Msh4GJyAQQ9qopHLg",
         "resource": "session",
-        "id": "ses_VTSuz4-2tAir0h8an9Qt2A"
+        "id": "ses_R3ypkzP1u6I4QrGdRJrIJQ"
+      }
+    }
+  },
+  {
+    "name": "full_party_session",
+    "operation": "create_session",
+    "summary": "Start a session with a party of 20, the most the server allows",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions",
+      "body": {
+        "adventure_id": "builtin-barrow",
+        "character_ids": [
+          "{fighter_from_roll.id}",
+          "{fighter_from_roll.id}",
+          "{fighter_from_roll.id}",
+          "{fighter_from_roll.id}",
+          "{fighter_from_roll.id}",
+          "{fighter_from_roll.id}",
+          "{fighter_from_roll.id}",
+          "{fighter_from_roll.id}",
+          "{fighter_from_roll.id}",
+          "{fighter_from_roll.id}",
+          "{fighter_from_roll.id}",
+          "{fighter_from_roll.id}",
+          "{fighter_from_roll.id}",
+          "{fighter_from_roll.id}",
+          "{fighter_from_roll.id}",
+          "{fighter_from_roll.id}",
+          "{fighter_from_roll.id}",
+          "{fighter_from_roll.id}",
+          "{fighter_from_roll.id}",
+          "{fighter_from_roll.id}"
+        ]
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions",
+      "body": {
+        "adventure_id": "builtin-barrow",
+        "character_ids": [
+          "chr_VF3qm9A8kl_z6-60kRvnqA",
+          "chr_VF3qm9A8kl_z6-60kRvnqA",
+          "chr_VF3qm9A8kl_z6-60kRvnqA",
+          "chr_VF3qm9A8kl_z6-60kRvnqA",
+          "chr_VF3qm9A8kl_z6-60kRvnqA",
+          "chr_VF3qm9A8kl_z6-60kRvnqA",
+          "chr_VF3qm9A8kl_z6-60kRvnqA",
+          "chr_VF3qm9A8kl_z6-60kRvnqA",
+          "chr_VF3qm9A8kl_z6-60kRvnqA",
+          "chr_VF3qm9A8kl_z6-60kRvnqA",
+          "chr_VF3qm9A8kl_z6-60kRvnqA",
+          "chr_VF3qm9A8kl_z6-60kRvnqA",
+          "chr_VF3qm9A8kl_z6-60kRvnqA",
+          "chr_VF3qm9A8kl_z6-60kRvnqA",
+          "chr_VF3qm9A8kl_z6-60kRvnqA",
+          "chr_VF3qm9A8kl_z6-60kRvnqA",
+          "chr_VF3qm9A8kl_z6-60kRvnqA",
+          "chr_VF3qm9A8kl_z6-60kRvnqA",
+          "chr_VF3qm9A8kl_z6-60kRvnqA",
+          "chr_VF3qm9A8kl_z6-60kRvnqA"
+        ]
+      },
+      "status": 201,
+      "response": {
+        "id": "ses_LGIBgcwvDRb8-4PIeEg6UA",
+        "name": "The Barrow of the Forgotten King",
+        "adventure_id": "builtin-barrow",
+        "adventure_name": "The Barrow of the Forgotten King",
+        "mode": "town",
+        "ended": false,
+        "revision": 0,
+        "clock": {
+          "rounds": 0,
+          "turns": 0,
+          "days": 0
+        },
+        "schema_version": 4,
+        "engine_version": "2.15.0",
+        "created_at": "2026-11-29T10:52:02Z",
+        "updated_at": "2026-11-29T10:52:02Z"
+      }
+    }
+  },
+  {
+    "name": "add_member_to_full_party",
+    "operation": "add_session_member",
+    "summary": "Add a stored character to a party of 20",
+    "role": "referee",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{full_party_session.id}/members",
+      "body": {
+        "character_id": "{fighter_from_roll.id}"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_LGIBgcwvDRb8-4PIeEg6UA/members",
+      "body": {
+        "character_id": "chr_VF3qm9A8kl_z6-60kRvnqA"
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "A party on this server has at most 20 members.",
+        "code": "party_invalid",
+        "request_id": "req_cF9ok7tIWE49WnPTT3tocg"
+      }
+    }
+  },
+  {
+    "name": "add_member_command_full_party",
+    "operation": "send_command",
+    "summary": "Send add_member to a party of 20",
+    "role": "referee",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{full_party_session.id}/commands",
+      "body": {
+        "command_type": "add_member",
+        "character": "{fighter_from_roll.character}"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_LGIBgcwvDRb8-4PIeEg6UA/commands",
+      "body": {
+        "command_type": "add_member",
+        "character": {
+          "id": null,
+          "name": "Aldric",
+          "class_id": "fighter",
+          "custom_class": null,
+          "race": "human",
+          "level": 1,
+          "xp": 0,
+          "scores": {
+            "str": 9,
+            "int": 9,
+            "wis": 12,
+            "dex": 15,
+            "con": 12,
+            "cha": 5
+          },
+          "alignment": "lawful",
+          "extra_languages": [],
+          "max_hp": 8,
+          "current_hp": 8,
+          "nonregen_damage": 0,
+          "inventory": {
+            "items": [],
+            "purse": {
+              "pp": 0,
+              "gp": 80,
+              "ep": 0,
+              "sp": 0,
+              "cp": 0
+            },
+            "valuables": [],
+            "worn_armour": {
+              "instance_type": "item",
+              "template": {
+                "item_type": "armour",
+                "id": "leather",
+                "name": "Leather",
+                "display_name": "suit of leather armour",
+                "display_name_plural": "suits of leather armour",
+                "cost_gp": 20,
+                "weight_coins": 200,
+                "ac": 7,
+                "ac_ascending": 12,
+                "ac_bonus": null,
+                "category": "light",
+                "overrides_applied": [
+                  "display_name",
+                  "display_name_plural"
+                ]
+              },
+              "quantity": 1
+            },
+            "shield": null,
+            "wielded": [
+              {
+                "instance_type": "item",
+                "template": {
+                  "item_type": "weapon",
+                  "id": "sword",
+                  "name": "Sword",
+                  "display_name": "sword",
+                  "display_name_plural": "swords",
+                  "cost_gp": 10,
+                  "weight_coins": 60,
+                  "damage": "1d8",
+                  "qualities": [
+                    "melee"
+                  ],
+                  "missile_ranges": null,
+                  "material": "standard",
+                  "overrides_applied": []
+                },
+                "quantity": 1
+              }
+            ],
+            "rings": []
+          },
+          "carrying_treasure": false,
+          "conditions": [],
+          "stat_modifiers": [],
+          "spell_book": [],
+          "memorized_spells": []
+        }
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "A party on this server has at most 20 members.",
+        "code": "party_invalid",
+        "request_id": "req_EhRO3JHLEklTpggIBEeV_A"
+      }
+    }
+  },
+  {
+    "name": "exchange_coins",
+    "operation": "send_command",
+    "summary": "Exchange gold pieces for platinum pieces in town",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{mage_session.id}/commands",
+      "body": {
+        "command_type": "exchange_coins",
+        "character_id": "character-0001",
+        "coins": {
+          "gp": 10
+        },
+        "into": "pp"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_1PDFKlkNZU0P551PVlZCKA/commands",
+      "body": {
+        "command_type": "exchange_coins",
+        "character_id": "character-0001",
+        "coins": {
+          "gp": 10
+        },
+        "into": "pp"
+      },
+      "status": 200,
+      "response": {
+        "accepted": true,
+        "rejections": [],
+        "events": [
+          {
+            "code": "town.coins.exchanged",
+            "visibility": "player",
+            "event_type": "coins_exchanged",
+            "character_id": "character-0001",
+            "given": {
+              "pp": 0,
+              "gp": 10,
+              "ep": 0,
+              "sp": 0,
+              "cp": 0
+            },
+            "received": {
+              "pp": 2,
+              "gp": 0,
+              "ep": 0,
+              "sp": 0,
+              "cp": 0
+            }
+          }
+        ],
+        "messages": [
+          "character-0001 exchanges 10 gp for 2 pp."
+        ],
+        "mode": "town",
+        "ended": false,
+        "revision": 2
+      }
+    }
+  },
+  {
+    "name": "exchange_coins_inexact",
+    "operation": "send_command",
+    "summary": "Exchange an amount that doesn't come out exactly",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{mage_session.id}/commands",
+      "body": {
+        "command_type": "exchange_coins",
+        "character_id": "character-0001",
+        "coins": {
+          "gp": 13
+        },
+        "into": "pp"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_1PDFKlkNZU0P551PVlZCKA/commands",
+      "body": {
+        "command_type": "exchange_coins",
+        "character_id": "character-0001",
+        "coins": {
+          "gp": 13
+        },
+        "into": "pp"
+      },
+      "status": 200,
+      "response": {
+        "accepted": false,
+        "rejections": [
+          {
+            "code": "town.exchange.inexact",
+            "params": {
+              "character": "character-0001",
+              "into": "pp",
+              "remainder_cp": 300,
+              "coin": "gp",
+              "exact_amount": 10
+            }
+          }
+        ],
+        "events": [],
+        "messages": [],
+        "mode": "town",
+        "ended": false,
+        "revision": 2
+      }
+    }
+  },
+  {
+    "name": "set_carrying_treasure",
+    "operation": "send_command",
+    "summary": "Judge that a member is carrying a significant amount of treasure",
+    "role": "referee",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{mage_session.id}/commands",
+      "body": {
+        "command_type": "set_carrying_treasure",
+        "character_id": "character-0001",
+        "carrying": true
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_1PDFKlkNZU0P551PVlZCKA/commands",
+      "body": {
+        "command_type": "set_carrying_treasure",
+        "character_id": "character-0001",
+        "carrying": true
+      },
+      "status": 200,
+      "response": {
+        "accepted": true,
+        "rejections": [],
+        "events": [
+          {
+            "code": "session.encumbrance.carrying_treasure",
+            "visibility": "player",
+            "event_type": "carrying_treasure_set",
+            "character_id": "character-0001",
+            "carrying": true
+          }
+        ],
+        "messages": [
+          "character-0001 is now carrying a significant amount of treasure."
+        ],
+        "mode": "town",
+        "ended": false,
+        "revision": 3
       }
     }
   }

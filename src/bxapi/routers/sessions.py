@@ -42,7 +42,6 @@ from bxapi.db import Database, JsonObject, SaveRow, SessionRow
 from bxapi.errors import (
     INTERNAL_ERROR,
     VALIDATION_ERROR,
-    ApiError,
     conflict,
     forbidden,
     invalid,
@@ -55,7 +54,7 @@ from bxapi.licensing import LINKS_LICENSE
 from bxapi.models import ApiModel, NameText, RequestModel, left_out_when_none
 from bxapi.pagination import Page, PageQuery
 from bxapi.seeds import Seed, referee_seed
-from bxapi.session_manager import MAX_PARTY_SIZE, SessionManager
+from bxapi.session_manager import MAX_PARTY_SIZE, SessionManager, party_too_large
 
 __all__ = [
     "MAX_PREVIEW_CANDIDATES",
@@ -153,6 +152,11 @@ _COMMAND_BUSY = (
     "the session concurrently. Nothing took effect, and `revision` reports the current revision. If you passed "
     "`expected_revision`, check `GET /v1/sessions/{session_id}` first and retry only when `revision` still matches "
     "`expected_revision`. Otherwise retry directly."
+)
+_PARTY_FULL = (
+    "`party_invalid`: The command is `add_member` and the party already has 20 members, the most the server allows. "
+    "The server checks the party's size before osrlib checks the command, so a full party gets this code in any mode. "
+    "Nothing ran, and `revision` stays as it was. Send `remove_member` first to make room."
 )
 
 
@@ -474,17 +478,13 @@ def _message(event: _LoggedEvent) -> str:
     return format_message(event) if isinstance(event, Event) else str(event.get("code", ""))
 
 
-def _too_large() -> ApiError:
-    return invalid("party_invalid", f"A party on this server has at most {MAX_PARTY_SIZE} members.")
-
-
 def _party(db: Database, principal: Principal, body: CreateSessionRequest) -> Party:
     if body.party_document is not None:
         # Count before osrlib parses the characters, so a huge document costs no more than the count.
         listed = body.party_document.get("payload")
         characters = listed.get("characters") if isinstance(listed, dict) else None
         if isinstance(characters, list) and len(characters) > MAX_PARTY_SIZE:
-            raise _too_large()
+            raise party_too_large()
         members = party_from_document(body.party_document)
     else:
         members = []
@@ -494,7 +494,7 @@ def _party(db: Database, principal: Principal, body: CreateSessionRequest) -> Pa
                 raise not_found("character", character_id)
             members.append(Character.from_document(row.document))
     if len(members) > MAX_PARTY_SIZE:
-        raise _too_large()
+        raise party_too_large()
     try:
         return Party(members=members)
     except ValidationError as error:
@@ -731,6 +731,7 @@ def list_session_commands(request: Request, principal: CurrentPrincipal, session
             409: [_REVISION_CONFLICT, _COMMAND_BUSY],
             422: [
                 VALIDATION_ERROR + " Missing or unknown `command_type` values return this code too.",
+                _PARTY_FULL,
             ],
             500: [
                 INTERNAL_ERROR,
@@ -769,7 +770,8 @@ def send_command(
       entry in the player view's `spell_modes[spell_id]` (such as `"heal"` on `cure_light_wounds`, not the session's
       `SessionMode`), plus target IDs in `targets` (such as `["character-0001"]`). A usage whose `accepts_cells` is
       `true` also takes a cell of the level the party stands on, in the form `"cell:barrow:1:0,0"`. A usage whose
-      `one_target_per_missile` is `true` takes exactly the caster's `missile_counts[spell_id]` targets.
+      `one_target_per_missile` is `true` takes exactly the caster's `mode_missile_counts[spell_id][mode]` targets
+      (`reversed_mode_missile_counts` for a reversed cast).
     - **Scrolls (`use_item`):** An identified spell scroll's entry in a member's `inventory` lists the spells left on
       it in `spells`. Pass one of them as `spell_id`, or leave `spell_id` out to read the first. A scroll whose
       spell the session's catalog doesn't have, such as a scroll carried in from another adventure, stays in the
@@ -839,6 +841,7 @@ def send_command(
             409: [_REVISION_CONFLICT, _COMMAND_BUSY],
             422: [
                 VALIDATION_ERROR,
+                _PARTY_FULL,
                 "`content_invalid`: The server's osrlib refuses the stored character, which an older osrlib version "
                 "accepted, such as a character whose custom class casts from two spell lists. `detail` has osrlib's "
                 "reason. Import a fixed character via `POST /v1/characters/import` and send its new id.",
@@ -869,6 +872,10 @@ def add_session_member(
     valuable. When osrlib refuses, this operation returns HTTP 200 with `accepted` set to `false` and osrlib's
     `rejections`, such as `session.command.wrong_mode` or `party.add.under_effects`, and the session and `revision`
     stay as they were. When osrlib accepts, the server stores the session and increments `revision` by 1.
+
+    The server allows at most 20 members in a party. When the party already has 20, this operation returns 422
+    `party_invalid` before osrlib checks the command, so a full party gets `party_invalid` even in a mode where
+    osrlib would refuse `add_member`. Nothing changes, and `revision` stays as it was.
 
     The session plays a copy of the character, as a session started with `character_ids` on `POST /v1/sessions`
     does. The stored character stays as it is, so you can add it to other sessions, or to the same session again as
@@ -958,9 +965,9 @@ def preview_battle_round(
       group, and `targets` for one aimed at a member, a monster, or an NPC. For a usage whose
       `one_target_per_missile` is `true`, such as `magic_missile` cast by a 6th-level magic-user with 3 missiles,
       each target's entry says whether that target can take one missile, and no entry has
-      `magic.cast.target_count`. Let the player pick exactly the caster's `missile_counts[spell_id]` targets from the
-      IDs whose entries are empty. The plan's `rejections` still refuse a cast with too few or too many targets. A
-      `use_item` that reads a scroll of such a spell is judged the same way.
+      `magic.cast.target_count`. Let the player pick exactly the caster's `mode_missile_counts[spell_id][spell_mode]`
+      targets from the IDs whose entries are empty. The plan's `rejections` still refuse a cast with too few or too
+      many targets. A `use_item` that reads a scroll of such a spell is judged the same way.
     - A potion given to another member, or a touch with an item such as a staff of healing, is a `use_item` with
       `item_id`, at member IDs in `targets`.
     - Handing over an item is a `give_item` with `item_id`, at member IDs in `targets`.
@@ -1033,10 +1040,10 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       and `facing`.
     - `party`: party members in marching order, with in-session `id` (such as `"character-0001"`, passed as
       `character_id` to commands), hit points, conditions, inventory, `scores`, `armour_class`, `thac0`, `saves`,
-      `movement_rate_feet`, and `thief_skills`. Combat stats include bonuses and curses from worn unidentified magic
-      items while `inventory` masks unidentified names (such as `"a shield with a faint aura"`). An identified spell
-      scroll's `inventory` entry has `spells`, the spells left on it in the order `use_item` reads them, to offer as
-      `use_item`'s `spell_id`.
+      `movement_rate_feet`, `encumbrance`, and `thief_skills`. Combat stats include bonuses and curses from worn
+      unidentified magic items while `inventory` masks unidentified names (such as `"a shield with a faint aura"`).
+      An identified spell scroll's `inventory` entry has `spells`, the spells left on it in the order `use_item`
+      reads them, to offer as `use_item`'s `spell_id`.
     - `dungeons`: IDs and names of dungeons the party has entered. `can_travel_to_town` states whether
       `travel_to_town` is currently usable from the party's position.
     - `explored`: the party's known map for each level. Each entry includes mapped `cells` and `edges`, entered
@@ -1072,8 +1079,17 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       `max_targets`, `accepts_cells`, `target_group`, `one_target_per_missile`, and `scroll_missile_count`).
       `spell_ranges` and `reversed_spell_ranges` give each form's range as osrlib's `RangeSpec`, and
       `spell_range_texts` and `reversed_spell_range_texts` give it as the spell's page prints it, to show the player.
-      Each member's `missile_counts` and `reversed_missile_counts` give how many targets that member's cast of a
-      missile usage, such as `magic_missile`'s, takes.
+      Each member's `mode_missile_counts` and `reversed_mode_missile_counts` give how many targets that member's
+      cast of each missile usage takes, keyed by spell ID and then by usage key, such as
+      `{"magic_missile": {"missiles": 3}}`. `missile_counts` and `reversed_missile_counts` give the first missile
+      usage's count of each spell, which differs from another usage's count only for a spell that an adventure
+      bundles.
+    - A member's `encumbrance`: osrlib's `EncumbranceView` of what the member carries under the session's
+      encumbrance option. `mode` is the option (`"none"`, `"basic"`, or `"detailed"`), `carried_coins` is the
+      weight that option counts, `max_load_coins` is the most the member can carry and still move, `movement_bands`
+      lists the detailed encumbrance bands as `{up_to_coins, movement_rate_feet}`, and `carrying_treasure` is the
+      referee's judgment that `set_carrying_treasure` sets. Show a load such as "1,590 of 1,600 coins" from it, and
+      read `movement_rate_feet` for the rate. Send `exchange_coins` in town to lighten a purse.
     - `item_names` and `item_names_plural`: what to call each item ID the view shows, in a member's `inventory` or
       in the `contents` of a pile in `piles`. `valuable_names` has the own name of each gem or piece of jewellery
       that has one, keyed by its instance ID, to show in a list. `valuable_phrases` has what to call each of those
@@ -1154,7 +1170,7 @@ def get_session_spell(
 
     The player view already has what a cast dialog needs: each usage's key, label, and target checks in
     `spell_modes`, each form's range in `spell_ranges` and `spell_range_texts`, and each member's missile counts in
-    `missile_counts`. Call this operation for the rest of the spell, such as its `spell_list`, its `duration`, and
+    `mode_missile_counts`. Call this operation for the rest of the spell, such as its `spell_list`, its `duration`, and
     the text in `intro` and in each mode's `prose`, to show a spell's full description.
 
     The operation serves the spells in `spell_names` and no others: the ones in a member's `spell_book`,

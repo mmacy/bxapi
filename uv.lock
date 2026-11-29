@@ -57,7 +57,7 @@ wheels = [
 
 [[package]]
 name = "bxapi"
-version = "0.6.0"
+version = "0.7.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
@@ -80,7 +80,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.133" },
-    { name = "osrlib", specifier = ">=2.14.1,<3" },
+    { name = "osrlib", specifier = ">=2.15,<3" },
     { name = "pydantic", specifier = ">=2.13" },
     { name = "pydantic-settings", specifier = ">=2.4" },
     { name = "starlette", specifier = ">=1.2" },
@@ -229,14 +229,14 @@ wheels = [
 
 [[package]]
 name = "osrlib"
-version = "2.14.1"
+version = "2.15.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/08/ec/279c5cc8dcd4d36ecbe83f6327dfe895b12ca2915e16d3f30a7ec0a907ba/osrlib-2.14.1.tar.gz", hash = "sha256:32cc4b061fa046a91760c288903410dc7d7d5e170779a593356416e6581c7ad5", size = 1018100, upload-time = "2026-11-29T09:23:43.493Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ef/87/8bf4dc09090988482efe11ca7f33b9f51af3816cce6425c20fc8d6a8d77d/osrlib-2.15.0.tar.gz", hash = "sha256:e2ebf5b5e2dfb06be1755a2d40a84f5178298db608f19ff1833b9702deaef266", size = 1025370, upload-time = "2026-11-29T10:42:14.939Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ca/dc/90e3ab943e4336546a49165ee746526bd674776fc9579b3e21e1ad2f70e0/osrlib-2.14.1-py3-none-any.whl", hash = "sha256:97819e70d6cf9d30d9a3abdbc7608da0c60262f925a7c94075b67fc9df77decc", size = 1066524, upload-time = "2026-11-29T09:23:41.904Z" },
+    { url = "https://files.pythonhosted.org/packages/ef/e2/62f29d7ff76ce9eb5dbfaf9a9f77527b2f69a9fca45a51ccb38d077df720/osrlib-2.15.0-py3-none-any.whl", hash = "sha256:ddee75dc610a3a0de697aad2194096ea66ae8546e07bdeadfecbe5efde5ce989", size = 1073967, upload-time = "2026-11-29T10:42:13.466Z" },
 ]
 
 [[package]]

@@ -27,6 +27,7 @@ from osrlib.crawl.interpreter import Interpreter
 from osrlib.crawl.party import Party
 from osrlib.crawl.session import GameSession
 from osrlib.crawl.triggers import AreaEnteredPattern, TriggerSpec
+from osrlib.crawl.views import build_player_view
 from osrlib.data import load_classes, load_spells
 from osrlib.messages import format_message
 from osrlib.persistence import load_game, save_game
@@ -407,6 +408,73 @@ def test_the_commands_endpoint_lists_by_mode_and_role(player: TestClient, refere
         send(referee, session["id"], ENTER)
 
 
+def test_the_new_commands_reach_each_role(player: TestClient, referee: TestClient) -> None:
+    session = start(referee)
+    as_player = ok(player.get(f"/v1/sessions/{session['id']}/commands"))["commands"]
+    as_referee = ok(referee.get(f"/v1/sessions/{session['id']}/commands"))["commands"]
+    assert {"command_type": "exchange_coins", "kind": "play"} in as_player
+    assert {"command_type": "exchange_coins", "kind": "play"} in as_referee
+    assert {"command_type": "set_carrying_treasure", "kind": "referee"} in as_referee
+    assert all(choice["command_type"] != "set_carrying_treasure" for choice in as_player)
+
+
+def test_an_exchange_of_coins_is_osrlibs(player: TestClient, referee: TestClient) -> None:
+    session = start(referee)
+    oracle = Oracle(roll_characters())
+    member = ok(player.get(f"/v1/sessions/{session['id']}/view"))["party"][0]
+    purse = member["inventory"]["purse"]
+    assert purse["gp"] > 3
+
+    # osrlib refuses an exchange that doesn't come out exactly, and says how much would.
+    inexact = {"command_type": "exchange_coins", "character_id": member["id"], "coins": {"gp": 3}, "into": "pp"}
+    before = state(player, session["id"])
+    refused = send(player, session["id"], inexact)
+    assert refused == oracle.execute(inexact)
+    assert refused["accepted"] is False
+    assert [rejection["code"] for rejection in refused["rejections"]] == ["town.exchange.inexact"]
+    assert state(player, session["id"]) == before
+
+    fewest = inexact | {"coins": purse, "into": "fewest"}
+    outcome = send(player, session["id"], fewest, include="view")
+    assert outcome == oracle.execute(fewest) | {"view": outcome["view"]}
+    assert outcome["accepted"] and outcome["revision"] == 1
+    [exchanged] = outcome["events"]
+    assert (exchanged["event_type"], exchanged["character_id"]) == ("coins_exchanged", member["id"])
+    after = outcome["view"]["party"][0]
+    assert after["inventory"]["purse"] == exchanged["received"]
+    assert after["encumbrance"] == build_player_view(oracle.game).party[0].model_dump(mode="json")["encumbrance"]
+
+    # osrlib exchanges coins only in town.
+    send(player, session["id"], ENTER)
+    oracle.execute(ENTER)
+    outside = send(player, session["id"], fewest)
+    assert outside == oracle.execute(fewest)
+    assert [rejection["code"] for rejection in outside["rejections"]] == ["session.command.wrong_mode"]
+
+
+def test_a_referee_sets_whether_a_member_carries_treasure(player: TestClient, referee: TestClient) -> None:
+    session = start(referee)
+    oracle = Oracle(roll_characters())
+    judged = {"command_type": "set_carrying_treasure", "character_id": "character-0001", "carrying": True}
+
+    before = state(player, session["id"])
+    problem(player.post(f"/v1/sessions/{session['id']}/commands", json=judged), 403, "referee_command")
+    assert state(player, session["id"]) == before
+
+    outcome = send(referee, session["id"], judged, include="view")
+    assert outcome == oracle.execute(judged) | {"view": outcome["view"]}
+    assert [event["event_type"] for event in outcome["events"]] == ["carrying_treasure_set"]
+    member = outcome["view"]["party"][0]
+    expected = build_player_view(oracle.game).party[0]
+    assert member["encumbrance"]["carrying_treasure"] is True
+    assert member["movement_rate_feet"] == expected.movement_rate_feet
+
+    unknown = judged | {"character_id": "character-0099"}
+    refused = send(referee, session["id"], unknown)
+    assert refused == oracle.execute(unknown)
+    assert [rejection["code"] for rejection in refused["rejections"]] == ["session.command.unknown_member"]
+
+
 def test_a_refused_command_is_a_200_that_changes_nothing(player: TestClient, referee: TestClient) -> None:
     session = start(referee)
     send(player, session["id"], ENTER)
@@ -490,7 +558,15 @@ def test_an_unknown_field_in_a_command_is_ignored(referee: TestClient) -> None:
     assert send(referee, session["id"], ENTER | {"from_a_newer_client": 1}) == Oracle(roll_characters()).execute(ENTER)
 
 
-@pytest.mark.parametrize("command", [JOURNAL, NOTE, {"command_type": "set_flag", "key": "cheat", "value": True}])
+@pytest.mark.parametrize(
+    "command",
+    [
+        JOURNAL,
+        NOTE,
+        {"command_type": "set_flag", "key": "cheat", "value": True},
+        {"command_type": "set_carrying_treasure", "character_id": "character-0001", "carrying": True},
+    ],
+)
 def test_a_player_cannot_send_a_referee_command(player: TestClient, referee: TestClient, command: Any) -> None:
     session = start(referee)
     before = state(player, session["id"])
@@ -682,6 +758,40 @@ def test_a_stored_character_osrlib_refuses_to_load_is_content_invalid(
     refused = problem(add_member(referee, session["id"], ash), 422, "content_invalid")
     assert "at most one divine_magic or arcane_magic" in refused["detail"]
     assert state(referee, session["id"]) == before
+
+
+@pytest.mark.parametrize("route", ["members", "commands"])
+def test_a_full_party_refuses_another_member(referee: TestClient, route: str) -> None:
+    ash, bree = store_characters(referee)
+    body = {"adventure_id": BARROW_ID, "character_ids": [ash] * (MAX_PARTY_SIZE - 1)}
+    session_id = ok(referee.post("/v1/sessions", json=body), 201)["id"]
+
+    def join() -> Any:
+        if route == "members":
+            return add_member(referee, session_id, bree)
+        character = stored_character(referee, bree).model_dump(mode="json")
+        return referee.post(
+            f"/v1/sessions/{session_id}/commands", json={"command_type": "add_member", "character": character}
+        )
+
+    assert ok(join())["accepted"]
+    assert len(ok(referee.get(f"/v1/sessions/{session_id}/view"))["party"]) == MAX_PARTY_SIZE
+    before = state(referee, session_id)
+    refused = problem(join(), 422, "party_invalid")
+    assert str(MAX_PARTY_SIZE) in refused["detail"]
+    assert state(referee, session_id) == before
+
+
+def test_the_party_size_check_comes_before_osrlibs_mode_check(referee: TestClient) -> None:
+    ash, _ = store_characters(referee)
+    body = {"adventure_id": BARROW_ID, "character_ids": [ash] * MAX_PARTY_SIZE, "seed": SEED}
+    session_id = ok(referee.post("/v1/sessions", json=body), 201)["id"]
+    for command in TO_BATTLE:
+        send(referee, session_id, command)
+    assert ok(referee.get(f"/v1/sessions/{session_id}"))["mode"] == "battle"
+    before = state(referee, session_id)
+    problem(add_member(referee, session_id, ash), 422, "party_invalid")
+    assert state(referee, session_id) == before
 
 
 def preview(client: TestClient, session_id: str, declarations: list[dict[str, Any]]) -> Any:

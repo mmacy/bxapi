@@ -41,7 +41,7 @@ from dataclasses import dataclass
 
 from osrlib.core.ruleset import Ruleset
 from osrlib.crawl.adventure import Adventure, validate_adventure
-from osrlib.crawl.commands import Command, CommandResult, SessionMode
+from osrlib.crawl.commands import AddMember, Command, CommandResult, SessionMode
 from osrlib.crawl.interpreter import Interpreter
 from osrlib.crawl.party import Party
 from osrlib.crawl.session import GameSession
@@ -59,6 +59,7 @@ __all__ = [
     "Executed",
     "SessionManager",
     "load_stored_save",
+    "party_too_large",
     "session_busy",
     "session_unreadable",
     "validate_loaded_adventure",
@@ -71,7 +72,7 @@ Each waiting request occupies one of the server's worker threads, so the limit k
 from taking every thread and stalling requests for other sessions and other clients."""
 
 MAX_PARTY_SIZE = 20
-"""The most members a new session's party may have.
+"""The most members a session's party may have, when the session starts and after osrlib's `AddMember` adds one.
 
 It's a limit of the server, not a rule of the game. After every accepted command, the manager writes the whole party
 in the save document, so a very large party makes each command slow for the server's other clients too."""
@@ -187,6 +188,14 @@ def _unreadable(resource: str, resource_id: str, error: OsrlibError) -> ApiError
     # message goes to the log and never to the caller.
     _log.error("osrlib can't load the stored %s %s: %s", resource, resource_id, error)
     return session_unreadable(resource)
+
+
+def party_too_large() -> ApiError:
+    """Return the 422 `party_invalid` for a party that would have more members than the server allows.
+
+    The limit is [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE].
+    """
+    return invalid("party_invalid", f"A party on this server has at most {MAX_PARTY_SIZE} members.")
 
 
 def load_stored_save(save_id: str, document: Mapping[str, object]) -> GameSession:
@@ -319,7 +328,7 @@ class SessionManager:
             osrlib.errors.ContentValidationError: If `GameSession.new` refuses the adventure.
         """
         if len(party.members) > MAX_PARTY_SIZE:
-            raise invalid("party_invalid", f"A party on this server has at most {MAX_PARTY_SIZE} members.")
+            raise party_too_large()
         # osrlib raises ContentValidationError for two members with one id, and the API reports a party it can't
         # form as party_invalid.
         member_ids = [member.id for member in party.members if member.id is not None]
@@ -380,6 +389,10 @@ class SessionManager:
         The database has the new state before the method returns. When osrlib refuses the
         command, the method writes nothing and leaves the revision as it was.
 
+        The manager refuses an `AddMember` command on a party of
+        [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE] members before osrlib sees it,
+        so the size check comes before osrlib's own checks, like the one for the session's mode.
+
         Args:
             client: The caller's client.
             session_id: The session's id.
@@ -398,8 +411,10 @@ class SessionManager:
                 isn't the session's revision. With status 409 and the code `session_busy`, if
                 another request held the session's lock for longer than the lock timeout, or if
                 another server process wrote the session after this request read it and before
-                this request wrote it. With status 500 and the code `session_unreadable`, if
-                osrlib can't load the stored session.
+                this request wrote it. With status 422 and the code `party_invalid`, if the
+                command is `AddMember` and the party already has
+                [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE] members. With status 500
+                and the code `session_unreadable`, if osrlib can't load the stored session.
             StorageFull: If the client has reached the limit on its stored bytes. The method
                 executes nothing.
         """
@@ -417,6 +432,8 @@ class SessionManager:
                     revision=loaded.revision,
                 )
             game = loaded.game
+            if isinstance(command, AddMember) and len(game.party.members) >= MAX_PARTY_SIZE:
+                raise party_too_large()
             try:
                 result = game.execute(command)
                 if not result.accepted:

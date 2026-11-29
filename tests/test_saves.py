@@ -16,7 +16,7 @@ from osrlib.persistence import load_game, save_game
 from osrlib.versioning import SCHEMA_VERSION
 
 from bxapi.adventures import adventure_document
-from bxapi.session_manager import session_unreadable
+from bxapi.session_manager import MAX_PARTY_SIZE, session_unreadable
 from bxapi.settings import Settings
 
 from .conftest import REFEREE_KEY, problem_without_id
@@ -337,6 +337,16 @@ def test_import_refuses_a_clock_the_database_cannot_store(referee: TestClient) -
     document["payload"]["clock_rounds"] = 10**30
     problem(referee.post("/v1/saves/import", json=document), 422, "content_invalid")
     assert ok(referee.get("/v1/saves"))["total"] == 0
+
+
+def test_import_refuses_a_party_larger_than_the_server_allows(referee: TestClient) -> None:
+    character = roll_characters()[0]
+    largest = Oracle([character.model_copy(deep=True) for _ in range(MAX_PARTY_SIZE)]).game
+    ok(referee.post("/v1/saves/import", json=save_game(largest)), 201)
+    crowd = Oracle([character.model_copy(deep=True) for _ in range(MAX_PARTY_SIZE + 1)]).game
+    refused = problem(referee.post("/v1/saves/import", json=save_game(crowd)), 422, "content_invalid")
+    assert str(MAX_PARTY_SIZE) in refused["detail"]
+    assert ok(referee.get("/v1/saves"))["total"] == 1
 
 
 def test_a_stored_save_osrlib_cannot_load_is_unreadable_without_details(

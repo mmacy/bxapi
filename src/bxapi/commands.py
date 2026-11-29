@@ -34,6 +34,7 @@ PLAY_COMMAND_TYPES: frozenset[str] = frozenset(
         "enter_dungeon",
         "equip_item",
         "evade",
+        "exchange_coins",
         "extinguish_source",
         "force_door",
         "give_items",
