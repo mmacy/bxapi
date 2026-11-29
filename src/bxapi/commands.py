@@ -55,6 +55,8 @@ PLAY_COMMAND_TYPES: frozenset[str] = frozenset(
         "rest",
         "search",
         "sell_treasure",
+        "set_party_columns",
+        "take_items",
         "take_treasure",
         "travel_to_town",
         "turn_party",

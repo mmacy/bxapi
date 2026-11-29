@@ -808,9 +808,16 @@ def send_command(
       member ID in `encounter.declarers`. Pass `target_group_id` from `encounter.groups[i].id` (such as
       `"group-0001"`) for `attack`, `close`, thrown splash items, and spells whose usage has a `target_group` of
       `"required"` or `"optional"` in `spell_modes` (such as `fire_ball`, or `sleep` with `spell_mode: "hd_budget"`).
-      In battle, spell casts set `spell_mode` rather than `mode`. Spells and scrolls with `single` or `up_to_n`
-      targeting (such as `magic_missile` with `spell_mode: "missiles"`) take individual `"monster-NNNN"` or
-      `"npc-NNNN"` IDs from `encounter.groups[i].members` in `targets`. Use an entry whose `status` is `"alive"`.
+      Every `area` usage is `"optional"`: leave `target_group_id` out to centre the area on the one member in
+      `targets`, or on the caster when `targets` is empty. In battle, spell casts set `spell_mode` rather than
+      `mode`. Spells and scrolls with `single` or `up_to_n` targeting (such as `magic_missile` with
+      `spell_mode: "missiles"`) take individual `"monster-NNNN"` or `"npc-NNNN"` IDs from
+      `encounter.groups[i].members` in `targets`. Use an entry whose `status` is `"alive"`. To strike a fallen
+      creature, name it as the one ID in `targets` of an `attack`, a thrown flask, or a `damage` spell. osrlib
+      refuses an `attack` or a flask whose `targets` names anything else with `battle.declaration.unknown_target`,
+      whose `reason` param is `"count"`, `"not_in_group"`, `"not_fallen"`, or `"back_stab"`. Under the
+      `individual_initiative` ruleset option, read the order of play from the `initiative_rolled` event's `order`,
+      because two entries can have the same `total` and a roll-off settles the tie.
     - **Treasure caches (`inspect_treasure`, `remove_treasure_trap`, `take_treasure`):** Pass a handle from the
       player view's `features_here` as `feature_id`. The list has the `explored[i].features[j].id` of each treasure
       cache the party can reach from where it stands. The handle starts with `feature:`. Don't parse it. A referee
@@ -1088,7 +1095,8 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       opening the door springs. Feature cache contents, hidden discoveries, and destinations that the party hasn't
       learned stay omitted.
     - `features_here`: the feature IDs that `inspect_treasure`, `remove_treasure_trap`, and `take_treasure` accept as
-      `feature_id` from where the party stands. It's empty outside `exploring` mode.
+      `feature_id` from where the party stands. It's empty outside `exploring` mode, and it leaves out a cache in a
+      keyed area whose monsters remain.
     - Exploration rejection maps: in `exploring` mode, the rejections the session would give five commands from each
       member now, keyed by member ID, with an empty list where it would accept the command. Read them to disable a
       member's control and show the reason instead of sending the command to find out. On each door of the party's
@@ -1099,7 +1107,15 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       `remove_trap_rejections` answers `remove_treasure_trap`. Each map has an entry for every member, the dead
       included, and is empty on every other edge and feature and in every other mode. A remove-trap entry has
       `exploration.feature.unknown` until the party finds a trap on the cache, whether or not it has one, and a
-      pick-lock entry answers for a door as for a locked one until the party unlocks or opens it.
+      pick-lock entry answers for a door as for a locked one until the party unlocks it, opens it, or learns that
+      it has no lock. A `pick_lock` at a door with no lock is accepted with a `door` event at
+      `exploration.door.not_locked`, and from then on the entry has `exploration.lock.not_locked`.
+    - `take_items_rejections`: the rejections a `take_items` would get now, keyed by the member whose goods are
+      taken and then by the member who takes them. Offer a member's goods to another member when the list is
+      empty. The taker has to be able to act, and the source has to be dead, paralysed, or asleep.
+    - `party_columns`, `rank_width`, and `party_columns_rejections`: the party's `set_party_columns` setting
+      (`null` when the space decides), how many members stand side by side in each rank, and the rejections a
+      `set_party_columns` with each value would get now, keyed `"none"`, `"1"`, `"2"`, and so on.
     - `spell_names`, `reversed_spell_names`, and `spell_levels`: the name and level of every spell ID the view
       shows. Each member's `spell_slots`, `preparable_spells`, and `learnable_spells` give what a `prepare_spells` or
       `learn_spell` dialog offers that member. A member's `can_prepare_now` says whether the session accepts a
@@ -1109,8 +1125,9 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
     - `spell_modes` and `reversed_spell_modes`: what a cast dialog offers for each spell in `spell_names`, in its
       normal form and its reverse. Each entry is osrlib's `SpellModeView` of one usage: its `key`, which you send as
       `cast_spell`'s `mode`, a battle `cast` declaration's `spell_mode`, or a scroll's `mode`, its `display_name`,
-      whether it's `manual`, and the checks the session makes of its targets (`targeting`, `min_targets`,
-      `max_targets`, `accepts_cells`, `target_group`, `one_target_per_missile`, and `scroll_missile_count`).
+      whether it's `manual`, what a manual usage is aimed at in `manual_target`, and the checks the session makes
+      of its targets (`targeting`, `min_targets`, `max_targets`, `accepts_cells`, `target_group`,
+      `one_target_per_missile`, and `scroll_missile_count`).
       `spell_ranges` and `reversed_spell_ranges` give each form's range as osrlib's `RangeSpec`, and
       `spell_range_texts` and `reversed_spell_range_texts` give it as the spell's page prints it, to show the player.
       Each member's `mode_missile_counts` and `reversed_mode_missile_counts` give how many targets that member's
@@ -1122,8 +1139,9 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       encumbrance option. `mode` is the option (`"none"`, `"basic"`, or `"detailed"`), `carried_coins` is the
       weight that option counts, `max_load_coins` is the most the member can carry and still move, `movement_bands`
       lists the detailed encumbrance bands as `{up_to_coins, movement_rate_feet}`, and `carrying_treasure` is the
-      referee's judgment that `set_carrying_treasure` sets. Show a load such as "1,590 of 1,600 coins" from it, and
-      read `movement_rate_feet` for the rate. Send `exchange_coins` in town to lighten a purse.
+      referee's judgment that `set_carrying_treasure` sets. `treasure_room_coins` is how many more coins of
+      treasure the member can take and still move, or `null` under `none`. Show a load such as "1,590 of 1,600
+      coins" from it, and read `movement_rate_feet` for the rate. Send `exchange_coins` in town to lighten a purse.
     - `item_names` and `item_names_plural`: what to call each item ID the view shows, in a member's `inventory` or
       in the `contents` of a pile in `piles`. `valuable_names` has the own name of each gem or piece of jewellery
       that has one, keyed by its instance ID, to show in a list. `valuable_phrases` has what to call each of those
@@ -1133,7 +1151,8 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       group's `id` as `target_group_id` for attacks, `close`, thrown splash items, and spells whose usage names a
       group (such as `fire_ball` and `sleep`). Each group also has `members` with individual `"monster-NNNN"` or
       `"npc-NNNN"` IDs and coarse `status` values. Use an `"alive"` member's `id` in `targets` for a `single` or
-      `up_to_n` spell or scroll. `ranks` lists every row of living members toward the nearest group, nearest row
+      `up_to_n` spell or scroll. `turn_undead_rejections` gives, for each member, the rejections a turning by that
+      member would get now. `ranks` lists every row of living members toward the nearest group, nearest row
       first, each row in marching order, and its first row is `front_rank`. To find catalog templates matching a
       group's `family_id`, search `GET /v1/rules/monsters` with `q` and check `family_id` on
       `GET /v1/rules/monsters/{monster_id}`. In
@@ -1147,12 +1166,16 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       is the distance to the nearest pursuer, and each group's `distance_feet` follows the chase. A group's
       `pursuing` is `true` while it chases the party. A group that stops pursuing, such as one that fell more than
       120' behind, stays in `groups` with `pursuing` set to `false` and a `distance_feet` that grows as the party
-      flees. Your client decides from `pursuing` and `distance_feet` whether to show such a group.
+      flees. Your client decides from `pursuing` and `distance_feet` whether to show such a group. A keyed area's
+      encounter opens when the party walks into the area, not on a step inside it, and a return visit meets the
+      survivors. A party that evades or escapes a keyed area's monsters goes back to the cell it entered the area
+      from, and a `party_moved` event is the last event of that command.
     - `journal` and `quests`: discovered journal entries and active or completed quests.
     - `supplies`: how long the party's light and food last, in rounds and days, so a client can show "light left"
       and "food left" without counting items. `light_reserve_usable` says whether the party has what a
       `light_source` for a carried torch or lantern needs, and `food_days` is the fewest rations any living member
-      carries, with `food_short_first_ids` naming those members.
+      carries, with `food_short_first_ids` naming those members. `waterskins` counts the living members'
+      waterskins, and `water_short_ids` names the living members who carry none.
     - `town_healing_prices`: gold-piece prices for temple services accepted by `purchase_healing`.
       `town_healing_funds_gp` is the whole gold pieces the party can pay toward a fee, so a service is affordable
       when its price is at most that number.
