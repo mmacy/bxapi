@@ -38,6 +38,7 @@ from osrlib.crawl.dungeon import (
     ValuableSpec,
     WanderingSpec,
 )
+from osrlib.crawl.events import player_copy
 from osrlib.crawl.interpreter import Interpreter
 from osrlib.crawl.narrative import NarrativeBlock
 from osrlib.crawl.party import Party
@@ -331,8 +332,11 @@ def event_json(events: Iterable[Event], visibility: Visibility) -> list[dict[str
 
 
 def visible(events: Iterable[Event], visibility: Visibility) -> list[Event]:
-    """Return the events a caller with `visibility` sees: every event for a referee."""
-    return [event for event in events if visibility is Visibility.REFEREE or event.visibility is Visibility.PLAYER]
+    """Return the events a caller with `visibility` sees: every event for a referee, and osrlib's player copy of
+    each player event for a player."""
+    if visibility is Visibility.REFEREE:
+        return list(events)
+    return [copy for event in events if (copy := player_copy(event)) is not None]
 
 
 def battle_round(player_view: Mapping[str, Any]) -> dict[str, Any]:
@@ -434,8 +438,8 @@ class Oracle:
         return [self.execute(command) for command in commands]
 
     def view(self, visibility: Visibility = Visibility.PLAYER) -> dict[str, Any]:
-        """Return the view the API must return, serialized."""
-        return self.session.view(visibility).model_dump(mode="json")
+        """Return the view the API must return, serialized, with each area handle masked."""
+        return masked_area_handles(self.session.view(visibility).model_dump(mode="json"))
 
     def events(self, visibility: Visibility = Visibility.PLAYER) -> list[dict[str, Any]]:
         """Return the event log a caller with `visibility` sees."""
@@ -566,8 +570,22 @@ def send(client: TestClient, session_id: str, command: Mapping[str, Any], **para
 
 
 def view(client: TestClient, session_id: str) -> dict[str, Any]:
-    """Return a session's player view."""
-    return expect(client.get(f"/v1/sessions/{session_id}/view"), 200)
+    """Return a session's player view, with each area handle masked."""
+    return masked_area_handles(expect(client.get(f"/v1/sessions/{session_id}/view"), 200))
+
+
+def masked_area_handles(player_view: dict[str, Any]) -> dict[str, Any]:
+    """Return a player view with the `handle` of each entered area replaced by `area:`.
+
+    The server gives each session a random handle key, so its area handles differ from the handles of
+    an oracle that starts with the same seed.
+    """
+    masked = copy.deepcopy(player_view)
+    for level in masked.get("explored", []):
+        for area in level["areas"]:
+            assert area["handle"].startswith("area:")
+            area["handle"] = "area:"
+    return masked
 
 
 def referee_view(client: TestClient, session_id: str) -> dict[str, Any]:
