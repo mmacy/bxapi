@@ -3,16 +3,24 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from osrlib.crawl.adventure import PartySpec
+from osrlib.crawl.adventure import PartySpec, UnknownField, find_unknown_fields
 from osrlib.data import load_monsters
 from osrlib.versioning import SCHEMA_VERSION
 
-from bxapi.adventures import adventure_document, builtin_adventures, find_adventure, parse_adventure
+from bxapi.adventures import (
+    MAX_UNKNOWN_FIELDS,
+    adventure_document,
+    builtin_adventures,
+    find_adventure,
+    parse_adventure,
+)
 from bxapi.db import Database
 from bxapi.settings import Settings
 
 BARROW_ID = "builtin-barrow"
 INFO_KEYS = {"id", "name", "builtin", "created_at", "description", "hooks", "party", "town", "dungeons"}
+WARNING_KEYS = {"unknown_fields", "unknown_field_count"}
+NO_WARNINGS = {"unknown_fields": [], "unknown_field_count": 0}
 
 
 def barrow() -> Any:
@@ -49,7 +57,7 @@ def test_upload_stores_the_document_as_uploaded(player: TestClient, keyed_settin
     response = player.post("/v1/adventures", json=document)
     assert response.status_code == 201
     info = response.json()
-    assert set(info) == INFO_KEYS
+    assert set(info) == INFO_KEYS | WARNING_KEYS
     assert info["id"].startswith("adv_") and info["builtin"] is False and info["created_at"]
     assert {key: info[key] for key in expected_info(barrow())} == expected_info(parse_adventure(document))
     assert info["party"] == {"min_level": 1, "max_level": 3, "min_size": 4, "max_size": 6}
@@ -86,6 +94,7 @@ def test_validate_reports_without_storing(player: TestClient) -> None:
     assert good.json() == {
         "valid": True,
         "adventure": expected_info(parse_adventure(a_document())) | {"id": None, "builtin": False, "created_at": None},
+        **NO_WARNINGS,
     }
     for bad, code in (
         (a_document() | {"kind": "save"}, "content_invalid"),
@@ -93,7 +102,7 @@ def test_validate_reports_without_storing(player: TestClient) -> None:
     ):
         result = player.post("/v1/adventures/validate", json=bad)
         assert result.status_code == 200
-        assert set(result.json()) == {"valid", "code", "detail"}
+        assert set(result.json()) == {"valid", "code", "detail"} | WARNING_KEYS
         assert (result.json()["valid"], result.json()["code"]) == (False, code)
         assert player.post("/v1/adventures", json=bad).json()["code"] == code
     assert player.get("/v1/adventures").json()["total"] == len(builtin_adventures())
@@ -165,7 +174,7 @@ def test_another_client_sees_only_the_built_ins(player: TestClient, other: TestC
     listed = other.get("/v1/adventures").json()
     assert [item["id"] for item in listed["items"]] == list(builtin_adventures())
     assert listed["total"] == len(builtin_adventures())
-    assert player.get(f"/v1/adventures/{info['id']}").json() == info
+    assert player.get(f"/v1/adventures/{info['id']}").json() == {k: v for k, v in info.items() if k not in WARNING_KEYS}
 
 
 def test_the_openapi_document_names_the_operations(client: TestClient) -> None:
@@ -206,3 +215,146 @@ def test_a_monster_whose_regeneration_osrlib_cannot_build_is_content_invalid(pla
     checked = player.post("/v1/adventures/validate", json=document).json()
     assert (checked["valid"], checked["code"]) == (False, "content_invalid")
     assert player.get("/v1/adventures").json()["total"] == len(builtin_adventures())
+
+
+def with_trap_target(document: dict[str, Any]) -> dict[str, Any]:
+    """Plant the misspelling of a trap's `affects` that the osrlib documentation uses as its example."""
+    area = document["payload"]["dungeons"][0]["levels"][0]["areas"][0]
+    area["trap"] = {"kind": "room", "trigger": "enter", "effect": {"damage_dice": "1d6"}, "target": "party"}
+    return document
+
+
+def expected_warnings(document: dict[str, Any], limit: int = MAX_UNKNOWN_FIELDS) -> list[dict[str, Any]]:
+    found = find_unknown_fields(document["payload"])
+    return [warning.model_dump(mode="json") for warning in found[:limit]]
+
+
+def test_a_misspelled_field_is_a_warning_on_validate_and_upload(player: TestClient) -> None:
+    document = with_trap_target(a_document())
+    expected = expected_warnings(document)
+    assert [warning["location"] for warning in expected] == ["dungeons[0].levels[0].areas[0].trap.target"]
+    assert expected[0]["model"] == "TrapSpec"
+    assert expected[0]["path"] == ["dungeons", 0, "levels", 0, "areas", 0, "trap", "target"]
+
+    checked = player.post("/v1/adventures/validate", json=document)
+    assert checked.status_code == 200
+    assert checked.json()["valid"] is True
+    assert checked.json()["unknown_fields"] == expected
+    assert checked.json()["unknown_field_count"] == 1
+
+    uploaded = player.post("/v1/adventures", json=document)
+    assert uploaded.status_code == 201
+    assert uploaded.json()["unknown_fields"] == expected
+    assert uploaded.json()["unknown_field_count"] == 1
+
+
+def test_the_stored_document_keeps_the_field_and_no_read_shows_a_warning(
+    player: TestClient, referee: TestClient
+) -> None:
+    document = with_trap_target(a_document())
+    info = player.post("/v1/adventures", json=document).json()
+    assert info["unknown_field_count"] == 1
+    stored = referee.get(f"/v1/adventures/{info['id']}/document").json()
+    assert stored == document
+    assert stored["payload"]["dungeons"][0]["levels"][0]["areas"][0]["trap"]["target"] == "party"
+    for reader in (player, referee):
+        shown = reader.get(f"/v1/adventures/{info['id']}").json()
+        assert set(shown) == INFO_KEYS
+    listed = player.get("/v1/adventures", params={"limit": 200}).json()
+    assert all(set(item) == INFO_KEYS for item in listed["items"])
+
+
+def test_the_built_in_adventures_have_no_unknown_fields(player: TestClient, referee: TestClient) -> None:
+    for adventure_id in builtin_adventures():
+        document = referee.get(f"/v1/adventures/{adventure_id}/document").json()
+        assert find_unknown_fields(document["payload"]) == ()
+        assert player.post("/v1/adventures/validate", json=document).json()["unknown_fields"] == []
+
+
+def test_a_long_list_of_warnings_is_cut_to_100_and_counted(player: TestClient) -> None:
+    document = a_document()
+    document["payload"]["town"].update({f"extra_{index:03}": index for index in range(150)})
+    expected = expected_warnings(document)
+    assert len(find_unknown_fields(document["payload"])) == 150
+    assert len(expected) == MAX_UNKNOWN_FIELDS == 100
+    for response in (
+        player.post("/v1/adventures/validate", json=document),
+        player.post("/v1/adventures", json=document),
+    ):
+        assert response.status_code in (200, 201)
+        assert response.json()["unknown_fields"] == expected
+        assert response.json()["unknown_field_count"] == 150
+
+
+def test_a_long_key_in_a_path_is_cut_to_128_characters(player: TestClient) -> None:
+    key = "k" * 200
+    document = a_document()
+    document["payload"]["town"][key] = 1
+    warning = player.post("/v1/adventures/validate", json=document).json()["unknown_fields"][0]
+    assert warning["path"] == ["town", key[:125] + "..."]
+    assert len(warning["path"][1]) == 128
+    assert warning["location"] == UnknownField(path=("town", key[:125] + "..."), model="TownSpec").location
+    assert warning["location"].startswith('town["kkk') and warning["location"].endswith('..."]')
+    assert warning["model"] == "TownSpec"
+    uploaded = player.post("/v1/adventures", json=document).json()
+    assert uploaded["unknown_fields"] == [warning]
+
+
+def test_a_document_osrlib_refuses_still_gets_its_warnings_from_validate(player: TestClient) -> None:
+    document = with_trap_target(a_document())
+    document["payload"]["dungeons"][0]["levels"][0]["areas"][1]["encounter"] = {
+        "monsters": [{"template_id": "no_such_monster", "count_fixed": 1}]
+    }
+    checked = player.post("/v1/adventures/validate", json=document).json()
+    assert (checked["valid"], checked["code"]) == (False, "content_invalid")
+    assert checked["unknown_fields"] == expected_warnings(document)
+    assert checked["unknown_field_count"] == 1
+    problem(player.post("/v1/adventures", json=document), 422, "content_invalid")
+
+
+def test_a_document_with_a_newer_schema_or_a_bad_envelope_has_no_warnings(player: TestClient) -> None:
+    newer = with_trap_target(a_document()) | {"schema_version": SCHEMA_VERSION + 1}
+    wrong_kind = with_trap_target(a_document()) | {"kind": "save"}
+    for document, code in ((newer, "version_unsupported"), (wrong_kind, "content_invalid")):
+        checked = player.post("/v1/adventures/validate", json=document).json()
+        assert (checked["valid"], checked["code"]) == (False, code)
+        assert checked["unknown_fields"] == [] and checked["unknown_field_count"] == 0
+    missing = a_document()
+    del missing["payload"]
+    assert player.post("/v1/adventures/validate", json=missing).json()["unknown_field_count"] == 0
+
+
+PAYLOADS: list[Any] = [
+    None,
+    True,
+    7,
+    "payload",
+    [],
+    [{"name": "x"}],
+    {},
+    {"name": 5, "town": "Startingdale", "dungeons": "none", "hooks": {"a": 1}},
+    {"town": None, "dungeons": [5, None, "x", [], {"id": 1}]},
+    {"town": {"name": "T"}, "dungeons": [{"id": "d", "levels": [7, {"areas": "x", "edges": [1], "extra": 1}]}]},
+    {"town": {"name": "T", "extra": 1}, "dungeons": [{"id": "d", "levels": [{"areas": [{"trap": 5, "extra": 1}]}]}]},
+    {"triggers": [{"consequences": [{"tag": None}, {"tag": "no_such_command", "extra": 1}, 3, {}]}], "quests": [[]]},
+    {"monsters": [1, None, {"abilities": [{"tag": 5}, {"tag": "regeneration", "params": [], "extra": 1}]}]},
+]
+
+
+@pytest.mark.parametrize("payload", PAYLOADS, ids=range(len(PAYLOADS)))
+def test_a_malformed_payload_never_causes_a_server_error(player: TestClient, payload: Any) -> None:
+    document = a_document() | {"payload": payload}
+    checked = player.post("/v1/adventures/validate", json=document)
+    assert checked.status_code == 200, checked.text
+    assert checked.json()["valid"] is False
+    uploaded = player.post("/v1/adventures", json=document)
+    assert uploaded.status_code == 422, uploaded.text
+    found = find_unknown_fields(payload)
+    assert checked.json()["unknown_field_count"] == len(found)
+    assert checked.json()["unknown_fields"] == [warning.model_dump(mode="json") for warning in found]
+
+
+def test_every_json_object_body_gets_an_answer(player: TestClient) -> None:
+    for body in ({}, {"kind": "adventure"}, {"payload": {}}, {"kind": "adventure", "schema_version": 1, "payload": {}}):
+        assert player.post("/v1/adventures/validate", json=body).status_code == 200
+        assert player.post("/v1/adventures", json=body).status_code in (409, 422)

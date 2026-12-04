@@ -3,10 +3,10 @@
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Body, Path, Request, Response
-from osrlib.crawl.adventure import Adventure, PartySpec
+from osrlib.crawl.adventure import Adventure, PartySpec, UnknownField
 from osrlib.errors import ContentValidationError, SaveVersionError
 
-from bxapi.adventures import builtin_adventures, is_builtin, parse_adventure
+from bxapi.adventures import adventure_payload, builtin_adventures, is_builtin, load_adventure, unknown_fields
 from bxapi.auth import CurrentPrincipal, RefereePrincipal
 from bxapi.db import AdventureRow, Database
 from bxapi.errors import VALIDATION_ERROR, forbidden, not_found, problem_responses
@@ -21,6 +21,7 @@ __all__ = [
     "DungeonInfo",
     "InvalidAdventure",
     "TownInfo",
+    "UploadedAdventure",
     "ValidAdventure",
     "router",
 ]
@@ -101,6 +102,19 @@ class AdventureInfo(AdventurePreview):
     `"2026-11-20T22:01:05Z"`), or `null` for built-in adventures and validation previews."""
 
 
+class UploadedAdventure(AdventureInfo):
+    """Stored adventure info along with the unknown-field warnings for the uploaded document."""
+
+    unknown_fields: list[UnknownField]
+    """Fields of the document that osrlib's models don't define, as osrlib's `UnknownField`, in document order, at most
+    100. A warning isn't a refusal: osrlib ignores the field when it loads the document, so it has no effect in
+    play. Each has a `path` that starts at the document's `payload`, the `model` that the object containing the
+    field validates as, and the `path` as one string in `location`. The server cuts each string step of a `path` to
+    128 characters. The server doesn't store the warnings, so only this response has them."""
+    unknown_field_count: int
+    """How many unknown fields the document has, which can exceed the 100 entries of `unknown_fields`."""
+
+
 class ValidAdventure(ApiModel):
     """Validation result when `POST /v1/adventures/validate` accepts an adventure document."""
 
@@ -109,6 +123,14 @@ class ValidAdventure(ApiModel):
     adventure: AdventureInfo
     """Player-visible info that `POST /v1/adventures` would return, with `id` and `created_at` set to
     `null`."""
+    unknown_fields: list[UnknownField]
+    """Fields of the document that osrlib's models don't define, as osrlib's `UnknownField`, in document order, at most
+    100. A warning isn't a refusal: osrlib ignores the field when it loads the document, so it has no effect in
+    play. Each has a `path` that starts at the document's `payload`, the `model` that the object containing the
+    field validates as, and the `path` as one string in `location`. The server cuts each string step of a `path` to
+    128 characters."""
+    unknown_field_count: int
+    """How many unknown fields the document has, which can exceed the 100 entries of `unknown_fields`."""
 
 
 class InvalidAdventure(ApiModel):
@@ -122,6 +144,13 @@ class InvalidAdventure(ApiModel):
     `version_unsupported` when `schema_version` exceeds the server's `schema_version`."""
     detail: str
     """Human-readable validation error details, at most 1,000 characters."""
+    unknown_fields: list[UnknownField]
+    """Fields of the document's `payload` that osrlib's models don't define, as for `ValidAdventure`. The list is
+    empty when `code` is `version_unsupported`, or when the envelope is malformed or of another kind, because the
+    server can't tell which fields the document should define. The warnings don't explain `detail`: a document can
+    have unknown fields and be accepted, and a refused document can have none."""
+    unknown_field_count: int
+    """How many unknown fields the document has, which can exceed the 100 entries of `unknown_fields`."""
 
 
 def _db(request: Request) -> Database:
@@ -152,7 +181,8 @@ def _stored_info(row: AdventureRow) -> AdventureInfo:
     "",
     status_code=201,
     summary="Upload an adventure",
-    response_description="Stored adventure info with its newly assigned `adv_` id.",
+    response_description="Stored adventure info with its newly assigned `adv_` id and the document's unknown-field "
+    "warnings.",
     responses=problem_responses(
         {
             409: [
@@ -176,7 +206,7 @@ def _stored_info(row: AdventureRow) -> AdventureInfo:
 @accepts_document
 def upload_adventure(
     request: Request, principal: CurrentPrincipal, document: Annotated[dict[str, Any], _DOCUMENT_BODY]
-) -> AdventureInfo:
+) -> UploadedAdventure:
     """Validate an adventure document with osrlib, store it as uploaded, and return its player-safe info.
 
     Pass the returned `id` as `adventure_id` to `POST /v1/sessions` to start a game. The request body may be up to
@@ -184,21 +214,32 @@ def upload_adventure(
     storing, any uploaded adventure is ready to play on the current osrlib version. To check a document without
     storing it, call `POST /v1/adventures/validate` instead.
 
+    osrlib ignores a field of the document that its models don't define, such as `target` where a trap's field is
+    `affects`, so the field loads without an error and has no effect in play. The response lists each one in
+    `unknown_fields`, with a `path` that starts at the document's `payload`, so you can show the author what the
+    document has that osrlib ignores. `unknown_fields` has at most 100 entries, and `unknown_field_count` is the
+    total. A warning never makes the server refuse the document, and the server stores the document as uploaded,
+    unknown fields included. The server doesn't store the warnings, so `GET /v1/adventures/{adventure_id}` and
+    `GET /v1/adventures` don't return them, and the response to this request is the only place to read them.
+
     Uploading the same document twice creates two independent records with distinct `adv_` ids. To replace an
     adventure, upload the new version and delete the old one with `DELETE /v1/adventures/{adventure_id}`.
     """
-    adventure = parse_adventure(document)
+    payload = adventure_payload(document)
+    adventure = load_adventure(payload)
     preview = _preview(adventure)
     row = _db(request).insert_adventure(
         principal.client, name=adventure.name, info=preview.model_dump(mode="json"), document=document
     )
-    return _stored_info(row)
+    warnings, count = unknown_fields(payload)
+    return UploadedAdventure(**dict(_stored_info(row)), unknown_fields=warnings, unknown_field_count=count)
 
 
 @router.post(
     "/validate",
     summary="Check an adventure document without storing it",
-    response_description="`valid` with the adventure's info when accepted, or the failure `code` and `detail`.",
+    response_description="`valid` with the adventure's info when accepted, or the failure `code` and `detail`, and "
+    "the document's unknown-field warnings in either case.",
 )
 @accepts_document
 def validate_adventure(document: Annotated[dict[str, Any], _DOCUMENT_BODY]) -> ValidAdventure | InvalidAdventure:
@@ -209,15 +250,35 @@ def validate_adventure(document: Annotated[dict[str, Any], _DOCUMENT_BODY]) -> V
     contains the player-safe preview with `id` and `created_at` set to `null`. When refused, `valid` is `false`,
     `code` matches the error code `POST /v1/adventures` would return (`content_invalid` or `version_unsupported`),
     and `detail` explains what failed.
+
+    Both results list the document's unknown fields in `unknown_fields`. osrlib ignores a field that its models don't
+    define, such as `target` where a trap's field is `affects`, so the field loads without an error and has no effect
+    in play. Show each warning to the author, with its `location`. A `path` starts at the document's `payload`.
+    `unknown_fields` has at most 100 entries, each string step of a `path` is cut to 128 characters, and
+    `unknown_field_count` is the total. A warning never changes `valid` and never changes the status. A document
+    with warnings is accepted when it has no other problem, and a refused document can have warnings too. The lists
+    are empty when the envelope is malformed or of another kind, and when `schema_version` is newer than the
+    server's, because the server can't tell which fields the document should define.
     """
     try:
-        adventure = parse_adventure(document)
+        payload = adventure_payload(document)
     except ContentValidationError as error:
-        return InvalidAdventure(valid=False, code="content_invalid", detail=str(error))
+        return InvalidAdventure(
+            valid=False, code="content_invalid", detail=str(error), unknown_fields=[], unknown_field_count=0
+        )
     except SaveVersionError as error:
-        return InvalidAdventure(valid=False, code="version_unsupported", detail=str(error))
+        return InvalidAdventure(
+            valid=False, code="version_unsupported", detail=str(error), unknown_fields=[], unknown_field_count=0
+        )
+    warnings, count = unknown_fields(payload)
+    try:
+        adventure = load_adventure(payload)
+    except ContentValidationError as error:
+        return InvalidAdventure(
+            valid=False, code="content_invalid", detail=str(error), unknown_fields=warnings, unknown_field_count=count
+        )
     info = AdventureInfo(**dict(_preview(adventure)), id=None, builtin=False, created_at=None)
-    return ValidAdventure(valid=True, adventure=info)
+    return ValidAdventure(valid=True, adventure=info, unknown_fields=warnings, unknown_field_count=count)
 
 
 @router.get("", summary="List the adventures", response_description="A page of adventure info.")
