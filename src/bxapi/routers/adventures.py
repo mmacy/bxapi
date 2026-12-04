@@ -6,18 +6,28 @@ from fastapi import APIRouter, Body, Path, Request, Response
 from osrlib.crawl.adventure import Adventure, PartySpec, UnknownField
 from osrlib.errors import ContentValidationError, SaveVersionError
 
-from bxapi.adventures import adventure_payload, builtin_adventures, is_builtin, load_adventure, unknown_fields
+from bxapi.adventures import (
+    adventure_document,
+    adventure_payload,
+    builtin_adventures,
+    is_builtin,
+    load_adventure,
+    unknown_fields,
+)
 from bxapi.auth import CurrentPrincipal, RefereePrincipal
 from bxapi.db import AdventureRow, Database
 from bxapi.errors import VALIDATION_ERROR, forbidden, not_found, problem_responses
+from bxapi.generation import AdventureGenerationFields, generate
 from bxapi.idempotency import IdempotentRoute
 from bxapi.json_body import accepts_document
 from bxapi.models import ApiModel
 from bxapi.pagination import Page, PageQuery
+from bxapi.seeds import Seed, referee_seed
 
 __all__ = [
     "AdventureInfo",
     "AdventurePreview",
+    "CreateGeneratedAdventureRequest",
     "DungeonInfo",
     "InvalidAdventure",
     "TownInfo",
@@ -153,6 +163,15 @@ class InvalidAdventure(ApiModel):
     """How many unknown fields the document has, which can exceed the 100 entries of `unknown_fields`."""
 
 
+class CreateGeneratedAdventureRequest(AdventureGenerationFields):
+    """Name, town, size, and other choices, and an optional referee seed, for generating and storing an adventure."""
+
+    seed: Seed | None = None
+    """Referee only. The seed (0 to 2^53 - 1) to generate the adventure from, for a test or a tool that needs a
+    known dungeon. Omit it to let the server draw a seed, which it never returns. A player who sends `seed` gets
+    403 `referee_required`, because the seed would let the player generate the same map."""
+
+
 def _db(request: Request) -> Database:
     return request.app.state.db
 
@@ -279,6 +298,59 @@ def validate_adventure(document: Annotated[dict[str, Any], _DOCUMENT_BODY]) -> V
         )
     info = AdventureInfo(**dict(_preview(adventure)), id=None, builtin=False, created_at=None)
     return ValidAdventure(valid=True, adventure=info, unknown_fields=warnings, unknown_field_count=count)
+
+
+@router.post(
+    "/generate",
+    status_code=201,
+    summary="Generate an adventure and store it",
+    response_description="Stored adventure info with its newly assigned `adv_` id.",
+    responses=problem_responses(
+        {
+            403: [
+                "`referee_required`: A player sent `seed`. Leave `seed` out, or send the request with a `referee` key."
+            ],
+            422: [
+                VALIDATION_ERROR,
+                "`content_invalid`: osrlib refuses the arguments: `setting` or an id in `trap_examples` isn't in "
+                '`GET /v1/rules/tables/dungeon-design`, `trap_examples` allows only `"slide"`, which the bottom level '
+                "has no level below for, or `town.travel_turns` names a dungeon other than `dungeon_id`. `detail` is "
+                "osrlib's reason. Fix the request.",
+            ],
+        }
+    ),
+)
+def create_generated_adventure(
+    request: Request, principal: CurrentPrincipal, body: CreateGeneratedAdventureRequest
+) -> AdventureInfo:
+    """Generate a stocked adventure with osrlib's `generate_adventure`, store it, and return its player-safe info.
+
+    The body takes the same choices as `POST /v1/generate/adventure`, and osrlib generates the same kind of
+    adventure. The server stores the adventure document as `POST /v1/adventures` stores an upload, and returns only
+    the information a player may read, so no caller sees the map. Pass the returned `id` as `adventure_id` to
+    `POST /v1/sessions` to start a game, and send `enter_dungeon` with the `dungeon_id` you chose (`"dungeon"` by
+    default). A referee can read the whole document with `GET /v1/adventures/{adventure_id}/document`.
+
+    The stored adventure is like an upload in every way: `GET /v1/adventures` lists it, its document counts toward
+    your client's storage, and `DELETE /v1/adventures/{adventure_id}` deletes it. A session embeds a copy of its
+    adventure, so you can delete the adventure once the session has started. The server doesn't store osrlib's
+    report of the dice, the `setting`, `levels`, `hidden_room_ids`, and `lair_room_ids` that
+    `POST /v1/generate/adventure` returns.
+
+    A client whose storage is full gets 507 `storage_full` before the server generates anything. A `"large"`
+    adventure takes about 0.1 seconds and stores about 130 kB, and a `"small"` one about 15 milliseconds and 20 kB.
+    """
+    seed = referee_seed(body.seed, principal)
+    db = _db(request)
+    db.require_room(principal.client)
+    adventure = generate(body, seed).adventure
+    row = db.insert_adventure(
+        principal.client,
+        name=adventure.name,
+        info=_preview(adventure).model_dump(mode="json"),
+        document=adventure_document(adventure),
+    )
+    return _stored_info(row)
 
 
 @router.get("", summary="List the adventures", response_description="A page of adventure info.")

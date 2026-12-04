@@ -1189,9 +1189,10 @@
           "abilities",
           "combat",
           "encounters",
-          "treasure"
+          "treasure",
+          "dungeon-design"
         ],
-        "total": 4,
+        "total": 5,
         "limit": 50,
         "offset": 0
       }
@@ -1506,6 +1507,150 @@
             "min_score": 16,
             "max_score": 18,
             "xp_modifier_pct": 10
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "dungeon_design_tables",
+    "operation": "get_table",
+    "summary": "Read the dungeon design tables",
+    "request": {
+      "method": "GET",
+      "path": "/v1/rules/tables/dungeon-design"
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/rules/tables/dungeon-design",
+      "status": 200,
+      "response": {
+        "settings": [
+          {
+            "roll": 1,
+            "id": "crypt_or_tomb_complex",
+            "name": "Crypt or tomb complex"
+          },
+          {
+            "roll": 2,
+            "id": "natural_caverns",
+            "name": "Natural caverns"
+          },
+          {
+            "roll": 3,
+            "id": "settlement",
+            "name": "Settlement (e.g. stronghold, city)"
+          },
+          {
+            "roll": 4,
+            "id": "subterranean_delving",
+            "name": "Subterranean delving (e.g. mine)"
+          },
+          {
+            "roll": 5,
+            "id": "temple",
+            "name": "Temple"
+          },
+          {
+            "roll": 6,
+            "id": "tower_or_fortification",
+            "name": "Tower or fortification"
+          }
+        ],
+        "room_traps": [
+          {
+            "roll": 1,
+            "id": "falling_block",
+            "name": "Falling block",
+            "affects": "triggerer",
+            "damage_dice": "1d10",
+            "save": {
+              "category": "paralysis",
+              "modifier": 0,
+              "on_save": "negates"
+            },
+            "kills": false,
+            "poison": false,
+            "fall_feet": null,
+            "slide": false,
+            "overrides_applied": [
+              "affects"
+            ]
+          },
+          {
+            "roll": 2,
+            "id": "gas",
+            "name": "Gas",
+            "affects": "party",
+            "damage_dice": null,
+            "save": {
+              "category": "death",
+              "modifier": 0,
+              "on_save": "negates"
+            },
+            "kills": true,
+            "poison": true,
+            "fall_feet": null,
+            "slide": false,
+            "overrides_applied": []
+          },
+          {
+            "roll": 3,
+            "id": "mist",
+            "name": "Mist",
+            "affects": "party",
+            "damage_dice": null,
+            "save": null,
+            "kills": false,
+            "poison": false,
+            "fall_feet": null,
+            "slide": false,
+            "overrides_applied": [
+              "affects"
+            ]
+          },
+          {
+            "roll": 4,
+            "id": "pit",
+            "name": "Pit",
+            "affects": "party",
+            "damage_dice": null,
+            "save": null,
+            "kills": false,
+            "poison": false,
+            "fall_feet": 10,
+            "slide": false,
+            "overrides_applied": [
+              "fall_feet"
+            ]
+          },
+          {
+            "roll": 5,
+            "id": "scything_blade",
+            "name": "Scything blade",
+            "affects": "triggerer",
+            "damage_dice": "1d8",
+            "save": null,
+            "kills": false,
+            "poison": false,
+            "fall_feet": null,
+            "slide": false,
+            "overrides_applied": [
+              "affects"
+            ]
+          },
+          {
+            "roll": 6,
+            "id": "slide",
+            "name": "Slide",
+            "affects": "party",
+            "damage_dice": null,
+            "save": null,
+            "kills": false,
+            "poison": false,
+            "fall_feet": null,
+            "slide": true,
+            "overrides_applied": []
           }
         ]
       }
@@ -2634,6 +2779,2884 @@
     }
   },
   {
+    "name": "room_from_own_table",
+    "operation": "generate_room",
+    "summary": "Stock a room on a table of monster rooms",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/room",
+      "body": {
+        "level_number": 1,
+        "contents_table": {
+          "rows": [
+            {
+              "roll_min": 1,
+              "roll_max": 6,
+              "contents": "monster",
+              "treasure_chance_in_six": 3
+            }
+          ]
+        }
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/room",
+      "body": {
+        "level_number": 1,
+        "contents_table": {
+          "rows": [
+            {
+              "roll_min": 1,
+              "roll_max": 6,
+              "contents": "monster",
+              "treasure_chance_in_six": 3
+            }
+          ]
+        }
+      },
+      "status": 200,
+      "response": {
+        "seed": 4127730658136791,
+        "room": {
+          "contents": "monster",
+          "treasure_present": false,
+          "encounter": {
+            "monsters": [
+              {
+                "template_id": "fire_beetle",
+                "count_dice": null,
+                "count_fixed": 2,
+                "hit_points": null,
+                "leader_line": null
+              }
+            ],
+            "alignment": null,
+            "aware": false,
+            "stance": null,
+            "hoard": false,
+            "carried_treasure": true,
+            "requires": null,
+            "party_aware": false,
+            "stance_fixed": false,
+            "distance_feet": null,
+            "in_lair": false
+          },
+          "npc_party": null,
+          "treasure": null
+        }
+      }
+    }
+  },
+  {
+    "name": "level",
+    "operation": "generate_level",
+    "summary": "Lay out a small level of two rooms",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/level",
+      "body": {
+        "layout": {
+          "width": 12,
+          "height": 12,
+          "room_count": 2
+        }
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/level",
+      "body": {
+        "layout": {
+          "width": 12,
+          "height": 12,
+          "room_count": 2
+        }
+      },
+      "status": 200,
+      "response": {
+        "seed": 4127730658136791,
+        "generated": {
+          "level": {
+            "number": 1,
+            "width": 12,
+            "height": 12,
+            "edges": {
+              "6,2:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,3:west": {
+                "kind": "open",
+                "door": null
+              },
+              "5,3:west": {
+                "kind": "open",
+                "door": null
+              },
+              "6,3:north": {
+                "kind": "open",
+                "door": null
+              },
+              "6,3:west": {
+                "kind": "open",
+                "door": null
+              },
+              "7,3:west": {
+                "kind": "door",
+                "door": {
+                  "kind": "normal",
+                  "stuck": true,
+                  "locked": false,
+                  "starts_open": false,
+                  "requires": null,
+                  "key_item_id": null,
+                  "wizard_lock_level": null
+                }
+              },
+              "8,3:west": {
+                "kind": "open",
+                "door": null
+              },
+              "9,3:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,4:north": {
+                "kind": "open",
+                "door": null
+              },
+              "7,4:north": {
+                "kind": "open",
+                "door": null
+              },
+              "7,4:west": {
+                "kind": "open",
+                "door": null
+              },
+              "8,4:north": {
+                "kind": "open",
+                "door": null
+              },
+              "8,4:west": {
+                "kind": "open",
+                "door": null
+              },
+              "9,4:north": {
+                "kind": "open",
+                "door": null
+              },
+              "9,4:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,5:north": {
+                "kind": "open",
+                "door": null
+              },
+              "6,5:north": {
+                "kind": "open",
+                "door": null
+              },
+              "7,5:north": {
+                "kind": "open",
+                "door": null
+              },
+              "7,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "8,5:north": {
+                "kind": "open",
+                "door": null
+              },
+              "8,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "9,5:north": {
+                "kind": "open",
+                "door": null
+              },
+              "9,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "7,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "8,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "8,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "9,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "9,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "7,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "8,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "8,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "9,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "9,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "10,7:west": {
+                "kind": "door",
+                "door": {
+                  "kind": "normal",
+                  "stuck": false,
+                  "locked": false,
+                  "starts_open": false,
+                  "requires": null,
+                  "key_item_id": null,
+                  "wizard_lock_level": null
+                }
+              },
+              "11,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,8:north": {
+                "kind": "open",
+                "door": null
+              },
+              "3,8:west": {
+                "kind": "open",
+                "door": null
+              },
+              "7,8:north": {
+                "kind": "open",
+                "door": null
+              },
+              "2,9:north": {
+                "kind": "open",
+                "door": null
+              },
+              "3,9:north": {
+                "kind": "open",
+                "door": null
+              },
+              "3,9:west": {
+                "kind": "open",
+                "door": null
+              },
+              "7,9:north": {
+                "kind": "open",
+                "door": null
+              },
+              "2,10:north": {
+                "kind": "open",
+                "door": null
+              },
+              "3,10:north": {
+                "kind": "open",
+                "door": null
+              },
+              "3,10:west": {
+                "kind": "open",
+                "door": null
+              },
+              "7,10:north": {
+                "kind": "open",
+                "door": null
+              },
+              "1,11:west": {
+                "kind": "open",
+                "door": null
+              },
+              "2,11:north": {
+                "kind": "open",
+                "door": null
+              },
+              "2,11:west": {
+                "kind": "door",
+                "door": {
+                  "kind": "normal",
+                  "stuck": false,
+                  "locked": false,
+                  "starts_open": false,
+                  "requires": null,
+                  "key_item_id": null,
+                  "wizard_lock_level": null
+                }
+              },
+              "3,11:north": {
+                "kind": "open",
+                "door": null
+              },
+              "3,11:west": {
+                "kind": "open",
+                "door": null
+              }
+            },
+            "areas": [
+              {
+                "id": "1",
+                "name": "1",
+                "description": "",
+                "cells": [
+                  [
+                    7,
+                    3
+                  ],
+                  [
+                    8,
+                    3
+                  ],
+                  [
+                    9,
+                    3
+                  ],
+                  [
+                    6,
+                    4
+                  ],
+                  [
+                    7,
+                    4
+                  ],
+                  [
+                    8,
+                    4
+                  ],
+                  [
+                    9,
+                    4
+                  ],
+                  [
+                    6,
+                    5
+                  ],
+                  [
+                    7,
+                    5
+                  ],
+                  [
+                    8,
+                    5
+                  ],
+                  [
+                    9,
+                    5
+                  ],
+                  [
+                    7,
+                    6
+                  ],
+                  [
+                    8,
+                    6
+                  ],
+                  [
+                    9,
+                    6
+                  ],
+                  [
+                    7,
+                    7
+                  ],
+                  [
+                    8,
+                    7
+                  ],
+                  [
+                    9,
+                    7
+                  ]
+                ],
+                "encounter": null,
+                "features": [],
+                "trap": null,
+                "treasure": null
+              },
+              {
+                "id": "2",
+                "name": "2",
+                "description": "",
+                "cells": [
+                  [
+                    2,
+                    8
+                  ],
+                  [
+                    3,
+                    8
+                  ],
+                  [
+                    2,
+                    9
+                  ],
+                  [
+                    3,
+                    9
+                  ],
+                  [
+                    2,
+                    10
+                  ],
+                  [
+                    3,
+                    10
+                  ],
+                  [
+                    2,
+                    11
+                  ],
+                  [
+                    3,
+                    11
+                  ]
+                ],
+                "encounter": null,
+                "features": [],
+                "trap": null,
+                "treasure": null
+              }
+            ],
+            "features": [],
+            "transitions": [],
+            "wandering": {
+              "chance_in_six": 1,
+              "interval_turns": 2,
+              "table": null,
+              "enabled": true
+            },
+            "entrance": [
+              7,
+              10
+            ],
+            "guidance": "",
+            "light": "dark"
+          },
+          "stairs_down": [
+            0,
+            11
+          ],
+          "hidden_room_ids": []
+        }
+      }
+    }
+  },
+  {
+    "name": "two_level_dungeon",
+    "operation": "generate_dungeon",
+    "summary": "Lay out a dungeon of two small levels",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/dungeon",
+      "body": {
+        "layout": {
+          "width": 12,
+          "height": 12,
+          "room_count": 1
+        },
+        "levels": 2,
+        "dungeon_id": "pit",
+        "name": "The Pit"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/dungeon",
+      "body": {
+        "layout": {
+          "width": 12,
+          "height": 12,
+          "room_count": 1
+        },
+        "levels": 2,
+        "dungeon_id": "pit",
+        "name": "The Pit"
+      },
+      "status": 200,
+      "response": {
+        "seed": 4127730658136791,
+        "generated": {
+          "dungeon": {
+            "id": "pit",
+            "name": "The Pit",
+            "levels": [
+              {
+                "number": 1,
+                "width": 12,
+                "height": 12,
+                "edges": {
+                  "9,2:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "8,3:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "9,3:north": {
+                    "kind": "door",
+                    "door": {
+                      "kind": "normal",
+                      "stuck": false,
+                      "locked": false,
+                      "starts_open": false,
+                      "requires": null,
+                      "key_item_id": null,
+                      "wizard_lock_level": null
+                    }
+                  },
+                  "9,3:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "7,4:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "7,4:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "8,4:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "8,4:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "9,4:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "9,4:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "6,5:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "7,5:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "7,5:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "8,5:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "8,5:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "9,5:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "9,5:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "7,6:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "8,6:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "8,6:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "9,6:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "9,6:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "7,7:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "8,7:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "8,7:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "9,7:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "9,7:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "4,8:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "5,8:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "6,8:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "7,8:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "7,8:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "7,9:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "7,10:north": {
+                    "kind": "open",
+                    "door": null
+                  }
+                },
+                "areas": [
+                  {
+                    "id": "1",
+                    "name": "1-1",
+                    "description": "",
+                    "cells": [
+                      [
+                        7,
+                        3
+                      ],
+                      [
+                        8,
+                        3
+                      ],
+                      [
+                        9,
+                        3
+                      ],
+                      [
+                        6,
+                        4
+                      ],
+                      [
+                        7,
+                        4
+                      ],
+                      [
+                        8,
+                        4
+                      ],
+                      [
+                        9,
+                        4
+                      ],
+                      [
+                        6,
+                        5
+                      ],
+                      [
+                        7,
+                        5
+                      ],
+                      [
+                        8,
+                        5
+                      ],
+                      [
+                        9,
+                        5
+                      ],
+                      [
+                        7,
+                        6
+                      ],
+                      [
+                        8,
+                        6
+                      ],
+                      [
+                        9,
+                        6
+                      ],
+                      [
+                        7,
+                        7
+                      ],
+                      [
+                        8,
+                        7
+                      ],
+                      [
+                        9,
+                        7
+                      ]
+                    ],
+                    "encounter": null,
+                    "features": [],
+                    "trap": null,
+                    "treasure": null
+                  }
+                ],
+                "features": [],
+                "transitions": [
+                  {
+                    "kind": "stairs_down",
+                    "position": [
+                      9,
+                      1
+                    ],
+                    "side": null,
+                    "to_dungeon_id": "pit",
+                    "to_level_number": 2,
+                    "to_position": [
+                      4,
+                      6
+                    ],
+                    "to_facing": "east",
+                    "requires": null,
+                    "hidden": false
+                  }
+                ],
+                "wandering": {
+                  "chance_in_six": 1,
+                  "interval_turns": 2,
+                  "table": null,
+                  "enabled": true
+                },
+                "entrance": [
+                  7,
+                  10
+                ],
+                "guidance": "",
+                "light": "dark"
+              },
+              {
+                "number": 2,
+                "width": 12,
+                "height": 12,
+                "edges": {
+                  "5,1:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "6,1:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "6,2:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "6,3:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "6,4:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "6,5:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "5,6:west": {
+                    "kind": "door",
+                    "door": {
+                      "kind": "normal",
+                      "stuck": false,
+                      "locked": false,
+                      "starts_open": false,
+                      "requires": null,
+                      "key_item_id": null,
+                      "wizard_lock_level": null
+                    }
+                  },
+                  "6,6:north": {
+                    "kind": "door",
+                    "door": {
+                      "kind": "normal",
+                      "stuck": false,
+                      "locked": false,
+                      "starts_open": false,
+                      "requires": null,
+                      "key_item_id": null,
+                      "wizard_lock_level": null
+                    }
+                  },
+                  "6,6:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "7,6:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "8,6:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "9,6:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "4,7:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "5,7:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "6,7:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "6,7:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "7,7:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "7,7:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "8,7:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "8,7:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "9,7:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "9,7:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "10,7:west": {
+                    "kind": "door",
+                    "door": {
+                      "kind": "normal",
+                      "stuck": false,
+                      "locked": false,
+                      "starts_open": false,
+                      "requires": null,
+                      "key_item_id": null,
+                      "wizard_lock_level": null
+                    }
+                  },
+                  "11,7:west": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "10,8:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "10,9:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "10,10:north": {
+                    "kind": "open",
+                    "door": null
+                  },
+                  "10,11:north": {
+                    "kind": "open",
+                    "door": null
+                  }
+                },
+                "areas": [
+                  {
+                    "id": "1",
+                    "name": "2-1",
+                    "description": "",
+                    "cells": [
+                      [
+                        5,
+                        6
+                      ],
+                      [
+                        6,
+                        6
+                      ],
+                      [
+                        7,
+                        6
+                      ],
+                      [
+                        8,
+                        6
+                      ],
+                      [
+                        9,
+                        6
+                      ],
+                      [
+                        5,
+                        7
+                      ],
+                      [
+                        6,
+                        7
+                      ],
+                      [
+                        7,
+                        7
+                      ],
+                      [
+                        8,
+                        7
+                      ],
+                      [
+                        9,
+                        7
+                      ]
+                    ],
+                    "encounter": null,
+                    "features": [],
+                    "trap": null,
+                    "treasure": null
+                  }
+                ],
+                "features": [],
+                "transitions": [
+                  {
+                    "kind": "stairs_up",
+                    "position": [
+                      4,
+                      6
+                    ],
+                    "side": null,
+                    "to_dungeon_id": "pit",
+                    "to_level_number": 1,
+                    "to_position": [
+                      9,
+                      1
+                    ],
+                    "to_facing": "south",
+                    "requires": null,
+                    "hidden": false
+                  }
+                ],
+                "wandering": {
+                  "chance_in_six": 1,
+                  "interval_turns": 2,
+                  "table": null,
+                  "enabled": true
+                },
+                "entrance": null,
+                "guidance": "",
+                "light": "dark"
+              }
+            ]
+          },
+          "hidden_room_ids": [
+            [],
+            []
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "stocked_level",
+    "operation": "generate_stocked_level",
+    "summary": "Stock the rooms of the small level",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/stocked-level",
+      "body": {
+        "level": "{level.generated.level}",
+        "trap_examples": [
+          "falling_block",
+          "pit",
+          "scything_blade"
+        ]
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/stocked-level",
+      "body": {
+        "level": {
+          "number": 1,
+          "width": 12,
+          "height": 12,
+          "edges": {
+            "6,2:north": {
+              "kind": "open",
+              "door": null
+            },
+            "4,3:west": {
+              "kind": "open",
+              "door": null
+            },
+            "5,3:west": {
+              "kind": "open",
+              "door": null
+            },
+            "6,3:north": {
+              "kind": "open",
+              "door": null
+            },
+            "6,3:west": {
+              "kind": "open",
+              "door": null
+            },
+            "7,3:west": {
+              "kind": "door",
+              "door": {
+                "kind": "normal",
+                "stuck": true,
+                "locked": false,
+                "starts_open": false,
+                "requires": null,
+                "key_item_id": null,
+                "wizard_lock_level": null
+              }
+            },
+            "8,3:west": {
+              "kind": "open",
+              "door": null
+            },
+            "9,3:west": {
+              "kind": "open",
+              "door": null
+            },
+            "3,4:north": {
+              "kind": "open",
+              "door": null
+            },
+            "7,4:north": {
+              "kind": "open",
+              "door": null
+            },
+            "7,4:west": {
+              "kind": "open",
+              "door": null
+            },
+            "8,4:north": {
+              "kind": "open",
+              "door": null
+            },
+            "8,4:west": {
+              "kind": "open",
+              "door": null
+            },
+            "9,4:north": {
+              "kind": "open",
+              "door": null
+            },
+            "9,4:west": {
+              "kind": "open",
+              "door": null
+            },
+            "3,5:north": {
+              "kind": "open",
+              "door": null
+            },
+            "6,5:north": {
+              "kind": "open",
+              "door": null
+            },
+            "7,5:north": {
+              "kind": "open",
+              "door": null
+            },
+            "7,5:west": {
+              "kind": "open",
+              "door": null
+            },
+            "8,5:north": {
+              "kind": "open",
+              "door": null
+            },
+            "8,5:west": {
+              "kind": "open",
+              "door": null
+            },
+            "9,5:north": {
+              "kind": "open",
+              "door": null
+            },
+            "9,5:west": {
+              "kind": "open",
+              "door": null
+            },
+            "3,6:north": {
+              "kind": "open",
+              "door": null
+            },
+            "7,6:north": {
+              "kind": "open",
+              "door": null
+            },
+            "8,6:north": {
+              "kind": "open",
+              "door": null
+            },
+            "8,6:west": {
+              "kind": "open",
+              "door": null
+            },
+            "9,6:north": {
+              "kind": "open",
+              "door": null
+            },
+            "9,6:west": {
+              "kind": "open",
+              "door": null
+            },
+            "3,7:north": {
+              "kind": "open",
+              "door": null
+            },
+            "7,7:north": {
+              "kind": "open",
+              "door": null
+            },
+            "8,7:north": {
+              "kind": "open",
+              "door": null
+            },
+            "8,7:west": {
+              "kind": "open",
+              "door": null
+            },
+            "9,7:north": {
+              "kind": "open",
+              "door": null
+            },
+            "9,7:west": {
+              "kind": "open",
+              "door": null
+            },
+            "10,7:west": {
+              "kind": "door",
+              "door": {
+                "kind": "normal",
+                "stuck": false,
+                "locked": false,
+                "starts_open": false,
+                "requires": null,
+                "key_item_id": null,
+                "wizard_lock_level": null
+              }
+            },
+            "11,7:west": {
+              "kind": "open",
+              "door": null
+            },
+            "3,8:north": {
+              "kind": "open",
+              "door": null
+            },
+            "3,8:west": {
+              "kind": "open",
+              "door": null
+            },
+            "7,8:north": {
+              "kind": "open",
+              "door": null
+            },
+            "2,9:north": {
+              "kind": "open",
+              "door": null
+            },
+            "3,9:north": {
+              "kind": "open",
+              "door": null
+            },
+            "3,9:west": {
+              "kind": "open",
+              "door": null
+            },
+            "7,9:north": {
+              "kind": "open",
+              "door": null
+            },
+            "2,10:north": {
+              "kind": "open",
+              "door": null
+            },
+            "3,10:north": {
+              "kind": "open",
+              "door": null
+            },
+            "3,10:west": {
+              "kind": "open",
+              "door": null
+            },
+            "7,10:north": {
+              "kind": "open",
+              "door": null
+            },
+            "1,11:west": {
+              "kind": "open",
+              "door": null
+            },
+            "2,11:north": {
+              "kind": "open",
+              "door": null
+            },
+            "2,11:west": {
+              "kind": "door",
+              "door": {
+                "kind": "normal",
+                "stuck": false,
+                "locked": false,
+                "starts_open": false,
+                "requires": null,
+                "key_item_id": null,
+                "wizard_lock_level": null
+              }
+            },
+            "3,11:north": {
+              "kind": "open",
+              "door": null
+            },
+            "3,11:west": {
+              "kind": "open",
+              "door": null
+            }
+          },
+          "areas": [
+            {
+              "id": "1",
+              "name": "1",
+              "description": "",
+              "cells": [
+                [
+                  7,
+                  3
+                ],
+                [
+                  8,
+                  3
+                ],
+                [
+                  9,
+                  3
+                ],
+                [
+                  6,
+                  4
+                ],
+                [
+                  7,
+                  4
+                ],
+                [
+                  8,
+                  4
+                ],
+                [
+                  9,
+                  4
+                ],
+                [
+                  6,
+                  5
+                ],
+                [
+                  7,
+                  5
+                ],
+                [
+                  8,
+                  5
+                ],
+                [
+                  9,
+                  5
+                ],
+                [
+                  7,
+                  6
+                ],
+                [
+                  8,
+                  6
+                ],
+                [
+                  9,
+                  6
+                ],
+                [
+                  7,
+                  7
+                ],
+                [
+                  8,
+                  7
+                ],
+                [
+                  9,
+                  7
+                ]
+              ],
+              "encounter": null,
+              "features": [],
+              "trap": null,
+              "treasure": null
+            },
+            {
+              "id": "2",
+              "name": "2",
+              "description": "",
+              "cells": [
+                [
+                  2,
+                  8
+                ],
+                [
+                  3,
+                  8
+                ],
+                [
+                  2,
+                  9
+                ],
+                [
+                  3,
+                  9
+                ],
+                [
+                  2,
+                  10
+                ],
+                [
+                  3,
+                  10
+                ],
+                [
+                  2,
+                  11
+                ],
+                [
+                  3,
+                  11
+                ]
+              ],
+              "encounter": null,
+              "features": [],
+              "trap": null,
+              "treasure": null
+            }
+          ],
+          "features": [],
+          "transitions": [],
+          "wandering": {
+            "chance_in_six": 1,
+            "interval_turns": 2,
+            "table": null,
+            "enabled": true
+          },
+          "entrance": [
+            7,
+            10
+          ],
+          "guidance": "",
+          "light": "dark"
+        },
+        "trap_examples": [
+          "falling_block",
+          "pit",
+          "scything_blade"
+        ]
+      },
+      "status": 200,
+      "response": {
+        "seed": 4127730658136791,
+        "stocked": {
+          "level": {
+            "number": 1,
+            "width": 12,
+            "height": 12,
+            "edges": {
+              "6,2:north": {
+                "kind": "open",
+                "door": null
+              },
+              "4,3:west": {
+                "kind": "open",
+                "door": null
+              },
+              "5,3:west": {
+                "kind": "open",
+                "door": null
+              },
+              "6,3:north": {
+                "kind": "open",
+                "door": null
+              },
+              "6,3:west": {
+                "kind": "open",
+                "door": null
+              },
+              "7,3:west": {
+                "kind": "door",
+                "door": {
+                  "kind": "normal",
+                  "stuck": true,
+                  "locked": false,
+                  "starts_open": false,
+                  "requires": null,
+                  "key_item_id": null,
+                  "wizard_lock_level": null
+                }
+              },
+              "8,3:west": {
+                "kind": "open",
+                "door": null
+              },
+              "9,3:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,4:north": {
+                "kind": "open",
+                "door": null
+              },
+              "7,4:north": {
+                "kind": "open",
+                "door": null
+              },
+              "7,4:west": {
+                "kind": "open",
+                "door": null
+              },
+              "8,4:north": {
+                "kind": "open",
+                "door": null
+              },
+              "8,4:west": {
+                "kind": "open",
+                "door": null
+              },
+              "9,4:north": {
+                "kind": "open",
+                "door": null
+              },
+              "9,4:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,5:north": {
+                "kind": "open",
+                "door": null
+              },
+              "6,5:north": {
+                "kind": "open",
+                "door": null
+              },
+              "7,5:north": {
+                "kind": "open",
+                "door": null
+              },
+              "7,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "8,5:north": {
+                "kind": "open",
+                "door": null
+              },
+              "8,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "9,5:north": {
+                "kind": "open",
+                "door": null
+              },
+              "9,5:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "7,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "8,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "8,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "9,6:north": {
+                "kind": "open",
+                "door": null
+              },
+              "9,6:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "7,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "8,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "8,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "9,7:north": {
+                "kind": "open",
+                "door": null
+              },
+              "9,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "10,7:west": {
+                "kind": "door",
+                "door": {
+                  "kind": "normal",
+                  "stuck": false,
+                  "locked": false,
+                  "starts_open": false,
+                  "requires": null,
+                  "key_item_id": null,
+                  "wizard_lock_level": null
+                }
+              },
+              "11,7:west": {
+                "kind": "open",
+                "door": null
+              },
+              "3,8:north": {
+                "kind": "open",
+                "door": null
+              },
+              "3,8:west": {
+                "kind": "open",
+                "door": null
+              },
+              "7,8:north": {
+                "kind": "open",
+                "door": null
+              },
+              "2,9:north": {
+                "kind": "open",
+                "door": null
+              },
+              "3,9:north": {
+                "kind": "open",
+                "door": null
+              },
+              "3,9:west": {
+                "kind": "open",
+                "door": null
+              },
+              "7,9:north": {
+                "kind": "open",
+                "door": null
+              },
+              "2,10:north": {
+                "kind": "open",
+                "door": null
+              },
+              "3,10:north": {
+                "kind": "open",
+                "door": null
+              },
+              "3,10:west": {
+                "kind": "open",
+                "door": null
+              },
+              "7,10:north": {
+                "kind": "open",
+                "door": null
+              },
+              "1,11:west": {
+                "kind": "open",
+                "door": null
+              },
+              "2,11:north": {
+                "kind": "open",
+                "door": null
+              },
+              "2,11:west": {
+                "kind": "door",
+                "door": {
+                  "kind": "normal",
+                  "stuck": false,
+                  "locked": false,
+                  "starts_open": false,
+                  "requires": null,
+                  "key_item_id": null,
+                  "wizard_lock_level": null
+                }
+              },
+              "3,11:north": {
+                "kind": "open",
+                "door": null
+              },
+              "3,11:west": {
+                "kind": "open",
+                "door": null
+              }
+            },
+            "areas": [
+              {
+                "id": "1",
+                "name": "1",
+                "description": "",
+                "cells": [
+                  [
+                    7,
+                    3
+                  ],
+                  [
+                    8,
+                    3
+                  ],
+                  [
+                    9,
+                    3
+                  ],
+                  [
+                    6,
+                    4
+                  ],
+                  [
+                    7,
+                    4
+                  ],
+                  [
+                    8,
+                    4
+                  ],
+                  [
+                    9,
+                    4
+                  ],
+                  [
+                    6,
+                    5
+                  ],
+                  [
+                    7,
+                    5
+                  ],
+                  [
+                    8,
+                    5
+                  ],
+                  [
+                    9,
+                    5
+                  ],
+                  [
+                    7,
+                    6
+                  ],
+                  [
+                    8,
+                    6
+                  ],
+                  [
+                    9,
+                    6
+                  ],
+                  [
+                    7,
+                    7
+                  ],
+                  [
+                    8,
+                    7
+                  ],
+                  [
+                    9,
+                    7
+                  ]
+                ],
+                "encounter": null,
+                "features": [],
+                "trap": null,
+                "treasure": null
+              },
+              {
+                "id": "2",
+                "name": "2",
+                "description": "",
+                "cells": [
+                  [
+                    2,
+                    8
+                  ],
+                  [
+                    3,
+                    8
+                  ],
+                  [
+                    2,
+                    9
+                  ],
+                  [
+                    3,
+                    9
+                  ],
+                  [
+                    2,
+                    10
+                  ],
+                  [
+                    3,
+                    10
+                  ],
+                  [
+                    2,
+                    11
+                  ],
+                  [
+                    3,
+                    11
+                  ]
+                ],
+                "encounter": null,
+                "features": [],
+                "trap": null,
+                "treasure": null
+              }
+            ],
+            "features": [],
+            "transitions": [],
+            "wandering": {
+              "chance_in_six": 1,
+              "interval_turns": 2,
+              "table": null,
+              "enabled": true
+            },
+            "entrance": [
+              7,
+              10
+            ],
+            "guidance": "",
+            "light": "dark"
+          },
+          "rooms": [
+            {
+              "area_id": "1",
+              "stocked": {
+                "contents": "empty",
+                "treasure_present": false,
+                "encounter": null,
+                "npc_party": null,
+                "treasure": null
+              },
+              "trap_example": null
+            },
+            {
+              "area_id": "2",
+              "stocked": {
+                "contents": "empty",
+                "treasure_present": false,
+                "encounter": null,
+                "npc_party": null,
+                "treasure": null
+              },
+              "trap_example": null
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "small_adventure",
+    "operation": "generate_adventure",
+    "summary": "Generate a small adventure",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/adventure",
+      "body": {
+        "name": "The Sunken Vault",
+        "town": {
+          "name": "Hollin",
+          "travel_turns": {
+            "vault": 1
+          }
+        },
+        "dungeon_id": "vault",
+        "size": "small"
+      }
+    },
+    "trim": {
+      "/document/payload/dungeons/0/levels/0/edges": 6,
+      "/document/payload/dungeons/0/levels/0/areas": 5,
+      "/levels/0/level/edges": 6,
+      "/levels/0/level/areas": 5,
+      "/levels/0/rooms": 5
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/adventure",
+      "body": {
+        "name": "The Sunken Vault",
+        "town": {
+          "name": "Hollin",
+          "travel_turns": {
+            "vault": 1
+          }
+        },
+        "dungeon_id": "vault",
+        "size": "small"
+      },
+      "status": 200,
+      "response": {
+        "seed": 4127730658136791,
+        "document": {
+          "kind": "adventure",
+          "schema_version": 4,
+          "engine_version": "2.21.0",
+          "payload": {
+            "name": "The Sunken Vault",
+            "description": "",
+            "hooks": [],
+            "party": {
+              "min_level": 1,
+              "max_level": 1,
+              "min_size": null,
+              "max_size": null
+            },
+            "town": {
+              "name": "Hollin",
+              "description": "",
+              "services": [],
+              "travel_turns": {
+                "vault": 1
+              },
+              "healing_prices": {}
+            },
+            "dungeons": [
+              {
+                "id": "vault",
+                "name": "The Sunken Vault",
+                "levels": [
+                  {
+                    "number": 1,
+                    "width": 30,
+                    "height": 30,
+                    "edges": {
+                      "22,1:north": {
+                        "kind": "open",
+                        "door": null
+                      },
+                      "25,1:north": {
+                        "kind": "open",
+                        "door": null
+                      },
+                      "19,2:west": {
+                        "kind": "open",
+                        "door": null
+                      },
+                      "21,2:west": {
+                        "kind": "open",
+                        "door": null
+                      },
+                      "22,2:north": {
+                        "kind": "door",
+                        "door": {
+                          "kind": "normal",
+                          "stuck": true,
+                          "locked": false,
+                          "starts_open": false,
+                          "requires": null,
+                          "key_item_id": null,
+                          "wizard_lock_level": null
+                        }
+                      },
+                      "22,2:west": {
+                        "kind": "door",
+                        "door": {
+                          "kind": "normal",
+                          "stuck": false,
+                          "locked": false,
+                          "starts_open": false,
+                          "requires": null,
+                          "key_item_id": null,
+                          "wizard_lock_level": null
+                        }
+                      }
+                    },
+                    "areas": [
+                      {
+                        "id": "1",
+                        "name": "1",
+                        "description": "",
+                        "cells": [
+                          [
+                            20,
+                            21
+                          ],
+                          [
+                            21,
+                            21
+                          ],
+                          [
+                            22,
+                            21
+                          ],
+                          [
+                            19,
+                            22
+                          ],
+                          [
+                            20,
+                            22
+                          ],
+                          [
+                            21,
+                            22
+                          ],
+                          [
+                            22,
+                            22
+                          ],
+                          [
+                            19,
+                            23
+                          ],
+                          [
+                            20,
+                            23
+                          ],
+                          [
+                            21,
+                            23
+                          ],
+                          [
+                            22,
+                            23
+                          ],
+                          [
+                            20,
+                            24
+                          ],
+                          [
+                            21,
+                            24
+                          ],
+                          [
+                            22,
+                            24
+                          ],
+                          [
+                            20,
+                            25
+                          ],
+                          [
+                            21,
+                            25
+                          ],
+                          [
+                            22,
+                            25
+                          ]
+                        ],
+                        "encounter": null,
+                        "features": [],
+                        "trap": null,
+                        "treasure": {
+                          "letters": [],
+                          "unguarded": true
+                        }
+                      },
+                      {
+                        "id": "2",
+                        "name": "2",
+                        "description": "",
+                        "cells": [
+                          [
+                            16,
+                            27
+                          ],
+                          [
+                            17,
+                            27
+                          ],
+                          [
+                            16,
+                            28
+                          ],
+                          [
+                            17,
+                            28
+                          ],
+                          [
+                            16,
+                            29
+                          ],
+                          [
+                            17,
+                            29
+                          ]
+                        ],
+                        "encounter": {
+                          "monsters": [
+                            {
+                              "template_id": "dwarf_monster",
+                              "count_dice": null,
+                              "count_fixed": 1,
+                              "hit_points": null,
+                              "leader_line": null
+                            }
+                          ],
+                          "alignment": null,
+                          "aware": false,
+                          "stance": null,
+                          "hoard": false,
+                          "carried_treasure": true,
+                          "requires": null,
+                          "party_aware": false,
+                          "stance_fixed": false,
+                          "distance_feet": null,
+                          "in_lair": false
+                        },
+                        "features": [],
+                        "trap": null,
+                        "treasure": null
+                      },
+                      {
+                        "id": "3",
+                        "name": "3",
+                        "description": "",
+                        "cells": [
+                          [
+                            22,
+                            14
+                          ],
+                          [
+                            23,
+                            14
+                          ],
+                          [
+                            22,
+                            15
+                          ],
+                          [
+                            23,
+                            15
+                          ],
+                          [
+                            24,
+                            15
+                          ],
+                          [
+                            25,
+                            15
+                          ],
+                          [
+                            22,
+                            16
+                          ],
+                          [
+                            23,
+                            16
+                          ],
+                          [
+                            24,
+                            16
+                          ],
+                          [
+                            25,
+                            16
+                          ],
+                          [
+                            22,
+                            17
+                          ],
+                          [
+                            23,
+                            17
+                          ],
+                          [
+                            24,
+                            17
+                          ],
+                          [
+                            25,
+                            17
+                          ]
+                        ],
+                        "encounter": null,
+                        "features": [],
+                        "trap": null,
+                        "treasure": null
+                      },
+                      {
+                        "id": "4",
+                        "name": "4",
+                        "description": "",
+                        "cells": [
+                          [
+                            15,
+                            14
+                          ],
+                          [
+                            16,
+                            14
+                          ],
+                          [
+                            15,
+                            15
+                          ],
+                          [
+                            16,
+                            15
+                          ],
+                          [
+                            15,
+                            16
+                          ],
+                          [
+                            16,
+                            16
+                          ],
+                          [
+                            15,
+                            17
+                          ],
+                          [
+                            16,
+                            17
+                          ]
+                        ],
+                        "encounter": {
+                          "monsters": [
+                            {
+                              "template_id": "crab_spider",
+                              "count_dice": null,
+                              "count_fixed": 4,
+                              "hit_points": null,
+                              "leader_line": null
+                            }
+                          ],
+                          "alignment": null,
+                          "aware": false,
+                          "stance": null,
+                          "hoard": false,
+                          "carried_treasure": true,
+                          "requires": null,
+                          "party_aware": false,
+                          "stance_fixed": false,
+                          "distance_feet": null,
+                          "in_lair": false
+                        },
+                        "features": [],
+                        "trap": null,
+                        "treasure": null
+                      },
+                      {
+                        "id": "5",
+                        "name": "5",
+                        "description": "",
+                        "cells": [
+                          [
+                            18,
+                            8
+                          ],
+                          [
+                            19,
+                            8
+                          ],
+                          [
+                            20,
+                            8
+                          ],
+                          [
+                            21,
+                            8
+                          ],
+                          [
+                            18,
+                            9
+                          ],
+                          [
+                            19,
+                            9
+                          ],
+                          [
+                            20,
+                            9
+                          ],
+                          [
+                            21,
+                            9
+                          ],
+                          [
+                            18,
+                            10
+                          ],
+                          [
+                            19,
+                            10
+                          ],
+                          [
+                            20,
+                            10
+                          ],
+                          [
+                            21,
+                            10
+                          ]
+                        ],
+                        "encounter": null,
+                        "features": [],
+                        "trap": {
+                          "kind": "room",
+                          "trigger": "enter",
+                          "effect": {
+                            "damage_dice": "1d8",
+                            "volley_dice": null,
+                            "save": null,
+                            "kills": false,
+                            "poison": false,
+                            "condition": null,
+                            "condition_duration_dice": null,
+                            "condition_duration_amount": null,
+                            "condition_duration_unit": null,
+                            "fall_feet": null,
+                            "transition": null,
+                            "manual": null
+                          },
+                          "affects": "triggerer",
+                          "chance_in_six": 2,
+                          "resets": false
+                        },
+                        "treasure": {
+                          "letters": [],
+                          "unguarded": true
+                        }
+                      }
+                    ],
+                    "features": [],
+                    "transitions": [],
+                    "wandering": {
+                      "chance_in_six": 1,
+                      "interval_turns": 2,
+                      "table": null,
+                      "enabled": true
+                    },
+                    "entrance": [
+                      20,
+                      28
+                    ],
+                    "guidance": "",
+                    "light": "dark"
+                  }
+                ]
+              }
+            ],
+            "monsters": [],
+            "items": [],
+            "spells": [],
+            "triggers": [],
+            "quests": [],
+            "start_hour": 8,
+            "dawn_hour": 6,
+            "dusk_hour": 18
+          }
+        },
+        "setting": {
+          "roll": 4,
+          "id": "subterranean_delving",
+          "name": "Subterranean delving (e.g. mine)"
+        },
+        "levels": [
+          {
+            "level": {
+              "number": 1,
+              "width": 30,
+              "height": 30,
+              "edges": {
+                "22,1:north": {
+                  "kind": "open",
+                  "door": null
+                },
+                "25,1:north": {
+                  "kind": "open",
+                  "door": null
+                },
+                "19,2:west": {
+                  "kind": "open",
+                  "door": null
+                },
+                "21,2:west": {
+                  "kind": "open",
+                  "door": null
+                },
+                "22,2:north": {
+                  "kind": "door",
+                  "door": {
+                    "kind": "normal",
+                    "stuck": true,
+                    "locked": false,
+                    "starts_open": false,
+                    "requires": null,
+                    "key_item_id": null,
+                    "wizard_lock_level": null
+                  }
+                },
+                "22,2:west": {
+                  "kind": "door",
+                  "door": {
+                    "kind": "normal",
+                    "stuck": false,
+                    "locked": false,
+                    "starts_open": false,
+                    "requires": null,
+                    "key_item_id": null,
+                    "wizard_lock_level": null
+                  }
+                }
+              },
+              "areas": [
+                {
+                  "id": "1",
+                  "name": "1",
+                  "description": "",
+                  "cells": [
+                    [
+                      20,
+                      21
+                    ],
+                    [
+                      21,
+                      21
+                    ],
+                    [
+                      22,
+                      21
+                    ],
+                    [
+                      19,
+                      22
+                    ],
+                    [
+                      20,
+                      22
+                    ],
+                    [
+                      21,
+                      22
+                    ],
+                    [
+                      22,
+                      22
+                    ],
+                    [
+                      19,
+                      23
+                    ],
+                    [
+                      20,
+                      23
+                    ],
+                    [
+                      21,
+                      23
+                    ],
+                    [
+                      22,
+                      23
+                    ],
+                    [
+                      20,
+                      24
+                    ],
+                    [
+                      21,
+                      24
+                    ],
+                    [
+                      22,
+                      24
+                    ],
+                    [
+                      20,
+                      25
+                    ],
+                    [
+                      21,
+                      25
+                    ],
+                    [
+                      22,
+                      25
+                    ]
+                  ],
+                  "encounter": null,
+                  "features": [],
+                  "trap": null,
+                  "treasure": {
+                    "letters": [],
+                    "unguarded": true
+                  }
+                },
+                {
+                  "id": "2",
+                  "name": "2",
+                  "description": "",
+                  "cells": [
+                    [
+                      16,
+                      27
+                    ],
+                    [
+                      17,
+                      27
+                    ],
+                    [
+                      16,
+                      28
+                    ],
+                    [
+                      17,
+                      28
+                    ],
+                    [
+                      16,
+                      29
+                    ],
+                    [
+                      17,
+                      29
+                    ]
+                  ],
+                  "encounter": {
+                    "monsters": [
+                      {
+                        "template_id": "dwarf_monster",
+                        "count_dice": null,
+                        "count_fixed": 1,
+                        "hit_points": null,
+                        "leader_line": null
+                      }
+                    ],
+                    "alignment": null,
+                    "aware": false,
+                    "stance": null,
+                    "hoard": false,
+                    "carried_treasure": true,
+                    "requires": null,
+                    "party_aware": false,
+                    "stance_fixed": false,
+                    "distance_feet": null,
+                    "in_lair": false
+                  },
+                  "features": [],
+                  "trap": null,
+                  "treasure": null
+                },
+                {
+                  "id": "3",
+                  "name": "3",
+                  "description": "",
+                  "cells": [
+                    [
+                      22,
+                      14
+                    ],
+                    [
+                      23,
+                      14
+                    ],
+                    [
+                      22,
+                      15
+                    ],
+                    [
+                      23,
+                      15
+                    ],
+                    [
+                      24,
+                      15
+                    ],
+                    [
+                      25,
+                      15
+                    ],
+                    [
+                      22,
+                      16
+                    ],
+                    [
+                      23,
+                      16
+                    ],
+                    [
+                      24,
+                      16
+                    ],
+                    [
+                      25,
+                      16
+                    ],
+                    [
+                      22,
+                      17
+                    ],
+                    [
+                      23,
+                      17
+                    ],
+                    [
+                      24,
+                      17
+                    ],
+                    [
+                      25,
+                      17
+                    ]
+                  ],
+                  "encounter": null,
+                  "features": [],
+                  "trap": null,
+                  "treasure": null
+                },
+                {
+                  "id": "4",
+                  "name": "4",
+                  "description": "",
+                  "cells": [
+                    [
+                      15,
+                      14
+                    ],
+                    [
+                      16,
+                      14
+                    ],
+                    [
+                      15,
+                      15
+                    ],
+                    [
+                      16,
+                      15
+                    ],
+                    [
+                      15,
+                      16
+                    ],
+                    [
+                      16,
+                      16
+                    ],
+                    [
+                      15,
+                      17
+                    ],
+                    [
+                      16,
+                      17
+                    ]
+                  ],
+                  "encounter": {
+                    "monsters": [
+                      {
+                        "template_id": "crab_spider",
+                        "count_dice": null,
+                        "count_fixed": 4,
+                        "hit_points": null,
+                        "leader_line": null
+                      }
+                    ],
+                    "alignment": null,
+                    "aware": false,
+                    "stance": null,
+                    "hoard": false,
+                    "carried_treasure": true,
+                    "requires": null,
+                    "party_aware": false,
+                    "stance_fixed": false,
+                    "distance_feet": null,
+                    "in_lair": false
+                  },
+                  "features": [],
+                  "trap": null,
+                  "treasure": null
+                },
+                {
+                  "id": "5",
+                  "name": "5",
+                  "description": "",
+                  "cells": [
+                    [
+                      18,
+                      8
+                    ],
+                    [
+                      19,
+                      8
+                    ],
+                    [
+                      20,
+                      8
+                    ],
+                    [
+                      21,
+                      8
+                    ],
+                    [
+                      18,
+                      9
+                    ],
+                    [
+                      19,
+                      9
+                    ],
+                    [
+                      20,
+                      9
+                    ],
+                    [
+                      21,
+                      9
+                    ],
+                    [
+                      18,
+                      10
+                    ],
+                    [
+                      19,
+                      10
+                    ],
+                    [
+                      20,
+                      10
+                    ],
+                    [
+                      21,
+                      10
+                    ]
+                  ],
+                  "encounter": null,
+                  "features": [],
+                  "trap": {
+                    "kind": "room",
+                    "trigger": "enter",
+                    "effect": {
+                      "damage_dice": "1d8",
+                      "volley_dice": null,
+                      "save": null,
+                      "kills": false,
+                      "poison": false,
+                      "condition": null,
+                      "condition_duration_dice": null,
+                      "condition_duration_amount": null,
+                      "condition_duration_unit": null,
+                      "fall_feet": null,
+                      "transition": null,
+                      "manual": null
+                    },
+                    "affects": "triggerer",
+                    "chance_in_six": 2,
+                    "resets": false
+                  },
+                  "treasure": {
+                    "letters": [],
+                    "unguarded": true
+                  }
+                }
+              ],
+              "features": [],
+              "transitions": [],
+              "wandering": {
+                "chance_in_six": 1,
+                "interval_turns": 2,
+                "table": null,
+                "enabled": true
+              },
+              "entrance": [
+                20,
+                28
+              ],
+              "guidance": "",
+              "light": "dark"
+            },
+            "rooms": [
+              {
+                "area_id": "1",
+                "stocked": {
+                  "contents": "empty",
+                  "treasure_present": true,
+                  "encounter": null,
+                  "npc_party": null,
+                  "treasure": {
+                    "letters": [],
+                    "unguarded": true
+                  }
+                },
+                "trap_example": null
+              },
+              {
+                "area_id": "2",
+                "stocked": {
+                  "contents": "monster",
+                  "treasure_present": false,
+                  "encounter": {
+                    "monsters": [
+                      {
+                        "template_id": "dwarf_monster",
+                        "count_dice": null,
+                        "count_fixed": 1,
+                        "hit_points": null,
+                        "leader_line": null
+                      }
+                    ],
+                    "alignment": null,
+                    "aware": false,
+                    "stance": null,
+                    "hoard": false,
+                    "carried_treasure": true,
+                    "requires": null,
+                    "party_aware": false,
+                    "stance_fixed": false,
+                    "distance_feet": null,
+                    "in_lair": false
+                  },
+                  "npc_party": null,
+                  "treasure": null
+                },
+                "trap_example": null
+              },
+              {
+                "area_id": "3",
+                "stocked": {
+                  "contents": "empty",
+                  "treasure_present": false,
+                  "encounter": null,
+                  "npc_party": null,
+                  "treasure": null
+                },
+                "trap_example": null
+              },
+              {
+                "area_id": "4",
+                "stocked": {
+                  "contents": "monster",
+                  "treasure_present": false,
+                  "encounter": {
+                    "monsters": [
+                      {
+                        "template_id": "crab_spider",
+                        "count_dice": null,
+                        "count_fixed": 4,
+                        "hit_points": null,
+                        "leader_line": null
+                      }
+                    ],
+                    "alignment": null,
+                    "aware": false,
+                    "stance": null,
+                    "hoard": false,
+                    "carried_treasure": true,
+                    "requires": null,
+                    "party_aware": false,
+                    "stance_fixed": false,
+                    "distance_feet": null,
+                    "in_lair": false
+                  },
+                  "npc_party": null,
+                  "treasure": null
+                },
+                "trap_example": null
+              },
+              {
+                "area_id": "5",
+                "stocked": {
+                  "contents": "trap",
+                  "treasure_present": true,
+                  "encounter": null,
+                  "npc_party": null,
+                  "treasure": {
+                    "letters": [],
+                    "unguarded": true
+                  }
+                },
+                "trap_example": "scything_blade"
+              }
+            ]
+          }
+        ],
+        "hidden_room_ids": [
+          [
+            "13"
+          ]
+        ],
+        "lair_room_ids": [
+          "12"
+        ]
+      }
+    }
+  },
+  {
     "name": "generated_cleric",
     "operation": "generate_character",
     "summary": "Roll a cleric without storing it",
@@ -2871,7 +5894,7 @@
       "path": "/v1/ability-rolls",
       "status": 201,
       "response": {
-        "id": "rol_O8jCBuJJ9yc_ryjAOl00fA",
+        "id": "rol_sJC-vAgULyFFZ8E74zqVMg",
         "scores": {
           "str": 9,
           "int": 9,
@@ -2935,7 +5958,7 @@
           "thief"
         ],
         "used": false,
-        "created_at": "2026-12-04T20:53:29Z"
+        "created_at": "2026-12-04T22:01:58Z"
       }
     }
   },
@@ -2959,7 +5982,7 @@
       },
       "status": 201,
       "response": {
-        "id": "rol_AzqkijEA6TbSrxisyQ2n_A",
+        "id": "rol_epRYdBbEEGybgv4IbDGybw",
         "scores": {
           "str": 4,
           "int": 10,
@@ -3023,7 +6046,7 @@
           "thief"
         ],
         "used": false,
-        "created_at": "2026-12-04T20:53:29Z"
+        "created_at": "2026-12-04T22:01:58Z"
       }
     }
   },
@@ -3037,10 +6060,10 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/ability-rolls/rol_O8jCBuJJ9yc_ryjAOl00fA",
+      "path": "/v1/ability-rolls/rol_sJC-vAgULyFFZ8E74zqVMg",
       "status": 200,
       "response": {
-        "id": "rol_O8jCBuJJ9yc_ryjAOl00fA",
+        "id": "rol_sJC-vAgULyFFZ8E74zqVMg",
         "scores": {
           "str": 9,
           "int": 9,
@@ -3104,7 +6127,7 @@
           "thief"
         ],
         "used": false,
-        "created_at": "2026-12-04T20:53:29Z"
+        "created_at": "2026-12-04T22:01:58Z"
       }
     }
   },
@@ -3128,7 +6151,7 @@
       },
       "status": 201,
       "response": {
-        "id": "rol_Pn8sL0HsJusHw99NdII04w",
+        "id": "rol_TPXfIP_ea-skpuzG8hpu3w",
         "scores": {
           "str": 16,
           "int": 13,
@@ -3192,7 +6215,7 @@
           "thief"
         ],
         "used": false,
-        "created_at": "2026-12-04T20:53:29Z"
+        "created_at": "2026-12-04T22:01:58Z"
       }
     }
   },
@@ -3209,7 +6232,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/ability-rolls/rol_Pn8sL0HsJusHw99NdII04w/adjustment-limits",
+      "path": "/v1/ability-rolls/rol_TPXfIP_ea-skpuzG8hpu3w/adjustment-limits",
       "query": {
         "class_id": "fighter"
       },
@@ -3371,7 +6394,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/ability-rolls/rol_O8jCBuJJ9yc_ryjAOl00fA/preview",
+      "path": "/v1/ability-rolls/rol_sJC-vAgULyFFZ8E74zqVMg/preview",
       "body": {
         "name": "Aldric",
         "class_id": "fighter",
@@ -3588,7 +6611,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/ability-rolls/rol_O8jCBuJJ9yc_ryjAOl00fA/preview",
+      "path": "/v1/ability-rolls/rol_sJC-vAgULyFFZ8E74zqVMg/preview",
       "body": {
         "name": "Aldric",
         "class_id": "fighter",
@@ -3607,7 +6630,7 @@
         "status": 422,
         "detail": "The starting gold doesn't cover the purchases.",
         "code": "character_invalid",
-        "request_id": "req_XjsSYy6r1RHw_bEL4A5WEA",
+        "request_id": "req_KVhCUiJ55KdmaE4jhJajeQ",
         "rejections": [
           {
             "code": "items.purchase.insufficient_funds",
@@ -3641,7 +6664,7 @@
         "name": "Wren",
         "class_id": "magic_user",
         "alignment": "neutral",
-        "ability_roll_id": "rol_O8jCBuJJ9yc_ryjAOl00fA"
+        "ability_roll_id": "rol_sJC-vAgULyFFZ8E74zqVMg"
       },
       "status": 422,
       "response": {
@@ -3650,7 +6673,7 @@
         "status": 422,
         "detail": "The starting spells don't fit the class's first spell book.",
         "code": "character_invalid",
-        "request_id": "req_uM8vc7SQzeevRya2Hcdckg",
+        "request_id": "req_sktF2FBorj1R9pZwQboaQg",
         "rejections": [
           {
             "code": "magic.book.capacity_mismatch",
@@ -3697,7 +6720,7 @@
         "name": "Aldric",
         "class_id": "fighter",
         "alignment": "lawful",
-        "ability_roll_id": "rol_O8jCBuJJ9yc_ryjAOl00fA",
+        "ability_roll_id": "rol_sJC-vAgULyFFZ8E74zqVMg",
         "purchases": [
           {
             "item_id": "sword"
@@ -3713,11 +6736,11 @@
       },
       "status": 201,
       "response": {
-        "id": "chr_M1uG6HI6c6z4DRGzVk19Uw",
+        "id": "chr_OfMB3ebVYONlGgHlsxYArA",
         "name": "Aldric",
         "class_id": "fighter",
         "level": 1,
-        "created_at": "2026-12-04T20:53:29Z",
+        "created_at": "2026-12-04T22:01:58Z",
         "character": {
           "id": null,
           "name": "Aldric",
@@ -3852,16 +6875,16 @@
         "name": "Aldric",
         "class_id": "fighter",
         "alignment": "lawful",
-        "ability_roll_id": "rol_O8jCBuJJ9yc_ryjAOl00fA"
+        "ability_roll_id": "rol_sJC-vAgULyFFZ8E74zqVMg"
       },
       "status": 409,
       "response": {
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "A character was already created from the ability roll 'rol_O8jCBuJJ9yc_ryjAOl00fA'.",
+        "detail": "A character was already created from the ability roll 'rol_sJC-vAgULyFFZ8E74zqVMg'.",
         "code": "ability_roll_used",
-        "request_id": "req_0FnacylZix3GguRqbX_1oA"
+        "request_id": "req_cXWK1NIPnT7Te_207p6RBw"
       }
     }
   },
@@ -3880,7 +6903,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/ability-rolls/rol_O8jCBuJJ9yc_ryjAOl00fA/preview",
+      "path": "/v1/ability-rolls/rol_sJC-vAgULyFFZ8E74zqVMg/preview",
       "body": {
         "name": "Aldric",
         "class_id": "fighter",
@@ -3891,9 +6914,9 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "A character was already created from the ability roll 'rol_O8jCBuJJ9yc_ryjAOl00fA'.",
+        "detail": "A character was already created from the ability roll 'rol_sJC-vAgULyFFZ8E74zqVMg'.",
         "code": "ability_roll_used",
-        "request_id": "req_QPHmmFk4YrlsKdWSZ_1BIw"
+        "request_id": "req_KAlW90s7R__sJOFGOy1FAw"
       }
     }
   },
@@ -3912,12 +6935,12 @@
       "response": {
         "items": [
           {
-            "id": "chr_M1uG6HI6c6z4DRGzVk19Uw",
+            "id": "chr_OfMB3ebVYONlGgHlsxYArA",
             "name": "Aldric",
             "class_id": "fighter",
             "level": 1,
             "max_hp": 8,
-            "created_at": "2026-12-04T20:53:29Z"
+            "created_at": "2026-12-04T22:01:58Z"
           }
         ],
         "total": 1,
@@ -3936,14 +6959,14 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/characters/chr_M1uG6HI6c6z4DRGzVk19Uw",
+      "path": "/v1/characters/chr_OfMB3ebVYONlGgHlsxYArA",
       "status": 200,
       "response": {
-        "id": "chr_M1uG6HI6c6z4DRGzVk19Uw",
+        "id": "chr_OfMB3ebVYONlGgHlsxYArA",
         "name": "Aldric",
         "class_id": "fighter",
         "level": 1,
-        "created_at": "2026-12-04T20:53:29Z",
+        "created_at": "2026-12-04T22:01:58Z",
         "character": {
           "id": null,
           "name": "Aldric",
@@ -4165,11 +7188,11 @@
       },
       "status": 201,
       "response": {
-        "id": "chr_I9seLtaQsD3X0jhneauW0Q",
+        "id": "chr__pCWP-CU0YEN8SPdC2-BrA",
         "name": "Aldric",
         "class_id": "fighter",
         "level": 1,
-        "created_at": "2026-12-04T20:53:29Z",
+        "created_at": "2026-12-04T22:01:58Z",
         "character": {
           "id": null,
           "name": "Aldric",
@@ -5555,9 +8578,9 @@
             "name": "The Old Well"
           }
         ],
-        "id": "adv_nhtvmKHMTQAMOCAspDdhnQ",
+        "id": "adv_h89AkEBHtSaBoz6mpmpBNg",
         "builtin": false,
-        "created_at": "2026-12-04T21:24:08Z",
+        "created_at": "2026-12-04T22:01:58Z",
         "unknown_fields": [],
         "unknown_field_count": 0
       }
@@ -5583,12 +8606,12 @@
       "body": {
         "adventure_id": "builtin-barrow",
         "character_ids": [
-          "chr_M1uG6HI6c6z4DRGzVk19Uw"
+          "chr_OfMB3ebVYONlGgHlsxYArA"
         ]
       },
       "status": 201,
       "response": {
-        "id": "ses_8dYQL-Oll3tFggGdMobCEQ",
+        "id": "ses_bQFNPw5Jv1pnMD56nXsZFg",
         "name": "The Barrow of the Forgotten King",
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
@@ -5602,8 +8625,8 @@
         },
         "schema_version": 4,
         "engine_version": "2.21.0",
-        "created_at": "2026-12-04T20:53:29Z",
-        "updated_at": "2026-12-04T20:53:29Z"
+        "created_at": "2026-12-04T22:01:58Z",
+        "updated_at": "2026-12-04T22:01:58Z"
       }
     }
   },
@@ -5622,7 +8645,7 @@
       "response": {
         "items": [
           {
-            "id": "ses_8dYQL-Oll3tFggGdMobCEQ",
+            "id": "ses_bQFNPw5Jv1pnMD56nXsZFg",
             "name": "The Barrow of the Forgotten King",
             "adventure_id": "builtin-barrow",
             "adventure_name": "The Barrow of the Forgotten King",
@@ -5636,8 +8659,8 @@
             },
             "schema_version": 4,
             "engine_version": "2.21.0",
-            "created_at": "2026-12-04T20:53:29Z",
-            "updated_at": "2026-12-04T20:53:29Z"
+            "created_at": "2026-12-04T22:01:58Z",
+            "updated_at": "2026-12-04T22:01:58Z"
           }
         ],
         "total": 1,
@@ -5656,10 +8679,10 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_8dYQL-Oll3tFggGdMobCEQ",
+      "path": "/v1/sessions/ses_bQFNPw5Jv1pnMD56nXsZFg",
       "status": 200,
       "response": {
-        "id": "ses_8dYQL-Oll3tFggGdMobCEQ",
+        "id": "ses_bQFNPw5Jv1pnMD56nXsZFg",
         "name": "The Barrow of the Forgotten King",
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
@@ -5673,8 +8696,8 @@
         },
         "schema_version": 4,
         "engine_version": "2.21.0",
-        "created_at": "2026-12-04T20:53:29Z",
-        "updated_at": "2026-12-04T20:53:29Z"
+        "created_at": "2026-12-04T22:01:58Z",
+        "updated_at": "2026-12-04T22:01:58Z"
       }
     }
   },
@@ -5691,13 +8714,13 @@
     },
     "recorded": {
       "method": "PATCH",
-      "path": "/v1/sessions/ses_8dYQL-Oll3tFggGdMobCEQ",
+      "path": "/v1/sessions/ses_bQFNPw5Jv1pnMD56nXsZFg",
       "body": {
         "name": "Aldric's first delve"
       },
       "status": 200,
       "response": {
-        "id": "ses_8dYQL-Oll3tFggGdMobCEQ",
+        "id": "ses_bQFNPw5Jv1pnMD56nXsZFg",
         "name": "Aldric's first delve",
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
@@ -5711,8 +8734,8 @@
         },
         "schema_version": 4,
         "engine_version": "2.21.0",
-        "created_at": "2026-12-04T20:53:29Z",
-        "updated_at": "2026-12-04T20:53:29Z"
+        "created_at": "2026-12-04T22:01:58Z",
+        "updated_at": "2026-12-04T22:01:58Z"
       }
     }
   },
@@ -5726,7 +8749,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_8dYQL-Oll3tFggGdMobCEQ/commands",
+      "path": "/v1/sessions/ses_bQFNPw5Jv1pnMD56nXsZFg/commands",
       "status": 200,
       "response": {
         "mode": "town",
@@ -5825,7 +8848,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_8dYQL-Oll3tFggGdMobCEQ/commands",
+      "path": "/v1/sessions/ses_bQFNPw5Jv1pnMD56nXsZFg/commands",
       "query": {
         "expected_revision": 0
       },
@@ -5889,7 +8912,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_8dYQL-Oll3tFggGdMobCEQ/commands",
+      "path": "/v1/sessions/ses_bQFNPw5Jv1pnMD56nXsZFg/commands",
       "query": {
         "expected_revision": 1
       },
@@ -5933,7 +8956,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_8dYQL-Oll3tFggGdMobCEQ/commands",
+      "path": "/v1/sessions/ses_bQFNPw5Jv1pnMD56nXsZFg/commands",
       "query": {
         "expected_revision": 1
       },
@@ -5982,7 +9005,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_8dYQL-Oll3tFggGdMobCEQ/commands",
+      "path": "/v1/sessions/ses_bQFNPw5Jv1pnMD56nXsZFg/commands",
       "query": {
         "expected_revision": 1
       },
@@ -5997,7 +9020,7 @@
         "status": 409,
         "detail": "The session is at revision 2, not 1. Read the view and decide whether to send the command again.",
         "code": "revision_conflict",
-        "request_id": "req_As8F2W-63dCwcWhNE8ty6Q",
+        "request_id": "req_2-qA8yuhUE0k8FxZ3qfIlw",
         "revision": 2
       }
     }
@@ -6012,7 +9035,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_8dYQL-Oll3tFggGdMobCEQ/view",
+      "path": "/v1/sessions/ses_bQFNPw5Jv1pnMD56nXsZFg/view",
       "status": 200,
       "response": {
         "adventure_name": "The Barrow of the Forgotten King",
@@ -6416,7 +9439,7 @@
     "role": "referee",
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_8dYQL-Oll3tFggGdMobCEQ/referee-view",
+      "path": "/v1/sessions/ses_bQFNPw5Jv1pnMD56nXsZFg/referee-view",
       "status": 200,
       "response": {
         "ruleset": {
@@ -7271,7 +10294,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_8dYQL-Oll3tFggGdMobCEQ/events",
+      "path": "/v1/sessions/ses_bQFNPw5Jv1pnMD56nXsZFg/events",
       "status": 200,
       "response": {
         "events": [
@@ -7331,14 +10354,14 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_8dYQL-Oll3tFggGdMobCEQ/saves",
+      "path": "/v1/sessions/ses_bQFNPw5Jv1pnMD56nXsZFg/saves",
       "body": {
         "label": "Inside the barrow"
       },
       "status": 201,
       "response": {
-        "id": "sav_xrKsSXCw7JHvyxbSg6xhJA",
-        "session_id": "ses_8dYQL-Oll3tFggGdMobCEQ",
+        "id": "sav_yWV_6p6yt36QUBj_Sx6WyA",
+        "session_id": "ses_bQFNPw5Jv1pnMD56nXsZFg",
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
         "label": "Inside the barrow",
@@ -7348,7 +10371,7 @@
           "turns": 2,
           "days": 0
         },
-        "created_at": "2026-12-04T20:53:29Z"
+        "created_at": "2026-12-04T22:01:58Z"
       }
     }
   },
@@ -7367,14 +10390,14 @@
       "method": "GET",
       "path": "/v1/saves",
       "query": {
-        "session_id": "ses_8dYQL-Oll3tFggGdMobCEQ"
+        "session_id": "ses_bQFNPw5Jv1pnMD56nXsZFg"
       },
       "status": 200,
       "response": {
         "items": [
           {
-            "id": "sav_xrKsSXCw7JHvyxbSg6xhJA",
-            "session_id": "ses_8dYQL-Oll3tFggGdMobCEQ",
+            "id": "sav_yWV_6p6yt36QUBj_Sx6WyA",
+            "session_id": "ses_bQFNPw5Jv1pnMD56nXsZFg",
             "adventure_id": "builtin-barrow",
             "adventure_name": "The Barrow of the Forgotten King",
             "label": "Inside the barrow",
@@ -7384,7 +10407,7 @@
               "turns": 2,
               "days": 0
             },
-            "created_at": "2026-12-04T20:53:29Z"
+            "created_at": "2026-12-04T22:01:58Z"
           }
         ],
         "total": 1,
@@ -7403,11 +10426,11 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/saves/sav_xrKsSXCw7JHvyxbSg6xhJA",
+      "path": "/v1/saves/sav_yWV_6p6yt36QUBj_Sx6WyA",
       "status": 200,
       "response": {
-        "id": "sav_xrKsSXCw7JHvyxbSg6xhJA",
-        "session_id": "ses_8dYQL-Oll3tFggGdMobCEQ",
+        "id": "sav_yWV_6p6yt36QUBj_Sx6WyA",
+        "session_id": "ses_bQFNPw5Jv1pnMD56nXsZFg",
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
         "label": "Inside the barrow",
@@ -7417,7 +10440,7 @@
           "turns": 2,
           "days": 0
         },
-        "created_at": "2026-12-04T20:53:29Z"
+        "created_at": "2026-12-04T22:01:58Z"
       }
     }
   },
@@ -7434,14 +10457,14 @@
     },
     "recorded": {
       "method": "PATCH",
-      "path": "/v1/saves/sav_xrKsSXCw7JHvyxbSg6xhJA",
+      "path": "/v1/saves/sav_yWV_6p6yt36QUBj_Sx6WyA",
       "body": {
         "label": "Past the first door"
       },
       "status": 200,
       "response": {
-        "id": "sav_xrKsSXCw7JHvyxbSg6xhJA",
-        "session_id": "ses_8dYQL-Oll3tFggGdMobCEQ",
+        "id": "sav_yWV_6p6yt36QUBj_Sx6WyA",
+        "session_id": "ses_bQFNPw5Jv1pnMD56nXsZFg",
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
         "label": "Past the first door",
@@ -7451,7 +10474,7 @@
           "turns": 2,
           "days": 0
         },
-        "created_at": "2026-12-04T20:53:29Z"
+        "created_at": "2026-12-04T22:01:58Z"
       }
     }
   },
@@ -7466,7 +10489,7 @@
     "role": "referee",
     "recorded": {
       "method": "GET",
-      "path": "/v1/saves/sav_xrKsSXCw7JHvyxbSg6xhJA/document",
+      "path": "/v1/saves/sav_yWV_6p6yt36QUBj_Sx6WyA/document",
       "status": 200,
       "response": {
         "kind": "save",
@@ -9183,7 +12206,7 @@
       },
       "status": 201,
       "response": {
-        "id": "sav_zYUDislZqPJj_cM0DtmQZA",
+        "id": "sav_FzqY0bldzLCNoTh5pn1yag",
         "session_id": null,
         "adventure_id": null,
         "adventure_name": "The Barrow of the Forgotten King",
@@ -9194,7 +12217,7 @@
           "turns": 2,
           "days": 0
         },
-        "created_at": "2026-12-04T20:53:29Z"
+        "created_at": "2026-12-04T22:01:58Z"
       }
     }
   },
@@ -9211,13 +12234,13 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/saves/sav_xrKsSXCw7JHvyxbSg6xhJA/restore",
+      "path": "/v1/saves/sav_yWV_6p6yt36QUBj_Sx6WyA/restore",
       "body": {
         "name": "Aldric, second try"
       },
       "status": 201,
       "response": {
-        "id": "ses_l_XD9wNi-QqruXVlXtuQWw",
+        "id": "ses_3GBztxaHTS1MiwH3XJOFPA",
         "name": "Aldric, second try",
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
@@ -9231,8 +12254,8 @@
         },
         "schema_version": 4,
         "engine_version": "2.21.0",
-        "created_at": "2026-12-04T20:53:29Z",
-        "updated_at": "2026-12-04T20:53:29Z"
+        "created_at": "2026-12-04T22:01:58Z",
+        "updated_at": "2026-12-04T22:01:58Z"
       }
     }
   },
@@ -9246,7 +12269,7 @@
     },
     "recorded": {
       "method": "DELETE",
-      "path": "/v1/saves/sav_zYUDislZqPJj_cM0DtmQZA",
+      "path": "/v1/saves/sav_FzqY0bldzLCNoTh5pn1yag",
       "status": 204,
       "response": null
     }
@@ -9268,7 +12291,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_l_XD9wNi-QqruXVlXtuQWw/commands",
+      "path": "/v1/sessions/ses_3GBztxaHTS1MiwH3XJOFPA/commands",
       "query": {
         "include": "view"
       },
@@ -9956,7 +12979,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_l_XD9wNi-QqruXVlXtuQWw/battle-round/preview",
+      "path": "/v1/sessions/ses_3GBztxaHTS1MiwH3XJOFPA/battle-round/preview",
       "body": {
         "declarations": [
           {
@@ -10009,7 +13032,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_l_XD9wNi-QqruXVlXtuQWw/battle-round/preview",
+      "path": "/v1/sessions/ses_3GBztxaHTS1MiwH3XJOFPA/battle-round/preview",
       "body": {
         "declarations": [
           {
@@ -10077,7 +13100,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_l_XD9wNi-QqruXVlXtuQWw/battle-round/preview",
+      "path": "/v1/sessions/ses_3GBztxaHTS1MiwH3XJOFPA/battle-round/preview",
       "body": {
         "declarations": [],
         "candidates": [
@@ -10184,7 +13207,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_l_XD9wNi-QqruXVlXtuQWw/battle-round/preview",
+      "path": "/v1/sessions/ses_3GBztxaHTS1MiwH3XJOFPA/battle-round/preview",
       "body": {
         "declarations": [],
         "candidates": [
@@ -10209,7 +13232,7 @@
         "status": 422,
         "detail": "osrlib can't judge the request: candidate 0 for 'character-0001' already sets target_group_id",
         "code": "declaration_invalid",
-        "request_id": "req_UxlNGfdOWAMrTfzySvY-eA"
+        "request_id": "req_rI_j7goZdzwzODQc6GM10Q"
       }
     }
   },
@@ -10231,7 +13254,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_l_XD9wNi-QqruXVlXtuQWw/battle-round/preview",
+      "path": "/v1/sessions/ses_3GBztxaHTS1MiwH3XJOFPA/battle-round/preview",
       "body": {
         "declarations": [
           {
@@ -10247,7 +13270,7 @@
         "status": 422,
         "detail": "osrlib can't judge the request: 'character-0009' isn't one of this round's declarers",
         "code": "declaration_invalid",
-        "request_id": "req_byb02cToGR185c6O3SaYyg"
+        "request_id": "req_Wds4BoV7CiizU6xfJbPQgw"
       }
     }
   },
@@ -10349,7 +13372,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_l_XD9wNi-QqruXVlXtuQWw/battle-round/preview",
+      "path": "/v1/sessions/ses_3GBztxaHTS1MiwH3XJOFPA/battle-round/preview",
       "body": {
         "declarations": [
           {
@@ -10445,7 +13468,7 @@
         "status": 422,
         "detail": "The request failed validation. See `errors` for each field.",
         "code": "validation_error",
-        "request_id": "req_3xNVCFLYwpULXu0-Yo3tfQ",
+        "request_id": "req_s737dBaRiR6x57DccLydYg",
         "errors": [
           {
             "loc": [
@@ -10473,7 +13496,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_8dYQL-Oll3tFggGdMobCEQ/battle-round/preview",
+      "path": "/v1/sessions/ses_bQFNPw5Jv1pnMD56nXsZFg/battle-round/preview",
       "body": {
         "declarations": []
       },
@@ -10484,7 +13507,7 @@
         "status": 409,
         "detail": "The session is in 'exploring' mode, not 'battle'.",
         "code": "not_in_battle",
-        "request_id": "req_IN3akLGexJaKsTh5jPnriQ",
+        "request_id": "req_kqmnIXbtqQe4dHF9zYZhKg",
         "mode": "exploring"
       }
     }
@@ -10509,7 +13532,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_l_XD9wNi-QqruXVlXtuQWw/commands",
+      "path": "/v1/sessions/ses_3GBztxaHTS1MiwH3XJOFPA/commands",
       "body": {
         "command_type": "resolve_battle_round",
         "declarations": [
@@ -10669,7 +13692,7 @@
     },
     "recorded": {
       "method": "DELETE",
-      "path": "/v1/sessions/ses_l_XD9wNi-QqruXVlXtuQWw",
+      "path": "/v1/sessions/ses_3GBztxaHTS1MiwH3XJOFPA",
       "status": 204,
       "response": null
     }
@@ -10684,7 +13707,7 @@
     },
     "recorded": {
       "method": "DELETE",
-      "path": "/v1/adventures/adv_JwNmSwxHI9Rh60wgvBgx5A",
+      "path": "/v1/adventures/adv_h89AkEBHtSaBoz6mpmpBNg",
       "status": 204,
       "response": null
     }
@@ -10699,7 +13722,7 @@
     },
     "recorded": {
       "method": "DELETE",
-      "path": "/v1/characters/chr_I9seLtaQsD3X0jhneauW0Q",
+      "path": "/v1/characters/chr__pCWP-CU0YEN8SPdC2-BrA",
       "status": 204,
       "response": null
     }
@@ -10722,7 +13745,7 @@
         "status": 404,
         "detail": "No class has the id 'paladin'.",
         "code": "not_found",
-        "request_id": "req_S2QkxdJ96Jqze1wutqBPAQ",
+        "request_id": "req_5G9WKw70nr9YfULGYaARww",
         "resource": "class",
         "id": "paladin"
       }
@@ -10746,7 +13769,7 @@
         "status": 404,
         "detail": "No monster has the id 'tarrasque'.",
         "code": "not_found",
-        "request_id": "req_sM9AwyNg3nueM-w2If8LAw",
+        "request_id": "req_YjcrAoxfmlYBboKcWAgTiQ",
         "resource": "monster",
         "id": "tarrasque"
       }
@@ -10776,7 +13799,7 @@
         "status": 404,
         "detail": "No class has the id 'paladin'.",
         "code": "not_found",
-        "request_id": "req_9BYx7bRM_4WZo_TuwiRUaw",
+        "request_id": "req_9aXHNaKXyZnifXwCKof3gQ",
         "resource": "class",
         "id": "paladin"
       }
@@ -10800,7 +13823,7 @@
         "status": 404,
         "detail": "No spell has the id 'wish'.",
         "code": "not_found",
-        "request_id": "req_CkBlVnUbTTkmyLcJlVWOtQ",
+        "request_id": "req_s2WEPLErEn-4o90Z7UrnNw",
         "resource": "spell",
         "id": "wish"
       }
@@ -10824,7 +13847,7 @@
         "status": 404,
         "detail": "No equipment item has the id 'musket'.",
         "code": "not_found",
-        "request_id": "req_kIJ8I8ziw5DeWo_pilE5vA",
+        "request_id": "req_ps4LuBipRZTlwYY1XKQyMg",
         "resource": "equipment item",
         "id": "musket"
       }
@@ -10848,7 +13871,7 @@
         "status": 404,
         "detail": "No magic item has the id 'vorpal_sword'.",
         "code": "not_found",
-        "request_id": "req_9z9GQ3cuvkbjlsj_U8tNSg",
+        "request_id": "req_OL-hFW6Y5kZUioF-JUY_9w",
         "resource": "magic item",
         "id": "vorpal_sword"
       }
@@ -10872,7 +13895,7 @@
         "status": 404,
         "detail": "No table has the id 'weather'.",
         "code": "not_found",
-        "request_id": "req_dIRYHqvnbqiz67FfW_BXyA",
+        "request_id": "req_qjHXw_OZdFotjE-tJylo4Q",
         "resource": "table",
         "id": "weather"
       }
@@ -10896,7 +13919,7 @@
         "status": 404,
         "detail": "No command has the id 'teleport'.",
         "code": "not_found",
-        "request_id": "req_HBzvTCE7TVgruIjuHdv26Q",
+        "request_id": "req_PBW4Fbe1Rn-qgX5vZ7rF8Q",
         "resource": "command",
         "id": "teleport"
       }
@@ -10926,7 +13949,7 @@
         "status": 422,
         "detail": "die size must be one of [2, 3, 4, 6, 8, 10, 12, 20, 100]: '3d7'",
         "code": "content_invalid",
-        "request_id": "req_7vdVgNkTDEEcd9rftGNxyw"
+        "request_id": "req_sFxCd-TUn5GMnJn64_w_qA"
       }
     }
   },
@@ -10956,7 +13979,7 @@
         "status": 422,
         "detail": "unknown treasure type 'Z'",
         "code": "content_invalid",
-        "request_id": "req_R5q5Ys9iO4A0Lm11OHiUJw"
+        "request_id": "req_mjIocXOmnm_V2WPX68nJ1w"
       }
     }
   },
@@ -10986,7 +14009,559 @@
         "status": 422,
         "detail": "unknown monster id 'tarrasque'",
         "code": "content_invalid",
-        "request_id": "req_8iRjgZarfx2UlcD-V_HJKg"
+        "request_id": "req_ygOJ2vRgqCzlpRdr0oJnAQ"
+      }
+    }
+  },
+  {
+    "name": "level_too_large",
+    "operation": "generate_level",
+    "summary": "Lay out a level larger than the server's limit",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/level",
+      "body": {
+        "layout": {
+          "width": 80,
+          "height": 80,
+          "room_count": 13
+        }
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/level",
+      "body": {
+        "layout": {
+          "width": 80,
+          "height": 80,
+          "room_count": 13
+        }
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "The request failed validation. See `errors` for each field.",
+        "code": "validation_error",
+        "request_id": "req_FNJSZvj6NnwP1td8gFM0ow",
+        "errors": [
+          {
+            "loc": [
+              "body"
+            ],
+            "msg": "The layout has 6,400 cells (width times height), and the server's limit is 4,096.",
+            "type": "server_limit"
+          }
+        ],
+        "error_count": 1
+      }
+    }
+  },
+  {
+    "name": "dungeon_too_many_rooms",
+    "operation": "generate_dungeon",
+    "summary": "Lay out more rooms than the server's limit",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/dungeon",
+      "body": {
+        "layout": {
+          "width": 40,
+          "height": 40,
+          "room_count": 25
+        },
+        "levels": 4
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/dungeon",
+      "body": {
+        "layout": {
+          "width": 40,
+          "height": 40,
+          "room_count": 25
+        },
+        "levels": 4
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "The request failed validation. See `errors` for each field.",
+        "code": "validation_error",
+        "request_id": "req_nkVYLtZFnAU_xnNAKoX94w",
+        "errors": [
+          {
+            "loc": [
+              "body"
+            ],
+            "msg": "The dungeon has 100 rooms (levels times room_count), and the server's limit is 75.",
+            "type": "server_limit"
+          }
+        ],
+        "error_count": 1
+      }
+    }
+  },
+  {
+    "name": "slide_without_landing",
+    "operation": "generate_stocked_level",
+    "summary": "Allow only the slide with no landing",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/stocked-level",
+      "body": {
+        "level": "{level.generated.level}",
+        "trap_examples": [
+          "slide"
+        ]
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/stocked-level",
+      "body": {
+        "level": {
+          "number": 1,
+          "width": 12,
+          "height": 12,
+          "edges": {
+            "6,2:north": {
+              "kind": "open",
+              "door": null
+            },
+            "4,3:west": {
+              "kind": "open",
+              "door": null
+            },
+            "5,3:west": {
+              "kind": "open",
+              "door": null
+            },
+            "6,3:north": {
+              "kind": "open",
+              "door": null
+            },
+            "6,3:west": {
+              "kind": "open",
+              "door": null
+            },
+            "7,3:west": {
+              "kind": "door",
+              "door": {
+                "kind": "normal",
+                "stuck": true,
+                "locked": false,
+                "starts_open": false,
+                "requires": null,
+                "key_item_id": null,
+                "wizard_lock_level": null
+              }
+            },
+            "8,3:west": {
+              "kind": "open",
+              "door": null
+            },
+            "9,3:west": {
+              "kind": "open",
+              "door": null
+            },
+            "3,4:north": {
+              "kind": "open",
+              "door": null
+            },
+            "7,4:north": {
+              "kind": "open",
+              "door": null
+            },
+            "7,4:west": {
+              "kind": "open",
+              "door": null
+            },
+            "8,4:north": {
+              "kind": "open",
+              "door": null
+            },
+            "8,4:west": {
+              "kind": "open",
+              "door": null
+            },
+            "9,4:north": {
+              "kind": "open",
+              "door": null
+            },
+            "9,4:west": {
+              "kind": "open",
+              "door": null
+            },
+            "3,5:north": {
+              "kind": "open",
+              "door": null
+            },
+            "6,5:north": {
+              "kind": "open",
+              "door": null
+            },
+            "7,5:north": {
+              "kind": "open",
+              "door": null
+            },
+            "7,5:west": {
+              "kind": "open",
+              "door": null
+            },
+            "8,5:north": {
+              "kind": "open",
+              "door": null
+            },
+            "8,5:west": {
+              "kind": "open",
+              "door": null
+            },
+            "9,5:north": {
+              "kind": "open",
+              "door": null
+            },
+            "9,5:west": {
+              "kind": "open",
+              "door": null
+            },
+            "3,6:north": {
+              "kind": "open",
+              "door": null
+            },
+            "7,6:north": {
+              "kind": "open",
+              "door": null
+            },
+            "8,6:north": {
+              "kind": "open",
+              "door": null
+            },
+            "8,6:west": {
+              "kind": "open",
+              "door": null
+            },
+            "9,6:north": {
+              "kind": "open",
+              "door": null
+            },
+            "9,6:west": {
+              "kind": "open",
+              "door": null
+            },
+            "3,7:north": {
+              "kind": "open",
+              "door": null
+            },
+            "7,7:north": {
+              "kind": "open",
+              "door": null
+            },
+            "8,7:north": {
+              "kind": "open",
+              "door": null
+            },
+            "8,7:west": {
+              "kind": "open",
+              "door": null
+            },
+            "9,7:north": {
+              "kind": "open",
+              "door": null
+            },
+            "9,7:west": {
+              "kind": "open",
+              "door": null
+            },
+            "10,7:west": {
+              "kind": "door",
+              "door": {
+                "kind": "normal",
+                "stuck": false,
+                "locked": false,
+                "starts_open": false,
+                "requires": null,
+                "key_item_id": null,
+                "wizard_lock_level": null
+              }
+            },
+            "11,7:west": {
+              "kind": "open",
+              "door": null
+            },
+            "3,8:north": {
+              "kind": "open",
+              "door": null
+            },
+            "3,8:west": {
+              "kind": "open",
+              "door": null
+            },
+            "7,8:north": {
+              "kind": "open",
+              "door": null
+            },
+            "2,9:north": {
+              "kind": "open",
+              "door": null
+            },
+            "3,9:north": {
+              "kind": "open",
+              "door": null
+            },
+            "3,9:west": {
+              "kind": "open",
+              "door": null
+            },
+            "7,9:north": {
+              "kind": "open",
+              "door": null
+            },
+            "2,10:north": {
+              "kind": "open",
+              "door": null
+            },
+            "3,10:north": {
+              "kind": "open",
+              "door": null
+            },
+            "3,10:west": {
+              "kind": "open",
+              "door": null
+            },
+            "7,10:north": {
+              "kind": "open",
+              "door": null
+            },
+            "1,11:west": {
+              "kind": "open",
+              "door": null
+            },
+            "2,11:north": {
+              "kind": "open",
+              "door": null
+            },
+            "2,11:west": {
+              "kind": "door",
+              "door": {
+                "kind": "normal",
+                "stuck": false,
+                "locked": false,
+                "starts_open": false,
+                "requires": null,
+                "key_item_id": null,
+                "wizard_lock_level": null
+              }
+            },
+            "3,11:north": {
+              "kind": "open",
+              "door": null
+            },
+            "3,11:west": {
+              "kind": "open",
+              "door": null
+            }
+          },
+          "areas": [
+            {
+              "id": "1",
+              "name": "1",
+              "description": "",
+              "cells": [
+                [
+                  7,
+                  3
+                ],
+                [
+                  8,
+                  3
+                ],
+                [
+                  9,
+                  3
+                ],
+                [
+                  6,
+                  4
+                ],
+                [
+                  7,
+                  4
+                ],
+                [
+                  8,
+                  4
+                ],
+                [
+                  9,
+                  4
+                ],
+                [
+                  6,
+                  5
+                ],
+                [
+                  7,
+                  5
+                ],
+                [
+                  8,
+                  5
+                ],
+                [
+                  9,
+                  5
+                ],
+                [
+                  7,
+                  6
+                ],
+                [
+                  8,
+                  6
+                ],
+                [
+                  9,
+                  6
+                ],
+                [
+                  7,
+                  7
+                ],
+                [
+                  8,
+                  7
+                ],
+                [
+                  9,
+                  7
+                ]
+              ],
+              "encounter": null,
+              "features": [],
+              "trap": null,
+              "treasure": null
+            },
+            {
+              "id": "2",
+              "name": "2",
+              "description": "",
+              "cells": [
+                [
+                  2,
+                  8
+                ],
+                [
+                  3,
+                  8
+                ],
+                [
+                  2,
+                  9
+                ],
+                [
+                  3,
+                  9
+                ],
+                [
+                  2,
+                  10
+                ],
+                [
+                  3,
+                  10
+                ],
+                [
+                  2,
+                  11
+                ],
+                [
+                  3,
+                  11
+                ]
+              ],
+              "encounter": null,
+              "features": [],
+              "trap": null,
+              "treasure": null
+            }
+          ],
+          "features": [],
+          "transitions": [],
+          "wandering": {
+            "chance_in_six": 1,
+            "interval_turns": 2,
+            "table": null,
+            "enabled": true
+          },
+          "entrance": [
+            7,
+            10
+          ],
+          "guidance": "",
+          "light": "dark"
+        },
+        "trap_examples": [
+          "slide"
+        ]
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "trap_examples allows only the slide, which needs a slide_landing",
+        "code": "content_invalid",
+        "request_id": "req_q5d8BxNycbWg48GumzLpBg"
+      }
+    }
+  },
+  {
+    "name": "adventure_unknown_setting",
+    "operation": "generate_adventure",
+    "summary": "Name a dungeon setting that doesn't exist",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/adventure",
+      "body": {
+        "name": "The Sunken Vault",
+        "town": {
+          "name": "Hollin",
+          "travel_turns": {
+            "vault": 1
+          }
+        },
+        "dungeon_id": "vault",
+        "setting": "volcano"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/adventure",
+      "body": {
+        "name": "The Sunken Vault",
+        "town": {
+          "name": "Hollin",
+          "travel_turns": {
+            "vault": 1
+          }
+        },
+        "dungeon_id": "vault",
+        "setting": "volcano"
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "setting must be None or one of ['crypt_or_tomb_complex', 'natural_caverns', 'settlement', 'subterranean_delving', 'temple', 'tower_or_fortification'], not 'volcano'",
+        "code": "content_invalid",
+        "request_id": "req_aqAZjUlLoVyYYfibKxdBAw"
       }
     }
   },
@@ -11024,7 +14599,7 @@
         "status": 422,
         "detail": "The purchases don't include 'sword'.",
         "code": "character_invalid",
-        "request_id": "req_ucKJdFAefmVs-zU-sfmBZQ",
+        "request_id": "req_uVi6DwEdGS2kwBwP2q0dKQ",
         "id": "sword",
         "field": "equip_item_ids",
         "index": 0
@@ -11055,7 +14630,7 @@
         "status": 403,
         "detail": "Only an API key with the referee role can choose a seed.",
         "code": "referee_required",
-        "request_id": "req_jXULMixfvDnCzftoaCe9Ng"
+        "request_id": "req_qs06M3wOxfN1kRydH7Dxmw"
       }
     }
   },
@@ -11077,7 +14652,7 @@
         "status": 404,
         "detail": "No ability roll has the id 'rol_5mJq0nY2bXr8TzW4cH1eKd'.",
         "code": "not_found",
-        "request_id": "req_5znQPn__yjxLYs0PDg9IXg",
+        "request_id": "req_i1w_7AqsCNwa5ScPmA6pQQ",
         "resource": "ability roll",
         "id": "rol_5mJq0nY2bXr8TzW4cH1eKd"
       }
@@ -11113,7 +14688,7 @@
         "status": 403,
         "detail": "Only an API key with the referee role can choose a seed.",
         "code": "referee_required",
-        "request_id": "req_RKkwBxJowQVo_BW9GXXhQA"
+        "request_id": "req_wB_-LkpId1baCPAvtWytBA"
       }
     }
   },
@@ -11147,7 +14722,7 @@
         "status": 404,
         "detail": "No ability roll has the id 'rol_5mJq0nY2bXr8TzW4cH1eKd'.",
         "code": "not_found",
-        "request_id": "req_QH6yG1gCKfKo1hkTIiW7mA",
+        "request_id": "req__T5OddTwWl9tMmNwVcA0XA",
         "resource": "ability roll",
         "id": "rol_5mJq0nY2bXr8TzW4cH1eKd"
       }
@@ -11181,7 +14756,7 @@
         "status": 404,
         "detail": "No ability roll has the id 'rol_5mJq0nY2bXr8TzW4cH1eKd'.",
         "code": "not_found",
-        "request_id": "req_yxGSQgzcshleqA64qtkK1A",
+        "request_id": "req_zCLbSZfA0f68AzhVExNbYA",
         "resource": "ability roll",
         "id": "rol_5mJq0nY2bXr8TzW4cH1eKd"
       }
@@ -11203,7 +14778,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/ability-rolls/rol_O8jCBuJJ9yc_ryjAOl00fA/preview",
+      "path": "/v1/ability-rolls/rol_sJC-vAgULyFFZ8E74zqVMg/preview",
       "body": {
         "name": "Wren",
         "class_id": "fighter",
@@ -11217,7 +14792,7 @@
         "status": 422,
         "detail": "The request failed validation. See `errors` for each field.",
         "code": "validation_error",
-        "request_id": "req_W10VsBU8grKwWgg8a21bkg",
+        "request_id": "req_8BBMlCAMRDD76KgnoJoJ2Q",
         "errors": [
           {
             "loc": [
@@ -11256,7 +14831,7 @@
         "status": 404,
         "detail": "No ability roll has the id 'rol_5mJq0nY2bXr8TzW4cH1eKd'.",
         "code": "not_found",
-        "request_id": "req_cnswdCZTNwcSUfTQoJZgVg",
+        "request_id": "req_ozXrbksJ2IiHv2p4Yw8Y0Q",
         "resource": "ability roll",
         "id": "rol_5mJq0nY2bXr8TzW4cH1eKd"
       }
@@ -11275,7 +14850,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/ability-rolls/rol_Pn8sL0HsJusHw99NdII04w/adjustment-limits",
+      "path": "/v1/ability-rolls/rol_TPXfIP_ea-skpuzG8hpu3w/adjustment-limits",
       "query": {
         "class_id": "paladin"
       },
@@ -11286,7 +14861,7 @@
         "status": 422,
         "detail": "No class has the id 'paladin'.",
         "code": "character_invalid",
-        "request_id": "req_-vRS3IBWKvG-H9BLtyJIQQ",
+        "request_id": "req_UofveZ7kiHTACsHLPNg4vg",
         "id": "paladin",
         "field": "class_id"
       }
@@ -11312,7 +14887,7 @@
       },
       "status": 201,
       "response": {
-        "id": "rol_mOQoMVqJizg-p5qjyekwkw",
+        "id": "rol_s-osi8590fUz4IEji3KBNQ",
         "scores": {
           "str": 10,
           "int": 9,
@@ -11374,7 +14949,7 @@
           "thief"
         ],
         "used": false,
-        "created_at": "2026-12-04T20:53:29Z"
+        "created_at": "2026-12-04T22:01:58Z"
       }
     }
   },
@@ -11391,7 +14966,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/ability-rolls/rol_mOQoMVqJizg-p5qjyekwkw/adjustment-limits",
+      "path": "/v1/ability-rolls/rol_s-osi8590fUz4IEji3KBNQ/adjustment-limits",
       "query": {
         "class_id": "dwarf"
       },
@@ -11402,7 +14977,7 @@
         "status": 422,
         "detail": "The ability scores don't meet the requirements of the class 'dwarf'.",
         "code": "character_invalid",
-        "request_id": "req_GqX-STb7xFNAd-JVeT9OVw",
+        "request_id": "req_r6H73pkpmH3PLLReWboh1g",
         "rejections": [
           {
             "code": "creation.class.requirements_not_met",
@@ -11529,7 +15104,7 @@
         "status": 403,
         "detail": "This request needs an API key with the referee role.",
         "code": "referee_required",
-        "request_id": "req_aUiuZ95BFZfdHaWoJz3Ldg"
+        "request_id": "req_rsBueTJXz2KtZynXrT_viA"
       }
     }
   },
@@ -11646,7 +15221,7 @@
         "status": 422,
         "detail": "expected a 'character' document, got kind 'adventure'",
         "code": "content_invalid",
-        "request_id": "req_WfQdrBJRvZra-mMnTT44Yg"
+        "request_id": "req_R02NfhLzIqcc_mTfGQnpIQ"
       }
     }
   },
@@ -11763,7 +15338,7 @@
         "status": 409,
         "detail": "document schema_version 99 is newer than the supported 4",
         "code": "version_unsupported",
-        "request_id": "req_usIf5HMEwEXh9DMzIKlKFw"
+        "request_id": "req_q0sigrykQMBctSJBLkmp7g"
       }
     }
   },
@@ -11777,17 +15352,17 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/characters/chr_I9seLtaQsD3X0jhneauW0Q",
+      "path": "/v1/characters/chr__pCWP-CU0YEN8SPdC2-BrA",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No character has the id 'chr_I9seLtaQsD3X0jhneauW0Q'.",
+        "detail": "No character has the id 'chr__pCWP-CU0YEN8SPdC2-BrA'.",
         "code": "not_found",
-        "request_id": "req_nNI-qYfBAh4ymACk21AwFA",
+        "request_id": "req_rHfakZsISN1B9xQ9qSFDOg",
         "resource": "character",
-        "id": "chr_I9seLtaQsD3X0jhneauW0Q"
+        "id": "chr__pCWP-CU0YEN8SPdC2-BrA"
       }
     }
   },
@@ -11801,17 +15376,17 @@
     },
     "recorded": {
       "method": "DELETE",
-      "path": "/v1/characters/chr_I9seLtaQsD3X0jhneauW0Q",
+      "path": "/v1/characters/chr__pCWP-CU0YEN8SPdC2-BrA",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No character has the id 'chr_I9seLtaQsD3X0jhneauW0Q'.",
+        "detail": "No character has the id 'chr__pCWP-CU0YEN8SPdC2-BrA'.",
         "code": "not_found",
-        "request_id": "req_uLjl4mqehIVEVqNEgb4apg",
+        "request_id": "req_lbjLHUnNHhv-L1BIPoDvuQ",
         "resource": "character",
-        "id": "chr_I9seLtaQsD3X0jhneauW0Q"
+        "id": "chr__pCWP-CU0YEN8SPdC2-BrA"
       }
     }
   },
@@ -11951,7 +15526,7 @@
         "status": 422,
         "detail": "adventure validation failed:\nwell level 1: area 'cistern' references unknown monster 'rat_giant'",
         "code": "content_invalid",
-        "request_id": "req_IHacQhgwarmAaB7wVbsX8A"
+        "request_id": "req_tZu6oKgy9FQ4Mdcd4or9Sw"
       }
     }
   },
@@ -11985,7 +15560,7 @@
         "status": 409,
         "detail": "document schema_version 99 is newer than the supported 4",
         "code": "version_unsupported",
-        "request_id": "req_uz6oyOePH-Ae2K-A4UpeAw"
+        "request_id": "req_SnSRyNX-IT2jllVWJxqtog"
       }
     }
   },
@@ -11999,17 +15574,17 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/adventures/adv_JwNmSwxHI9Rh60wgvBgx5A",
+      "path": "/v1/adventures/adv_h89AkEBHtSaBoz6mpmpBNg",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No adventure has the id 'adv_JwNmSwxHI9Rh60wgvBgx5A'.",
+        "detail": "No adventure has the id 'adv_h89AkEBHtSaBoz6mpmpBNg'.",
         "code": "not_found",
-        "request_id": "req_UuYWy2uNvjMZTtShjyvmSw",
+        "request_id": "req_Bv1z0gGbH5ZGXWgJBenreg",
         "resource": "adventure",
-        "id": "adv_JwNmSwxHI9Rh60wgvBgx5A"
+        "id": "adv_h89AkEBHtSaBoz6mpmpBNg"
       }
     }
   },
@@ -12031,7 +15606,7 @@
         "status": 403,
         "detail": "The adventure 'builtin-barrow' comes with the server.",
         "code": "adventure_read_only",
-        "request_id": "req_g3gSEQ_7gTSJg5teqVn_Ig"
+        "request_id": "req_L_MVvSk9YPMiDocNoPhh_Q"
       }
     }
   },
@@ -12045,17 +15620,17 @@
     },
     "recorded": {
       "method": "DELETE",
-      "path": "/v1/adventures/adv_JwNmSwxHI9Rh60wgvBgx5A",
+      "path": "/v1/adventures/adv_h89AkEBHtSaBoz6mpmpBNg",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No adventure has the id 'adv_JwNmSwxHI9Rh60wgvBgx5A'.",
+        "detail": "No adventure has the id 'adv_h89AkEBHtSaBoz6mpmpBNg'.",
         "code": "not_found",
-        "request_id": "req_sIJeerrrttUwq4za4Hg_aw",
+        "request_id": "req_HjC5MeLzaQVIfx8WFIPbeA",
         "resource": "adventure",
-        "id": "adv_JwNmSwxHI9Rh60wgvBgx5A"
+        "id": "adv_h89AkEBHtSaBoz6mpmpBNg"
       }
     }
   },
@@ -12077,7 +15652,7 @@
         "status": 403,
         "detail": "This request needs an API key with the referee role.",
         "code": "referee_required",
-        "request_id": "req_1-PIne7-dO7PrHMnG9Oizw"
+        "request_id": "req_qvSHL-B4ZR5OR3HZapD3ig"
       }
     }
   },
@@ -12092,17 +15667,17 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/adventures/adv_JwNmSwxHI9Rh60wgvBgx5A/document",
+      "path": "/v1/adventures/adv_h89AkEBHtSaBoz6mpmpBNg/document",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No adventure has the id 'adv_JwNmSwxHI9Rh60wgvBgx5A'.",
+        "detail": "No adventure has the id 'adv_h89AkEBHtSaBoz6mpmpBNg'.",
         "code": "not_found",
-        "request_id": "req_Rz0CnyB2vUVO0dhFaGX5Jw",
+        "request_id": "req_Cic4UUMUbaTrve-FUmJY6A",
         "resource": "adventure",
-        "id": "adv_JwNmSwxHI9Rh60wgvBgx5A"
+        "id": "adv_h89AkEBHtSaBoz6mpmpBNg"
       }
     }
   },
@@ -12132,7 +15707,7 @@
         "status": 422,
         "detail": "The characters can't form a party. List should have at least 1 item after validation, not 0",
         "code": "party_invalid",
-        "request_id": "req_NUpIOqGT46vwPg_6Mjj__g"
+        "request_id": "req_ABtFjKQ_hW-C05XB8OcGiA"
       }
     }
   },
@@ -12255,7 +15830,7 @@
         "status": 422,
         "detail": "expected a 'party' document, got kind 'character'",
         "code": "content_invalid",
-        "request_id": "req_QblvcZuvwIoLviJhLHhNAQ"
+        "request_id": "req_i05SWJgBvsVqgQqF0f3b9g"
       }
     }
   },
@@ -12280,7 +15855,7 @@
       "body": {
         "adventure_id": "builtin-barrow",
         "character_ids": [
-          "chr_M1uG6HI6c6z4DRGzVk19Uw"
+          "chr_OfMB3ebVYONlGgHlsxYArA"
         ],
         "seed": 20261120
       },
@@ -12291,7 +15866,7 @@
         "status": 403,
         "detail": "Only an API key with the referee role can choose a seed.",
         "code": "referee_required",
-        "request_id": "req_RGzvRNmWkpI-6rGc-hXQfg"
+        "request_id": "req_FatK8e2cdr7GbVka5bMlXg"
       }
     }
   },
@@ -12315,7 +15890,7 @@
       "body": {
         "adventure_id": "builtin-barrow",
         "character_ids": [
-          "chr_I9seLtaQsD3X0jhneauW0Q"
+          "chr__pCWP-CU0YEN8SPdC2-BrA"
         ]
       },
       "status": 404,
@@ -12323,11 +15898,11 @@
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No character has the id 'chr_I9seLtaQsD3X0jhneauW0Q'.",
+        "detail": "No character has the id 'chr__pCWP-CU0YEN8SPdC2-BrA'.",
         "code": "not_found",
-        "request_id": "req_ukmaPBIEv0nKlOPMJKSSUw",
+        "request_id": "req_Ze6ZecsTgM6VqTQ-KDkWPA",
         "resource": "character",
-        "id": "chr_I9seLtaQsD3X0jhneauW0Q"
+        "id": "chr__pCWP-CU0YEN8SPdC2-BrA"
       }
     }
   },
@@ -12341,17 +15916,17 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_l_XD9wNi-QqruXVlXtuQWw",
+      "path": "/v1/sessions/ses_3GBztxaHTS1MiwH3XJOFPA",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No session has the id 'ses_l_XD9wNi-QqruXVlXtuQWw'.",
+        "detail": "No session has the id 'ses_3GBztxaHTS1MiwH3XJOFPA'.",
         "code": "not_found",
-        "request_id": "req_jJPX82sFr_dMLXVj6ytMVw",
+        "request_id": "req_LA-WSRdSkLnvuVoym_3LcA",
         "resource": "session",
-        "id": "ses_l_XD9wNi-QqruXVlXtuQWw"
+        "id": "ses_3GBztxaHTS1MiwH3XJOFPA"
       }
     }
   },
@@ -12368,7 +15943,7 @@
     },
     "recorded": {
       "method": "PATCH",
-      "path": "/v1/sessions/ses_l_XD9wNi-QqruXVlXtuQWw",
+      "path": "/v1/sessions/ses_3GBztxaHTS1MiwH3XJOFPA",
       "body": {
         "name": "Aldric, third try"
       },
@@ -12377,11 +15952,11 @@
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No session has the id 'ses_l_XD9wNi-QqruXVlXtuQWw'.",
+        "detail": "No session has the id 'ses_3GBztxaHTS1MiwH3XJOFPA'.",
         "code": "not_found",
-        "request_id": "req_i_BACtpDm95eClOF_7qWnA",
+        "request_id": "req_ktW9SwSLlkQiiYnXD7Yv7A",
         "resource": "session",
-        "id": "ses_l_XD9wNi-QqruXVlXtuQWw"
+        "id": "ses_3GBztxaHTS1MiwH3XJOFPA"
       }
     }
   },
@@ -12395,17 +15970,17 @@
     },
     "recorded": {
       "method": "DELETE",
-      "path": "/v1/sessions/ses_l_XD9wNi-QqruXVlXtuQWw",
+      "path": "/v1/sessions/ses_3GBztxaHTS1MiwH3XJOFPA",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No session has the id 'ses_l_XD9wNi-QqruXVlXtuQWw'.",
+        "detail": "No session has the id 'ses_3GBztxaHTS1MiwH3XJOFPA'.",
         "code": "not_found",
-        "request_id": "req_-9yRz9wWpWeJqyBxVnZ1UA",
+        "request_id": "req_zGxE4qUPxKRY77ySR-wACw",
         "resource": "session",
-        "id": "ses_l_XD9wNi-QqruXVlXtuQWw"
+        "id": "ses_3GBztxaHTS1MiwH3XJOFPA"
       }
     }
   },
@@ -12419,17 +15994,17 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_l_XD9wNi-QqruXVlXtuQWw/commands",
+      "path": "/v1/sessions/ses_3GBztxaHTS1MiwH3XJOFPA/commands",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No session has the id 'ses_l_XD9wNi-QqruXVlXtuQWw'.",
+        "detail": "No session has the id 'ses_3GBztxaHTS1MiwH3XJOFPA'.",
         "code": "not_found",
-        "request_id": "req_Kg-0admvPxEoMynA-QOssA",
+        "request_id": "req_f4-WuiCmuI5BJ1oPBTBcWw",
         "resource": "session",
-        "id": "ses_l_XD9wNi-QqruXVlXtuQWw"
+        "id": "ses_3GBztxaHTS1MiwH3XJOFPA"
       }
     }
   },
@@ -12450,7 +16025,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_8dYQL-Oll3tFggGdMobCEQ/commands",
+      "path": "/v1/sessions/ses_bQFNPw5Jv1pnMD56nXsZFg/commands",
       "body": {
         "command_type": "grant_coins",
         "character_id": "character-0001",
@@ -12465,7 +16040,7 @@
         "status": 403,
         "detail": "Only an API key with the referee role can send 'grant_coins'.",
         "code": "referee_command",
-        "request_id": "req_WiQT_byMcoHcnFWc3VYBwg",
+        "request_id": "req_AF4GL2rI-UJdD_jCjDGDkQ",
         "command_type": "grant_coins"
       }
     }
@@ -12485,7 +16060,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_8dYQL-Oll3tFggGdMobCEQ/commands",
+      "path": "/v1/sessions/ses_bQFNPw5Jv1pnMD56nXsZFg/commands",
       "body": {
         "command_type": "move_party",
         "direction": "east",
@@ -12498,7 +16073,7 @@
         "status": 403,
         "detail": "Only an API key with the referee role can set a command's source.",
         "code": "referee_required",
-        "request_id": "req_7ZPxo9ieHQO4TLDWlWjF7A"
+        "request_id": "req_67MoilN_DGw4iy6HmDk_1g"
       }
     }
   },
@@ -12516,7 +16091,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_l_XD9wNi-QqruXVlXtuQWw/commands",
+      "path": "/v1/sessions/ses_3GBztxaHTS1MiwH3XJOFPA/commands",
       "body": {
         "command_type": "move_party",
         "direction": "east"
@@ -12526,11 +16101,11 @@
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No session has the id 'ses_l_XD9wNi-QqruXVlXtuQWw'.",
+        "detail": "No session has the id 'ses_3GBztxaHTS1MiwH3XJOFPA'.",
         "code": "not_found",
-        "request_id": "req_bjK1n0LpldrYVOwu9c_F2w",
+        "request_id": "req_Q_wED2_mmW70itIZ2sAz2g",
         "resource": "session",
-        "id": "ses_l_XD9wNi-QqruXVlXtuQWw"
+        "id": "ses_3GBztxaHTS1MiwH3XJOFPA"
       }
     }
   },
@@ -12547,7 +16122,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_l_XD9wNi-QqruXVlXtuQWw/battle-round/preview",
+      "path": "/v1/sessions/ses_3GBztxaHTS1MiwH3XJOFPA/battle-round/preview",
       "body": {
         "declarations": []
       },
@@ -12556,11 +16131,11 @@
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No session has the id 'ses_l_XD9wNi-QqruXVlXtuQWw'.",
+        "detail": "No session has the id 'ses_3GBztxaHTS1MiwH3XJOFPA'.",
         "code": "not_found",
-        "request_id": "req_PFZKPBEaPXyhsbg0p8WUHQ",
+        "request_id": "req_NDKlB_RrLW6c4FUlYYXPZg",
         "resource": "session",
-        "id": "ses_l_XD9wNi-QqruXVlXtuQWw"
+        "id": "ses_3GBztxaHTS1MiwH3XJOFPA"
       }
     }
   },
@@ -12574,17 +16149,17 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_l_XD9wNi-QqruXVlXtuQWw/view",
+      "path": "/v1/sessions/ses_3GBztxaHTS1MiwH3XJOFPA/view",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No session has the id 'ses_l_XD9wNi-QqruXVlXtuQWw'.",
+        "detail": "No session has the id 'ses_3GBztxaHTS1MiwH3XJOFPA'.",
         "code": "not_found",
-        "request_id": "req_IWHDbHY1-A1Dg-p6loasTw",
+        "request_id": "req_doivuB7anlX0VxE0ZAKR_Q",
         "resource": "session",
-        "id": "ses_l_XD9wNi-QqruXVlXtuQWw"
+        "id": "ses_3GBztxaHTS1MiwH3XJOFPA"
       }
     }
   },
@@ -12598,7 +16173,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_8dYQL-Oll3tFggGdMobCEQ/referee-view",
+      "path": "/v1/sessions/ses_bQFNPw5Jv1pnMD56nXsZFg/referee-view",
       "status": 403,
       "response": {
         "type": "about:blank",
@@ -12606,7 +16181,7 @@
         "status": 403,
         "detail": "This request needs an API key with the referee role.",
         "code": "referee_required",
-        "request_id": "req_nrXJJwVEK0o6V0saCF1rjA"
+        "request_id": "req__rkNDGgzIG2BZc4ZW150mQ"
       }
     }
   },
@@ -12621,17 +16196,17 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_l_XD9wNi-QqruXVlXtuQWw/referee-view",
+      "path": "/v1/sessions/ses_3GBztxaHTS1MiwH3XJOFPA/referee-view",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No session has the id 'ses_l_XD9wNi-QqruXVlXtuQWw'.",
+        "detail": "No session has the id 'ses_3GBztxaHTS1MiwH3XJOFPA'.",
         "code": "not_found",
-        "request_id": "req_gicBXub9FI7K4lbqs0LdvA",
+        "request_id": "req_Im2KlhVuzW6QofMaIz3U-g",
         "resource": "session",
-        "id": "ses_l_XD9wNi-QqruXVlXtuQWw"
+        "id": "ses_3GBztxaHTS1MiwH3XJOFPA"
       }
     }
   },
@@ -12648,7 +16223,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_8dYQL-Oll3tFggGdMobCEQ/events",
+      "path": "/v1/sessions/ses_bQFNPw5Jv1pnMD56nXsZFg/events",
       "query": {
         "visibility": "referee"
       },
@@ -12659,7 +16234,7 @@
         "status": 403,
         "detail": "Only an API key with the referee role can read referee events.",
         "code": "referee_required",
-        "request_id": "req_pHtaja_2cM6bUC--4qu_GQ"
+        "request_id": "req_YFPNZtTx4JQTiv7Wjli2Vg"
       }
     }
   },
@@ -12673,17 +16248,17 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_l_XD9wNi-QqruXVlXtuQWw/events",
+      "path": "/v1/sessions/ses_3GBztxaHTS1MiwH3XJOFPA/events",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No session has the id 'ses_l_XD9wNi-QqruXVlXtuQWw'.",
+        "detail": "No session has the id 'ses_3GBztxaHTS1MiwH3XJOFPA'.",
         "code": "not_found",
-        "request_id": "req_rcx9AiEPKYYHCxhtm42LtQ",
+        "request_id": "req_RXZP9fp_rjMGffWlkjhKIw",
         "resource": "session",
-        "id": "ses_l_XD9wNi-QqruXVlXtuQWw"
+        "id": "ses_3GBztxaHTS1MiwH3XJOFPA"
       }
     }
   },
@@ -12700,7 +16275,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_l_XD9wNi-QqruXVlXtuQWw/saves",
+      "path": "/v1/sessions/ses_3GBztxaHTS1MiwH3XJOFPA/saves",
       "body": {
         "label": "Too late"
       },
@@ -12709,11 +16284,11 @@
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No session has the id 'ses_l_XD9wNi-QqruXVlXtuQWw'.",
+        "detail": "No session has the id 'ses_3GBztxaHTS1MiwH3XJOFPA'.",
         "code": "not_found",
-        "request_id": "req_B_Ys7EfpvUY4bwCccURmPg",
+        "request_id": "req_V8UcwCNKKjVxB_OZrGRuzw",
         "resource": "session",
-        "id": "ses_l_XD9wNi-QqruXVlXtuQWw"
+        "id": "ses_3GBztxaHTS1MiwH3XJOFPA"
       }
     }
   },
@@ -13585,7 +17160,7 @@
         "status": 403,
         "detail": "This request needs an API key with the referee role.",
         "code": "referee_required",
-        "request_id": "req_odwdYXl9R5JrhFy3VF40tA"
+        "request_id": "req_qihRA8us2dNFPbQATda4RA"
       }
     }
   },
@@ -13702,7 +17277,7 @@
         "status": 422,
         "detail": "expected a 'save' document, got kind 'character'",
         "code": "content_invalid",
-        "request_id": "req_sAKboIMO90bMi9Nxfoua9w"
+        "request_id": "req_Ip56Yt8Bjqc5gkX4g3ZzFA"
       }
     }
   },
@@ -13737,7 +17312,7 @@
         "status": 409,
         "detail": "document schema_version 99 is newer than the supported 4",
         "code": "version_unsupported",
-        "request_id": "req_uZiXqV7QT6ajNfmzilN3Gw"
+        "request_id": "req_VduNmtC24UdpwvwKf_1vRQ"
       }
     }
   },
@@ -13751,17 +17326,17 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/saves/sav_zYUDislZqPJj_cM0DtmQZA",
+      "path": "/v1/saves/sav_FzqY0bldzLCNoTh5pn1yag",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No save has the id 'sav_zYUDislZqPJj_cM0DtmQZA'.",
+        "detail": "No save has the id 'sav_FzqY0bldzLCNoTh5pn1yag'.",
         "code": "not_found",
-        "request_id": "req_kOabWULrdlp9xrgqiUWwIg",
+        "request_id": "req_G3iN_nQvb8OWjvk1zWmPTg",
         "resource": "save",
-        "id": "sav_zYUDislZqPJj_cM0DtmQZA"
+        "id": "sav_FzqY0bldzLCNoTh5pn1yag"
       }
     }
   },
@@ -13778,7 +17353,7 @@
     },
     "recorded": {
       "method": "PATCH",
-      "path": "/v1/saves/sav_zYUDislZqPJj_cM0DtmQZA",
+      "path": "/v1/saves/sav_FzqY0bldzLCNoTh5pn1yag",
       "body": {
         "label": "Gone"
       },
@@ -13787,11 +17362,11 @@
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No save has the id 'sav_zYUDislZqPJj_cM0DtmQZA'.",
+        "detail": "No save has the id 'sav_FzqY0bldzLCNoTh5pn1yag'.",
         "code": "not_found",
-        "request_id": "req_GssjC7sHwuQQLUlsunC9xA",
+        "request_id": "req_ZaLxHKoyXmEhS7WDc_QuCQ",
         "resource": "save",
-        "id": "sav_zYUDislZqPJj_cM0DtmQZA"
+        "id": "sav_FzqY0bldzLCNoTh5pn1yag"
       }
     }
   },
@@ -13805,17 +17380,17 @@
     },
     "recorded": {
       "method": "DELETE",
-      "path": "/v1/saves/sav_zYUDislZqPJj_cM0DtmQZA",
+      "path": "/v1/saves/sav_FzqY0bldzLCNoTh5pn1yag",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No save has the id 'sav_zYUDislZqPJj_cM0DtmQZA'.",
+        "detail": "No save has the id 'sav_FzqY0bldzLCNoTh5pn1yag'.",
         "code": "not_found",
-        "request_id": "req_fjP9hpaJ6pJlsUjEcQjRBw",
+        "request_id": "req_fX9h7T3BE5vdctJ0Q7qBGA",
         "resource": "save",
-        "id": "sav_zYUDislZqPJj_cM0DtmQZA"
+        "id": "sav_FzqY0bldzLCNoTh5pn1yag"
       }
     }
   },
@@ -13830,18 +17405,18 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/saves/sav_zYUDislZqPJj_cM0DtmQZA/restore",
+      "path": "/v1/saves/sav_FzqY0bldzLCNoTh5pn1yag/restore",
       "body": {},
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No save has the id 'sav_zYUDislZqPJj_cM0DtmQZA'.",
+        "detail": "No save has the id 'sav_FzqY0bldzLCNoTh5pn1yag'.",
         "code": "not_found",
-        "request_id": "req__ZUU0VJ_jiHqwuQrTR8PIQ",
+        "request_id": "req_Wn-E6HUmBHJYPXITu_LOQQ",
         "resource": "save",
-        "id": "sav_zYUDislZqPJj_cM0DtmQZA"
+        "id": "sav_FzqY0bldzLCNoTh5pn1yag"
       }
     }
   },
@@ -13855,7 +17430,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/saves/sav_xrKsSXCw7JHvyxbSg6xhJA/document",
+      "path": "/v1/saves/sav_yWV_6p6yt36QUBj_Sx6WyA/document",
       "status": 403,
       "response": {
         "type": "about:blank",
@@ -13863,7 +17438,7 @@
         "status": 403,
         "detail": "This request needs an API key with the referee role.",
         "code": "referee_required",
-        "request_id": "req_hBhNUCmNPy1fPNw7pAjVEA"
+        "request_id": "req_0bLXdVC6Bi5bBgAkOCsCuA"
       }
     }
   },
@@ -13878,17 +17453,17 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/saves/sav_zYUDislZqPJj_cM0DtmQZA/document",
+      "path": "/v1/saves/sav_FzqY0bldzLCNoTh5pn1yag/document",
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No save has the id 'sav_zYUDislZqPJj_cM0DtmQZA'.",
+        "detail": "No save has the id 'sav_FzqY0bldzLCNoTh5pn1yag'.",
         "code": "not_found",
-        "request_id": "req_ANBXKEdA5M8iKbQeDIWNDw",
+        "request_id": "req_wiH8QWEBi5YrCDXb12YBcg",
         "resource": "save",
-        "id": "sav_zYUDislZqPJj_cM0DtmQZA"
+        "id": "sav_FzqY0bldzLCNoTh5pn1yag"
       }
     }
   },
@@ -13909,7 +17484,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_8dYQL-Oll3tFggGdMobCEQ/commands",
+      "path": "/v1/sessions/ses_bQFNPw5Jv1pnMD56nXsZFg/commands",
       "query": {
         "include": "view"
       },
@@ -14343,7 +17918,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_8dYQL-Oll3tFggGdMobCEQ/commands",
+      "path": "/v1/sessions/ses_bQFNPw5Jv1pnMD56nXsZFg/commands",
       "body": {
         "command_type": "travel_to_town"
       },
@@ -14394,7 +17969,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_8dYQL-Oll3tFggGdMobCEQ/commands",
+      "path": "/v1/sessions/ses_bQFNPw5Jv1pnMD56nXsZFg/commands",
       "body": {
         "command_type": "purchase_equipment",
         "character_id": "character-0001",
@@ -14477,11 +18052,11 @@
       },
       "status": 201,
       "response": {
-        "id": "chr_GhfBiTptFoaYVQ8i22gcMQ",
+        "id": "chr_l5WMyLOzF7n7LhPhQdH_8Q",
         "name": "Wren",
         "class_id": "magic_user",
         "level": 1,
-        "created_at": "2026-12-04T20:53:29Z",
+        "created_at": "2026-12-04T22:01:58Z",
         "character": {
           "id": null,
           "name": "Wren",
@@ -14576,12 +18151,12 @@
       "body": {
         "adventure_id": "builtin-barrow",
         "character_ids": [
-          "chr_GhfBiTptFoaYVQ8i22gcMQ"
+          "chr_l5WMyLOzF7n7LhPhQdH_8Q"
         ]
       },
       "status": 201,
       "response": {
-        "id": "ses_6YJOnZzcOoonZSx5Mkql7w",
+        "id": "ses_maMxFEOgVGNFnB2DkdaY6g",
         "name": "The Barrow of the Forgotten King",
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
@@ -14595,8 +18170,8 @@
         },
         "schema_version": 4,
         "engine_version": "2.21.0",
-        "created_at": "2026-12-04T20:53:29Z",
-        "updated_at": "2026-12-04T20:53:29Z"
+        "created_at": "2026-12-04T22:01:58Z",
+        "updated_at": "2026-12-04T22:01:58Z"
       }
     }
   },
@@ -14610,7 +18185,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_6YJOnZzcOoonZSx5Mkql7w/rules/spells/sleep",
+      "path": "/v1/sessions/ses_maMxFEOgVGNFnB2DkdaY6g/rules/spells/sleep",
       "status": 200,
       "response": {
         "id": "sleep",
@@ -14714,7 +18289,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_6YJOnZzcOoonZSx5Mkql7w/rules/spells/fire_ball",
+      "path": "/v1/sessions/ses_maMxFEOgVGNFnB2DkdaY6g/rules/spells/fire_ball",
       "status": 404,
       "response": {
         "type": "about:blank",
@@ -14722,7 +18297,7 @@
         "status": 404,
         "detail": "No spell in the session's player view has the id 'fire_ball'.",
         "code": "not_found",
-        "request_id": "req_FDmgUB0F8SjMjIAMLEe4lA",
+        "request_id": "req_seM0xk74nCUVVBClYOINMg",
         "resource": "spell",
         "id": "fire_ball"
       }
@@ -14738,7 +18313,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_6YJOnZzcOoonZSx5Mkql7w/rules/classes/magic_user",
+      "path": "/v1/sessions/ses_maMxFEOgVGNFnB2DkdaY6g/rules/classes/magic_user",
       "status": 200,
       "response": {
         "id": "magic_user",
@@ -15214,7 +18789,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_6YJOnZzcOoonZSx5Mkql7w/rules/classes/thief",
+      "path": "/v1/sessions/ses_maMxFEOgVGNFnB2DkdaY6g/rules/classes/thief",
       "status": 404,
       "response": {
         "type": "about:blank",
@@ -15222,7 +18797,7 @@
         "status": 404,
         "detail": "No class of a member of the session's party has the id 'thief'.",
         "code": "not_found",
-        "request_id": "req_JjJZhyu65WoxAhBXYN4GJA",
+        "request_id": "req_O2GM2Jlv6xW_YoHFtZ58Ww",
         "resource": "class",
         "id": "thief"
       }
@@ -15238,7 +18813,7 @@
     },
     "recorded": {
       "method": "GET",
-      "path": "/v1/sessions/ses_6YJOnZzcOoonZSx5Mkql7w/view",
+      "path": "/v1/sessions/ses_maMxFEOgVGNFnB2DkdaY6g/view",
       "status": 200,
       "response": {
         "adventure_name": "The Barrow of the Forgotten King",
@@ -15589,7 +19164,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_6YJOnZzcOoonZSx5Mkql7w/commands",
+      "path": "/v1/sessions/ses_maMxFEOgVGNFnB2DkdaY6g/commands",
       "body": {
         "command_type": "purchase_healing",
         "character_id": "character-0001",
@@ -15633,7 +19208,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_6YJOnZzcOoonZSx5Mkql7w/commands",
+      "path": "/v1/sessions/ses_maMxFEOgVGNFnB2DkdaY6g/commands",
       "body": {
         "command_type": "purchase_healing",
         "character_id": "character-0001",
@@ -15685,7 +19260,7 @@
       },
       "status": 201,
       "response": {
-        "id": "rol_QNu8GT9aJKsrE2GX3cJk1g",
+        "id": "rol_OGX-E3Ud_DP8Nvi67oVxeQ",
         "scores": {
           "str": 12,
           "int": 11,
@@ -15756,7 +19331,7 @@
           "thief"
         ],
         "used": false,
-        "created_at": "2026-12-04T20:53:29Z"
+        "created_at": "2026-12-04T22:01:58Z"
       }
     }
   },
@@ -15779,7 +19354,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/ability-rolls/rol_QNu8GT9aJKsrE2GX3cJk1g/preview",
+      "path": "/v1/ability-rolls/rol_OGX-E3Ud_DP8Nvi67oVxeQ/preview",
       "body": {
         "name": "Brenna",
         "class_id": "fighter",
@@ -15948,7 +19523,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/ability-rolls/rol_QNu8GT9aJKsrE2GX3cJk1g/preview",
+      "path": "/v1/ability-rolls/rol_OGX-E3Ud_DP8Nvi67oVxeQ/preview",
       "body": {
         "name": "Brenna",
         "class_id": "fighter",
@@ -15961,7 +19536,7 @@
         "status": 409,
         "detail": "The ability roll was made with the method '4d6_drop_lowest', and the request's ruleset has '3d6'. Send the ruleset the roll was made under, or make a new roll.",
         "code": "ability_roll_ruleset_mismatch",
-        "request_id": "req_at7HO9w1DALFrNvNbblQSw",
+        "request_id": "req_U31eu_xIXNhIxmjhSchezA",
         "ability_score_method": "4d6_drop_lowest"
       }
     }
@@ -15987,7 +19562,7 @@
         "name": "Brenna",
         "class_id": "fighter",
         "alignment": "lawful",
-        "ability_roll_id": "rol_QNu8GT9aJKsrE2GX3cJk1g"
+        "ability_roll_id": "rol_OGX-E3Ud_DP8Nvi67oVxeQ"
       },
       "status": 409,
       "response": {
@@ -15996,7 +19571,7 @@
         "status": 409,
         "detail": "The ability roll was made with the method '4d6_drop_lowest', and the request's ruleset has '3d6'. Send the ruleset the roll was made under, or make a new roll.",
         "code": "ability_roll_ruleset_mismatch",
-        "request_id": "req_-fkiTjez2PvQL4V53U-6Ag",
+        "request_id": "req_w_7R_TEwfGxHPABc0wvP-g",
         "ability_score_method": "4d6_drop_lowest"
       }
     }
@@ -16026,7 +19601,7 @@
         "name": "Brenna",
         "class_id": "fighter",
         "alignment": "lawful",
-        "ability_roll_id": "rol_QNu8GT9aJKsrE2GX3cJk1g",
+        "ability_roll_id": "rol_OGX-E3Ud_DP8Nvi67oVxeQ",
         "ruleset": {
           "ability_score_method": "4d6_drop_lowest",
           "max_hp_at_first_level": true
@@ -16034,11 +19609,11 @@
       },
       "status": 201,
       "response": {
-        "id": "chr_hk01IZjTqXhg0EzZSC6t2A",
+        "id": "chr_5AqLMH_6IFA-_2Vx3c5CIg",
         "name": "Brenna",
         "class_id": "fighter",
         "level": 1,
-        "created_at": "2026-12-04T20:53:29Z",
+        "created_at": "2026-12-04T22:01:58Z",
         "character": {
           "id": null,
           "name": "Brenna",
@@ -16128,12 +19703,12 @@
     "role": "referee",
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_6YJOnZzcOoonZSx5Mkql7w/members",
+      "path": "/v1/sessions/ses_maMxFEOgVGNFnB2DkdaY6g/members",
       "query": {
         "expected_revision": 0
       },
       "body": {
-        "character_id": "chr_M1uG6HI6c6z4DRGzVk19Uw"
+        "character_id": "chr_OfMB3ebVYONlGgHlsxYArA"
       },
       "status": 200,
       "response": {
@@ -16359,11 +19934,11 @@
       },
       "status": 201,
       "response": {
-        "id": "chr_Gz106QGPwBzAYqPZb33RHw",
+        "id": "chr_yyoYmYMejsidTQ110m3wAA",
         "name": "Osric",
         "class_id": "fighter",
         "level": 1,
-        "created_at": "2026-12-04T20:53:29Z",
+        "created_at": "2026-12-04T22:01:58Z",
         "character": {
           "id": null,
           "name": "Osric",
@@ -16496,9 +20071,9 @@
     "role": "referee",
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_6YJOnZzcOoonZSx5Mkql7w/members",
+      "path": "/v1/sessions/ses_maMxFEOgVGNFnB2DkdaY6g/members",
       "body": {
-        "character_id": "chr_Gz106QGPwBzAYqPZb33RHw"
+        "character_id": "chr_yyoYmYMejsidTQ110m3wAA"
       },
       "status": 200,
       "response": {
@@ -16536,12 +20111,12 @@
     "role": "referee",
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_6YJOnZzcOoonZSx5Mkql7w/members",
+      "path": "/v1/sessions/ses_maMxFEOgVGNFnB2DkdaY6g/members",
       "query": {
         "expected_revision": 0
       },
       "body": {
-        "character_id": "chr_M1uG6HI6c6z4DRGzVk19Uw"
+        "character_id": "chr_OfMB3ebVYONlGgHlsxYArA"
       },
       "status": 409,
       "response": {
@@ -16550,7 +20125,7 @@
         "status": 409,
         "detail": "The session is at revision 1, not 0. Read the view and decide whether to send the command again.",
         "code": "revision_conflict",
-        "request_id": "req_6wv4SVRgTOM_G1QNeTNfsg",
+        "request_id": "req_0uoU07wx1L2qVoGKCo-_TA",
         "revision": 1
       }
     }
@@ -16568,9 +20143,9 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_6YJOnZzcOoonZSx5Mkql7w/members",
+      "path": "/v1/sessions/ses_maMxFEOgVGNFnB2DkdaY6g/members",
       "body": {
-        "character_id": "chr_M1uG6HI6c6z4DRGzVk19Uw"
+        "character_id": "chr_OfMB3ebVYONlGgHlsxYArA"
       },
       "status": 403,
       "response": {
@@ -16579,7 +20154,7 @@
         "status": 403,
         "detail": "This request needs an API key with the referee role.",
         "code": "referee_required",
-        "request_id": "req_STqsYlsetWG_uPH0QmaPZw"
+        "request_id": "req_TuD7b51gyKlPT_w_VDkPdA"
       }
     }
   },
@@ -16597,20 +20172,20 @@
     "role": "referee",
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_6YJOnZzcOoonZSx5Mkql7w/members",
+      "path": "/v1/sessions/ses_maMxFEOgVGNFnB2DkdaY6g/members",
       "body": {
-        "character_id": "chr_I9seLtaQsD3X0jhneauW0Q"
+        "character_id": "chr__pCWP-CU0YEN8SPdC2-BrA"
       },
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No character has the id 'chr_I9seLtaQsD3X0jhneauW0Q'.",
+        "detail": "No character has the id 'chr__pCWP-CU0YEN8SPdC2-BrA'.",
         "code": "not_found",
-        "request_id": "req_sgX_0R8Evt9W1RD4R6VgNQ",
+        "request_id": "req_GE9yI4G_7W4b2EkWaw9q8w",
         "resource": "character",
-        "id": "chr_I9seLtaQsD3X0jhneauW0Q"
+        "id": "chr__pCWP-CU0YEN8SPdC2-BrA"
       }
     }
   },
@@ -16628,20 +20203,20 @@
     "role": "referee",
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_l_XD9wNi-QqruXVlXtuQWw/members",
+      "path": "/v1/sessions/ses_3GBztxaHTS1MiwH3XJOFPA/members",
       "body": {
-        "character_id": "chr_M1uG6HI6c6z4DRGzVk19Uw"
+        "character_id": "chr_OfMB3ebVYONlGgHlsxYArA"
       },
       "status": 404,
       "response": {
         "type": "about:blank",
         "title": "Not Found",
         "status": 404,
-        "detail": "No session has the id 'ses_l_XD9wNi-QqruXVlXtuQWw'.",
+        "detail": "No session has the id 'ses_3GBztxaHTS1MiwH3XJOFPA'.",
         "code": "not_found",
-        "request_id": "req_zn1M3grY52zomrhg-Ma6lw",
+        "request_id": "req_yUuXF9iu85TvkBX6-qBA3w",
         "resource": "session",
-        "id": "ses_l_XD9wNi-QqruXVlXtuQWw"
+        "id": "ses_3GBztxaHTS1MiwH3XJOFPA"
       }
     }
   },
@@ -16684,31 +20259,31 @@
       "body": {
         "adventure_id": "builtin-barrow",
         "character_ids": [
-          "chr_M1uG6HI6c6z4DRGzVk19Uw",
-          "chr_M1uG6HI6c6z4DRGzVk19Uw",
-          "chr_M1uG6HI6c6z4DRGzVk19Uw",
-          "chr_M1uG6HI6c6z4DRGzVk19Uw",
-          "chr_M1uG6HI6c6z4DRGzVk19Uw",
-          "chr_M1uG6HI6c6z4DRGzVk19Uw",
-          "chr_M1uG6HI6c6z4DRGzVk19Uw",
-          "chr_M1uG6HI6c6z4DRGzVk19Uw",
-          "chr_M1uG6HI6c6z4DRGzVk19Uw",
-          "chr_M1uG6HI6c6z4DRGzVk19Uw",
-          "chr_M1uG6HI6c6z4DRGzVk19Uw",
-          "chr_M1uG6HI6c6z4DRGzVk19Uw",
-          "chr_M1uG6HI6c6z4DRGzVk19Uw",
-          "chr_M1uG6HI6c6z4DRGzVk19Uw",
-          "chr_M1uG6HI6c6z4DRGzVk19Uw",
-          "chr_M1uG6HI6c6z4DRGzVk19Uw",
-          "chr_M1uG6HI6c6z4DRGzVk19Uw",
-          "chr_M1uG6HI6c6z4DRGzVk19Uw",
-          "chr_M1uG6HI6c6z4DRGzVk19Uw",
-          "chr_M1uG6HI6c6z4DRGzVk19Uw"
+          "chr_OfMB3ebVYONlGgHlsxYArA",
+          "chr_OfMB3ebVYONlGgHlsxYArA",
+          "chr_OfMB3ebVYONlGgHlsxYArA",
+          "chr_OfMB3ebVYONlGgHlsxYArA",
+          "chr_OfMB3ebVYONlGgHlsxYArA",
+          "chr_OfMB3ebVYONlGgHlsxYArA",
+          "chr_OfMB3ebVYONlGgHlsxYArA",
+          "chr_OfMB3ebVYONlGgHlsxYArA",
+          "chr_OfMB3ebVYONlGgHlsxYArA",
+          "chr_OfMB3ebVYONlGgHlsxYArA",
+          "chr_OfMB3ebVYONlGgHlsxYArA",
+          "chr_OfMB3ebVYONlGgHlsxYArA",
+          "chr_OfMB3ebVYONlGgHlsxYArA",
+          "chr_OfMB3ebVYONlGgHlsxYArA",
+          "chr_OfMB3ebVYONlGgHlsxYArA",
+          "chr_OfMB3ebVYONlGgHlsxYArA",
+          "chr_OfMB3ebVYONlGgHlsxYArA",
+          "chr_OfMB3ebVYONlGgHlsxYArA",
+          "chr_OfMB3ebVYONlGgHlsxYArA",
+          "chr_OfMB3ebVYONlGgHlsxYArA"
         ]
       },
       "status": 201,
       "response": {
-        "id": "ses_Pxdowtj_TvLxkEPw3zX1Yw",
+        "id": "ses_BcpYpdnti1cwBepUMVTBbQ",
         "name": "The Barrow of the Forgotten King",
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
@@ -16722,8 +20297,8 @@
         },
         "schema_version": 4,
         "engine_version": "2.21.0",
-        "created_at": "2026-12-04T20:53:29Z",
-        "updated_at": "2026-12-04T20:53:29Z"
+        "created_at": "2026-12-04T22:01:58Z",
+        "updated_at": "2026-12-04T22:01:58Z"
       }
     }
   },
@@ -16741,9 +20316,9 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_Pxdowtj_TvLxkEPw3zX1Yw/members",
+      "path": "/v1/sessions/ses_BcpYpdnti1cwBepUMVTBbQ/members",
       "body": {
-        "character_id": "chr_M1uG6HI6c6z4DRGzVk19Uw"
+        "character_id": "chr_OfMB3ebVYONlGgHlsxYArA"
       },
       "status": 422,
       "response": {
@@ -16752,7 +20327,7 @@
         "status": 422,
         "detail": "A party on this server has at most 20 members.",
         "code": "party_invalid",
-        "request_id": "req_Nm93ZNhBJOeI8em5xNSTXQ"
+        "request_id": "req_fiMd6eOMuPV3yUEzBsT6Ng"
       }
     }
   },
@@ -16771,7 +20346,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_Pxdowtj_TvLxkEPw3zX1Yw/commands",
+      "path": "/v1/sessions/ses_BcpYpdnti1cwBepUMVTBbQ/commands",
       "body": {
         "command_type": "add_member",
         "character": {
@@ -16865,7 +20440,7 @@
         "status": 422,
         "detail": "A party on this server has at most 20 members.",
         "code": "party_invalid",
-        "request_id": "req_BjkvKSxQ2VoE7uok-2DoBw"
+        "request_id": "req_QAEvkAqBHtpaLvRj5ge5GA"
       }
     }
   },
@@ -16887,7 +20462,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_6YJOnZzcOoonZSx5Mkql7w/commands",
+      "path": "/v1/sessions/ses_maMxFEOgVGNFnB2DkdaY6g/commands",
       "body": {
         "command_type": "exchange_coins",
         "character_id": "character-0001",
@@ -16949,7 +20524,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_6YJOnZzcOoonZSx5Mkql7w/commands",
+      "path": "/v1/sessions/ses_maMxFEOgVGNFnB2DkdaY6g/commands",
       "body": {
         "command_type": "exchange_coins",
         "character_id": "character-0001",
@@ -16997,7 +20572,7 @@
     },
     "recorded": {
       "method": "POST",
-      "path": "/v1/sessions/ses_6YJOnZzcOoonZSx5Mkql7w/commands",
+      "path": "/v1/sessions/ses_maMxFEOgVGNFnB2DkdaY6g/commands",
       "body": {
         "command_type": "set_carrying_treasure",
         "character_id": "character-0001",
@@ -17022,6 +20597,155 @@
         "mode": "town",
         "ended": false,
         "revision": 3
+      }
+    }
+  },
+  {
+    "name": "generated_adventure",
+    "operation": "create_generated_adventure",
+    "summary": "Generate and store an adventure with a chosen seed",
+    "request": {
+      "method": "POST",
+      "path": "/v1/adventures/generate",
+      "body": {
+        "name": "The Sunken Vault",
+        "town": {
+          "name": "Hollin",
+          "travel_turns": {
+            "vault": 1
+          }
+        },
+        "dungeon_id": "vault",
+        "size": "small",
+        "seed": 20261204
+      }
+    },
+    "role": "referee",
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/adventures/generate",
+      "body": {
+        "name": "The Sunken Vault",
+        "town": {
+          "name": "Hollin",
+          "travel_turns": {
+            "vault": 1
+          }
+        },
+        "dungeon_id": "vault",
+        "size": "small",
+        "seed": 20261204
+      },
+      "status": 201,
+      "response": {
+        "name": "The Sunken Vault",
+        "description": "",
+        "hooks": [],
+        "party": {
+          "min_level": 1,
+          "max_level": 1,
+          "min_size": null,
+          "max_size": null
+        },
+        "town": {
+          "name": "Hollin",
+          "description": ""
+        },
+        "dungeons": [
+          {
+            "id": "vault",
+            "name": "The Sunken Vault"
+          }
+        ],
+        "id": "adv_IP-StwMkZkFJSRZKWVE6kQ",
+        "builtin": false,
+        "created_at": "2026-12-04T22:01:58Z"
+      }
+    }
+  },
+  {
+    "name": "player_generated_adventure_seed",
+    "operation": "create_generated_adventure",
+    "summary": "Choose a generation seed with a player key",
+    "request": {
+      "method": "POST",
+      "path": "/v1/adventures/generate",
+      "body": {
+        "name": "The Sunken Vault",
+        "town": {
+          "name": "Hollin",
+          "travel_turns": {
+            "vault": 1
+          }
+        },
+        "dungeon_id": "vault",
+        "seed": 20261204
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/adventures/generate",
+      "body": {
+        "name": "The Sunken Vault",
+        "town": {
+          "name": "Hollin",
+          "travel_turns": {
+            "vault": 1
+          }
+        },
+        "dungeon_id": "vault",
+        "seed": 20261204
+      },
+      "status": 403,
+      "response": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "Only an API key with the referee role can choose a seed.",
+        "code": "referee_required",
+        "request_id": "req_0MDFwXlICGUD6sKLzuun6A"
+      }
+    }
+  },
+  {
+    "name": "generated_adventure_other_dungeon",
+    "operation": "create_generated_adventure",
+    "summary": "Give the town a trip to another dungeon",
+    "request": {
+      "method": "POST",
+      "path": "/v1/adventures/generate",
+      "body": {
+        "name": "The Sunken Vault",
+        "town": {
+          "name": "Hollin",
+          "travel_turns": {
+            "crypt": 2
+          }
+        },
+        "dungeon_id": "vault"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/adventures/generate",
+      "body": {
+        "name": "The Sunken Vault",
+        "town": {
+          "name": "Hollin",
+          "travel_turns": {
+            "crypt": 2
+          }
+        },
+        "dungeon_id": "vault"
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "town.travel_turns names dungeons ['crypt'], but the adventure's only dungeon is 'vault'",
+        "code": "content_invalid",
+        "request_id": "req_RHhjFfu2u-9ssOtFthw8vA"
       }
     }
   }

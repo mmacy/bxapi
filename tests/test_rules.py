@@ -11,6 +11,7 @@ from osrlib.data import (
     load_ability_tables,
     load_classes,
     load_combat_tables,
+    load_dungeon_design_tables,
     load_encounter_tables,
     load_equipment,
     load_languages,
@@ -319,10 +320,10 @@ def test_languages(client: TestClient) -> None:
     assert page["items"] == body["items"][1:3]
 
 
-def test_tables_list_the_four_names(client: TestClient) -> None:
+def test_tables_list_the_five_names(client: TestClient) -> None:
     body = client.get("/v1/rules/tables").json()
-    assert body["items"] == ["abilities", "combat", "encounters", "treasure"]
-    assert body["total"] == 4
+    assert body["items"] == ["abilities", "combat", "encounters", "treasure", "dungeon-design"]
+    assert body["total"] == 5
 
 
 @pytest.mark.parametrize(
@@ -332,6 +333,7 @@ def test_tables_list_the_four_names(client: TestClient) -> None:
         ("combat", load_combat_tables),
         ("encounters", load_encounter_tables),
         ("treasure", load_treasure_tables),
+        ("dungeon-design", load_dungeon_design_tables),
     ],
 )
 def test_every_listed_table_resolves_to_osrlibs_model(
@@ -455,6 +457,7 @@ RULES_PATHS = [
     "/v1/rules/languages",
     "/v1/rules/tables",
     "/v1/rules/tables/abilities",
+    "/v1/rules/tables/dungeon-design",
     "/v1/rules/commands",
     "/v1/rules/commands/move_party",
     "/v1/rules/license",

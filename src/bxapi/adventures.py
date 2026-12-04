@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from functools import cache
 from importlib import resources
 from types import MappingProxyType
+from typing import Literal
 
 from osrlib.crawl.adventure import Adventure, UnknownField, find_unknown_fields, validate_adventure
 from osrlib.data import load_equipment, load_monsters
@@ -28,14 +29,16 @@ from pydantic import ValidationError
 
 from bxapi.db import Database
 from bxapi.errors import MAX_DETAIL_LENGTH, not_found, shorten
-from bxapi.models import has_control_character
+from bxapi.models import ApiModel, has_control_character
 
 __all__ = [
     "ADVENTURE_KIND",
     "BUILTIN_PREFIX",
     "MAX_UNKNOWN_FIELDS",
+    "AdventureDocument",
     "BuiltinAdventure",
     "adventure_document",
+    "adventure_document_model",
     "adventure_payload",
     "builtin_adventures",
     "find_adventure",
@@ -259,6 +262,46 @@ def adventure_document(adventure: Adventure) -> dict[str, object]:
         `payload`.
     """
     return stamp_document(ADVENTURE_KIND, adventure.model_dump(mode="json"))
+
+
+class AdventureDocument(ApiModel):
+    """An adventure document: osrlib's `Adventure` in its versioned envelope, ready for `POST /v1/adventures`."""
+
+    kind: Literal["adventure"]
+    """Always `"adventure"`."""
+    schema_version: int
+    """The version of osrlib's document schema that the document follows, the `schema_version` that `GET /v1/meta`
+    reports."""
+    engine_version: str
+    """The version of osrlib that wrote the document, the `engine_version` that `GET /v1/meta` reports."""
+    payload: Adventure
+    """The adventure, as osrlib's `Adventure`: its town, its dungeons with their levels and keyed areas, and its
+    triggers."""
+
+
+def adventure_document_model(adventure: Adventure) -> AdventureDocument:
+    """Return an adventure as an [`AdventureDocument`][bxapi.adventures.AdventureDocument], to send in a response.
+
+    The function stamps the envelope with the installed osrlib's versions, as
+    [`adventure_document`][bxapi.adventures.adventure_document] does, and puts the adventure in
+    it as a model, so the response serializes the adventure once.
+
+    Args:
+        adventure: The adventure to send.
+
+    Returns:
+        The document, which serializes to the JSON that `adventure_document` returns.
+
+    Examples:
+        ```python
+        from bxapi.adventures import adventure_document, adventure_document_model, builtin_adventures
+
+        barrow = builtin_adventures()["builtin-barrow"].adventure
+        assert adventure_document_model(barrow).model_dump(mode="json") == adventure_document(barrow)
+        ```
+    """
+    envelope = stamp_document(ADVENTURE_KIND, {})
+    return AdventureDocument.model_validate({**envelope, "payload": adventure})
 
 
 @dataclass(frozen=True)

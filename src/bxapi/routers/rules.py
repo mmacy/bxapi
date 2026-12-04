@@ -11,6 +11,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path, Query, Response
 from osrlib.core.abilities import AbilityTables
 from osrlib.core.classes import ClassDefinition
+from osrlib.core.dungeon_design import DungeonDesignTables
 from osrlib.core.items import MagicItemCategory, MagicItemTemplate
 from osrlib.core.monsters import MonsterTemplate
 from osrlib.core.spells import SpellTemplate
@@ -22,6 +23,7 @@ from osrlib.data import (
     load_ability_tables,
     load_classes,
     load_combat_tables,
+    load_dungeon_design_tables,
     load_encounter_tables,
     load_equipment,
     load_languages,
@@ -65,11 +67,14 @@ CACHE_CONTROL = "private, max-age=3600"
 """The `Cache-Control` value of every successful rules response. The content changes only when the
 server's osrlib does."""
 
-_TABLES: dict[str, Callable[[], AbilityTables | CombatTables | EncounterTables | TreasureTables]] = {
+_TABLES: dict[
+    str, Callable[[], AbilityTables | CombatTables | EncounterTables | TreasureTables | DungeonDesignTables]
+] = {
     "abilities": load_ability_tables,
     "combat": load_combat_tables,
     "encounters": load_encounter_tables,
     "treasure": load_treasure_tables,
+    "dungeon-design": load_dungeon_design_tables,
 }
 
 _Q = Annotated[
@@ -314,7 +319,7 @@ def list_languages(page: PageQuery) -> Page[Language]:
 
 @router.get("/tables", summary="List the printed tables", response_description="A page of table names.")
 def list_tables(page: PageQuery) -> Page[str]:
-    """Return the four printed B/X table set names: `abilities`, `combat`, `encounters`, and `treasure`.
+    """Return the five table set names: `abilities`, `combat`, `encounters`, `treasure`, and `dungeon-design`.
 
     Pass any returned name as `name` to `GET /v1/rules/tables/{name}` to read that table set.
     """
@@ -326,25 +331,33 @@ def list_tables(page: PageQuery) -> Page[str]:
     summary="Get a set of printed tables",
     response_description="osrlib's model for the set of tables.",
     responses=problem_responses(
-        {404: ["`not_found`: No set of tables has this name. Send `abilities`, `combat`, `encounters`, or `treasure`."]}
+        {
+            404: [
+                "`not_found`: No set of tables has this name. Send `abilities`, `combat`, `encounters`, `treasure`, or "
+                "`dungeon-design`."
+            ]
+        }
     ),
 )
 def get_table(
     name: Annotated[
         str,
         Path(
-            description="Table set name from `GET /v1/rules/tables`: `abilities`, `combat`, `encounters`, or "
-            "`treasure`."
+            description="Table set name from `GET /v1/rules/tables`: `abilities`, `combat`, `encounters`, "
+            "`treasure`, or `dungeon-design`."
         ),
     ],
 ) -> TableSet:
-    """Return osrlib's model for one printed B/X table set.
+    """Return osrlib's model for one set of B/X tables.
 
     - `abilities`: `AbilityTables` (modifiers, bonus languages, and literacy by ability score).
     - `combat`: `CombatTables` (attack matrices, saving throws, XP awards, undead turning, morale, and reactions).
     - `encounters`: `EncounterTables` (wandering monster tables by dungeon level and NPC party tables).
     - `treasure`: `TreasureTables` (treasure types `A` through `V`, gems, jewellery, magic item probabilities, and
       room stocking).
+    - `dungeon-design`: `DungeonDesignTables` (the SRD's d6 dungeon setting table in `settings`, and its six example
+      room traps in `room_traps`, which `POST /v1/generate/stocked-level` and `POST /v1/generate/adventure` place in
+      trap rooms).
 
     In a session, osrlib consults these tables automatically. To roll treasure or room stocking outside a session,
     call `POST /v1/generate/treasure` or `POST /v1/generate/room`.
