@@ -38,6 +38,7 @@ __all__ = [
     "AdventureDocument",
     "BuiltinAdventure",
     "adventure_document",
+    "adventure_document_model",
     "adventure_payload",
     "builtin_adventures",
     "find_adventure",
@@ -276,6 +277,31 @@ class AdventureDocument(ApiModel):
     payload: Adventure
     """The adventure, as osrlib's `Adventure`: its town, its dungeons with their levels and keyed areas, and its
     triggers."""
+
+
+def adventure_document_model(adventure: Adventure) -> AdventureDocument:
+    """Return an adventure as an [`AdventureDocument`][bxapi.adventures.AdventureDocument], to send in a response.
+
+    The function stamps the envelope with the installed osrlib's versions, as
+    [`adventure_document`][bxapi.adventures.adventure_document] does, and puts the adventure in
+    it as a model, so the response serializes the adventure once.
+
+    Args:
+        adventure: The adventure to send.
+
+    Returns:
+        The document, which serializes to the JSON that `adventure_document` returns.
+
+    Examples:
+        ```python
+        from bxapi.adventures import adventure_document, adventure_document_model, builtin_adventures
+
+        barrow = builtin_adventures()["builtin-barrow"].adventure
+        assert adventure_document_model(barrow).model_dump(mode="json") == adventure_document(barrow)
+        ```
+    """
+    envelope = stamp_document(ADVENTURE_KIND, {})
+    return AdventureDocument.model_validate({**envelope, "payload": adventure})
 
 
 @dataclass(frozen=True)

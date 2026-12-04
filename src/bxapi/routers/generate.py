@@ -17,7 +17,7 @@ from osrlib.crawl.dungeon import LevelSpec
 from osrlib.data import load_monsters, load_treasure_tables
 from pydantic import Field, model_validator
 
-from bxapi.adventures import AdventureDocument, adventure_document
+from bxapi.adventures import AdventureDocument, adventure_document_model
 from bxapi.errors import VALIDATION_ERROR, invalid, problem_responses
 from bxapi.generation import (
     MAX_DUNGEON_LEVELS,
@@ -628,9 +628,7 @@ def generate_adventure(body: GenerateAdventureRequest) -> GeneratedAdventureResp
     """
     seed = seed_or_draw(body.seed)
     generated = generate(body, seed)
-    document = AdventureDocument.model_validate(
-        {**adventure_document(generated.adventure), "payload": generated.adventure}
-    )
+    document = adventure_document_model(generated.adventure)
     return GeneratedAdventureResponse(
         seed=seed,
         document=document,
