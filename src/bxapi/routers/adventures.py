@@ -6,7 +6,7 @@ from fastapi import APIRouter, Body, Path, Request, Response
 from osrlib.crawl.adventure import Adventure, PartySpec, UnknownField
 from osrlib.errors import ContentValidationError, SaveVersionError
 
-from bxapi.adventures import builtin_adventures, is_builtin, parse_adventure, unknown_fields
+from bxapi.adventures import adventure_payload, builtin_adventures, is_builtin, load_adventure, unknown_fields
 from bxapi.auth import CurrentPrincipal, RefereePrincipal
 from bxapi.db import AdventureRow, Database
 from bxapi.errors import VALIDATION_ERROR, forbidden, not_found, problem_responses
@@ -225,12 +225,13 @@ def upload_adventure(
     Uploading the same document twice creates two independent records with distinct `adv_` ids. To replace an
     adventure, upload the new version and delete the old one with `DELETE /v1/adventures/{adventure_id}`.
     """
-    adventure = parse_adventure(document)
+    payload = adventure_payload(document)
+    adventure = load_adventure(payload)
     preview = _preview(adventure)
     row = _db(request).insert_adventure(
         principal.client, name=adventure.name, info=preview.model_dump(mode="json"), document=document
     )
-    warnings, count = unknown_fields(document)
+    warnings, count = unknown_fields(payload)
     return UploadedAdventure(**dict(_stored_info(row)), unknown_fields=warnings, unknown_field_count=count)
 
 
@@ -259,20 +260,22 @@ def validate_adventure(document: Annotated[dict[str, Any], _DOCUMENT_BODY]) -> V
     are empty when the envelope is malformed or of another kind, and when `schema_version` is newer than the
     server's, because the server can't tell which fields the document should define.
     """
-    warnings, count = unknown_fields(document)
     try:
-        adventure = parse_adventure(document)
+        payload = adventure_payload(document)
     except ContentValidationError as error:
         return InvalidAdventure(
-            valid=False, code="content_invalid", detail=str(error), unknown_fields=warnings, unknown_field_count=count
+            valid=False, code="content_invalid", detail=str(error), unknown_fields=[], unknown_field_count=0
         )
     except SaveVersionError as error:
         return InvalidAdventure(
-            valid=False,
-            code="version_unsupported",
-            detail=str(error),
-            unknown_fields=warnings,
-            unknown_field_count=count,
+            valid=False, code="version_unsupported", detail=str(error), unknown_fields=[], unknown_field_count=0
+        )
+    warnings, count = unknown_fields(payload)
+    try:
+        adventure = load_adventure(payload)
+    except ContentValidationError as error:
+        return InvalidAdventure(
+            valid=False, code="content_invalid", detail=str(error), unknown_fields=warnings, unknown_field_count=count
         )
     info = AdventureInfo(**dict(_preview(adventure)), id=None, builtin=False, created_at=None)
     return ValidAdventure(valid=True, adventure=info, unknown_fields=warnings, unknown_field_count=count)

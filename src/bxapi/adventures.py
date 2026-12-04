@@ -36,9 +36,11 @@ __all__ = [
     "MAX_UNKNOWN_FIELDS",
     "BuiltinAdventure",
     "adventure_document",
+    "adventure_payload",
     "builtin_adventures",
     "find_adventure",
     "is_builtin",
+    "load_adventure",
     "parse_adventure",
     "unknown_fields",
 ]
@@ -78,6 +80,91 @@ def _invalid_message(error: ValidationError) -> str:
     return _INVALID + "; ".join(listed)
 
 
+def _within_detail_limit[E: ContentValidationError | SaveVersionError](error: E) -> E:
+    message = str(error)
+    if len(message) <= MAX_DETAIL_LENGTH:
+        return error
+    return type(error)(shorten(message, MAX_DETAIL_LENGTH))
+
+
+def adventure_payload(document: Mapping[str, object]) -> dict[str, object]:
+    """Check an adventure document's envelope and return the payload inside it.
+
+    The function copies the payload once, so the caller can pass the result to
+    [`unknown_fields`][bxapi.adventures.unknown_fields] and
+    [`load_adventure`][bxapi.adventures.load_adventure] without another copy. It checks the envelope, not the
+    payload. The message of an error it raises is at most 1,000 characters long, because osrlib's messages can
+    repeat parts of the document.
+
+    Args:
+        document: An adventure document, as decoded JSON.
+
+    Returns:
+        The document's `payload`, a copy that shares nothing with `document`.
+
+    Raises:
+        osrlib.errors.ContentValidationError: If the envelope is malformed or of another kind. The API sends it as
+            422 `content_invalid`.
+        osrlib.errors.SaveVersionError: If the document is stamped with a schema version newer than the installed
+            osrlib reads. The API sends it as 409 `version_unsupported`.
+
+    Examples:
+        ```python
+        from bxapi.adventures import adventure_document, adventure_payload, builtin_adventures
+
+        barrow = builtin_adventures()["builtin-barrow"].adventure
+        document = adventure_document(barrow)
+        assert adventure_payload(document) == document["payload"]
+        ```
+    """
+    try:
+        return check_document(document, ADVENTURE_KIND)
+    except (ContentValidationError, SaveVersionError) as error:
+        raise _within_detail_limit(error) from error
+
+
+def load_adventure(payload: Mapping[str, object]) -> Adventure:
+    """Return the adventure in a checked payload, after every check osrlib makes on one.
+
+    The function checks the adventure's structure, then every reference the adventure makes to a monster, an item,
+    an area, or a quest. It also refuses a `name` with a control character, because the server lists the name with
+    every session and save of the adventure. The message of the error it raises is at most 1,000 characters long,
+    because osrlib's messages can repeat parts of the document. For a payload that isn't a valid adventure, the
+    message lists at most 20 problems, followed by how many more there are. The function doesn't change `payload`.
+
+    Args:
+        payload: The payload that [`adventure_payload`][bxapi.adventures.adventure_payload] returned.
+
+    Returns:
+        The adventure, ready to pass to osrlib's `GameSession.new`.
+
+    Raises:
+        osrlib.errors.ContentValidationError: If the payload isn't a valid adventure, if the adventure refers to
+            something that doesn't exist, or if its name has a control character. The API sends it as 422
+            `content_invalid`.
+
+    Examples:
+        ```python
+        from bxapi.adventures import adventure_document, adventure_payload, builtin_adventures, load_adventure
+
+        barrow = builtin_adventures()["builtin-barrow"].adventure
+        payload = adventure_payload(adventure_document(barrow))
+        assert load_adventure(payload) == barrow
+        ```
+    """
+    try:
+        try:
+            adventure = Adventure.model_validate(payload)
+        except ValidationError as error:
+            raise ContentValidationError(_invalid_message(error)) from error
+        validate_adventure(adventure, load_monsters(), load_equipment())
+        if has_control_character(adventure.name):
+            raise ContentValidationError("the adventure's name has a control character, like a tab or a newline")
+    except ContentValidationError as error:
+        raise _within_detail_limit(error) from error
+    return adventure
+
+
 def parse_adventure(document: Mapping[str, object]) -> Adventure:
     """Return the adventure in a document, after every check osrlib makes on one.
 
@@ -110,64 +197,44 @@ def parse_adventure(document: Mapping[str, object]) -> Adventure:
         assert parse_adventure(adventure_document(barrow)) == barrow
         ```
     """
-    try:
-        payload = check_document(document, ADVENTURE_KIND)
-        try:
-            adventure = Adventure.model_validate(payload)
-        except ValidationError as error:
-            raise ContentValidationError(_invalid_message(error)) from error
-        validate_adventure(adventure, load_monsters(), load_equipment())
-        if has_control_character(adventure.name):
-            raise ContentValidationError("the adventure's name has a control character, like a tab or a newline")
-    except (ContentValidationError, SaveVersionError) as error:
-        message = str(error)
-        if len(message) <= MAX_DETAIL_LENGTH:
-            raise
-        raise type(error)(shorten(message, MAX_DETAIL_LENGTH)) from error
-    return adventure
+    return load_adventure(adventure_payload(document))
 
 
-def unknown_fields(document: Mapping[str, object]) -> tuple[list[UnknownField], int]:
-    """Return the fields of an adventure document that osrlib's models don't define.
+def unknown_fields(payload: Mapping[str, object]) -> tuple[list[UnknownField], int]:
+    """Return the fields of an adventure payload that osrlib's models don't define.
 
     osrlib ignores such a field when it loads the document, so a misspelling, such as `target` for a
     trap's `affects`, loads without an error and does nothing in play. The function runs osrlib's
-    [`find_unknown_fields`][osrlib.crawl.adventure.find_unknown_fields] on the document's `payload`.
-    It doesn't check the adventure, so the result is the same for a document that
-    [`parse_adventure`][bxapi.adventures.parse_adventure] refuses.
+    [`find_unknown_fields`][osrlib.crawl.adventure.find_unknown_fields] on the payload. It doesn't check the
+    adventure or change the payload, so the result is the same for a payload that
+    [`load_adventure`][bxapi.adventures.load_adventure] refuses.
 
     The function returns at most [`MAX_UNKNOWN_FIELDS`][bxapi.adventures.MAX_UNKNOWN_FIELDS] warnings, in
     document order, and cuts each string step of a path to 128 characters, because a key comes from the
     document. A warning's `location` follows the cut path.
 
     Args:
-        document: An adventure document, as decoded JSON.
+        payload: The payload that [`adventure_payload`][bxapi.adventures.adventure_payload] returned.
 
     Returns:
         The warnings, and the total number of unknown fields, which can exceed the number of warnings.
-        A path starts at the document's `payload`. Both are empty and zero when the envelope is malformed or
-        of another kind, and when the document is stamped with a newer schema version, because this osrlib
-        can't tell which fields that version defines.
+        A path starts at the payload.
 
     Examples:
         ```python
-        from bxapi.adventures import adventure_document, builtin_adventures, unknown_fields
+        from bxapi.adventures import adventure_document, adventure_payload, builtin_adventures, unknown_fields
 
         barrow = builtin_adventures()["builtin-barrow"].adventure
-        document = adventure_document(barrow)
-        assert unknown_fields(document) == ([], 0)
+        payload = adventure_payload(adventure_document(barrow))
+        assert unknown_fields(payload) == ([], 0)
 
-        document["payload"]["town"]["motto"] = "Stay out"
-        warnings, count = unknown_fields(document)
+        payload["town"]["motto"] = "Stay out"
+        warnings, count = unknown_fields(payload)
         assert count == 1
         assert warnings[0].location == "town.motto"
         assert warnings[0].model == "TownSpec"
         ```
     """
-    try:
-        payload = check_document(document, ADVENTURE_KIND)
-    except ContentValidationError, SaveVersionError:
-        return [], 0
     found = find_unknown_fields(payload)
     kept = [
         UnknownField(

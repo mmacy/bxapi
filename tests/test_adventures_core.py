@@ -6,7 +6,7 @@ from osrlib.core.alignment import Alignment
 from osrlib.core.character import CHARACTER_CREATION_STREAM, create_character
 from osrlib.core.rng import RngStreams
 from osrlib.core.ruleset import Ruleset
-from osrlib.crawl.adventure import Adventure
+from osrlib.crawl.adventure import Adventure, find_unknown_fields
 from osrlib.crawl.commands import EnterDungeon, SessionMode
 from osrlib.crawl.interpreter import Interpreter
 from osrlib.crawl.party import Party
@@ -17,11 +17,15 @@ from osrlib.versioning import SCHEMA_VERSION
 from bxapi.adventures import (
     ADVENTURE_KIND,
     BUILTIN_PREFIX,
+    MAX_UNKNOWN_FIELDS,
     adventure_document,
+    adventure_payload,
     builtin_adventures,
     find_adventure,
     is_builtin,
+    load_adventure,
     parse_adventure,
+    unknown_fields,
 )
 from bxapi.app import create_app
 from bxapi.db import Database
@@ -57,6 +61,51 @@ def test_a_document_round_trips() -> None:
     assert document["kind"] == ADVENTURE_KIND
     assert document["schema_version"] == SCHEMA_VERSION
     assert parse_adventure(document) == barrow
+
+
+def test_the_two_steps_make_up_parse_adventure() -> None:
+    document = _barrow_document()
+    before = copy.deepcopy(document)
+    payload = adventure_payload(document)
+    assert payload == document["payload"] and payload is not document["payload"]
+    assert document == before
+    assert load_adventure(payload) == parse_adventure(document)
+    with pytest.raises(ContentValidationError):
+        adventure_payload(document | {"kind": "save"})
+    with pytest.raises(SaveVersionError):
+        adventure_payload(document | {"schema_version": SCHEMA_VERSION + 1})
+    with pytest.raises(ContentValidationError):
+        load_adventure({"name": 5})
+
+
+def test_the_steps_that_share_a_payload_never_change_it() -> None:
+    planted = _barrow_document()
+    planted["payload"]["town"]["motto"] = "Stay out"
+    planted["payload"]["dungeons"][0]["levels"][0]["areas"][0]["trap"] = {
+        "kind": "room",
+        "trigger": "enter",
+        "effect": {"damage_dice": "1d6"},
+        "target": "party",
+    }
+    refused = copy.deepcopy(planted)
+    refused["payload"]["dungeons"][0]["levels"][0]["areas"][1]["encounter"] = {
+        "monsters": [{"template_id": "no_such_monster", "count_fixed": 1}]
+    }
+    odd = _barrow_document()
+    odd["payload"].update({"town": {"name": "T", "extra": [1]}, "dungeons": [5, {"id": "d", "levels": "x"}]})
+    for document in (_barrow_document(), planted, refused, odd):
+        payload = adventure_payload(document)
+        snapshot = copy.deepcopy(payload)
+        found = find_unknown_fields(payload)
+        assert payload == snapshot
+        assert unknown_fields(payload) == ([warning for warning in found[:MAX_UNKNOWN_FIELDS]], len(found))
+        assert payload == snapshot
+        try:
+            load_adventure(payload)
+        except ContentValidationError:
+            pass
+        assert payload == snapshot
+        assert find_unknown_fields(payload) == found
 
 
 def test_the_barrow_starts_a_session() -> None:
