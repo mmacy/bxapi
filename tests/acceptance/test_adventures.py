@@ -62,6 +62,11 @@ def stored_info(info: Any) -> None:
     assert_timestamp(info["created_at"])
 
 
+def stored_part(created: dict[str, Any]) -> dict[str, Any]:
+    """Return an upload response without the warnings, which the server doesn't store."""
+    return {key: value for key, value in created.items() if key not in ("unknown_fields", "unknown_field_count")}
+
+
 def builtins(client: TestClient) -> list[dict[str, Any]]:
     """Return the built-in adventures, from the start of the client's list."""
     items = assert_page(expect(client.get("/v1/adventures"), 200))
@@ -71,7 +76,7 @@ def builtins(client: TestClient) -> list[dict[str, Any]]:
 def test_upload_returns_info_with_nothing_secret(player: TestClient) -> None:
     created = upload_adventure(player)
     stored_info(created)
-    assert expect(player.get(f"/v1/adventures/{created['id']}"), 200) == created
+    assert expect(player.get(f"/v1/adventures/{created['id']}"), 200) == stored_part(created)
 
 
 def test_the_list_puts_built_ins_first_then_the_newest(player: TestClient) -> None:
@@ -233,4 +238,4 @@ def test_another_client_cannot_read_or_change_an_adventure(player: TestClient, o
     listed = assert_page(expect(other.get("/v1/adventures"), 200))
     assert adventure_id not in [item["id"] for item in listed]
     assert all(item["builtin"] for item in listed)
-    assert expect(player.get(f"/v1/adventures/{adventure_id}"), 200) == created
+    assert expect(player.get(f"/v1/adventures/{adventure_id}"), 200) == stored_part(created)

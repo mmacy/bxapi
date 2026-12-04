@@ -20,7 +20,7 @@ from functools import cache
 from importlib import resources
 from types import MappingProxyType
 
-from osrlib.crawl.adventure import Adventure, validate_adventure
+from osrlib.crawl.adventure import Adventure, UnknownField, find_unknown_fields, validate_adventure
 from osrlib.data import load_equipment, load_monsters
 from osrlib.errors import ContentValidationError, SaveVersionError
 from osrlib.versioning import check_document, stamp_document
@@ -33,12 +33,14 @@ from bxapi.models import has_control_character
 __all__ = [
     "ADVENTURE_KIND",
     "BUILTIN_PREFIX",
+    "MAX_UNKNOWN_FIELDS",
     "BuiltinAdventure",
     "adventure_document",
     "builtin_adventures",
     "find_adventure",
     "is_builtin",
     "parse_adventure",
+    "unknown_fields",
 ]
 
 ADVENTURE_KIND = "adventure"
@@ -47,6 +49,10 @@ ADVENTURE_KIND = "adventure"
 BUILTIN_PREFIX = "builtin-"
 """The start of the id of every adventure that comes with the server."""
 
+MAX_UNKNOWN_FIELDS = 100
+"""The most unknown-field warnings the server returns for one document."""
+
+_MAX_PATH_STEP_LENGTH = 128
 _MAX_PROBLEMS = 20
 _MAX_PROBLEM_LENGTH = 128
 
@@ -119,6 +125,60 @@ def parse_adventure(document: Mapping[str, object]) -> Adventure:
             raise
         raise type(error)(shorten(message, MAX_DETAIL_LENGTH)) from error
     return adventure
+
+
+def unknown_fields(document: Mapping[str, object]) -> tuple[list[UnknownField], int]:
+    """Return the fields of an adventure document that osrlib's models don't define.
+
+    osrlib ignores such a field when it loads the document, so a misspelling, such as `target` for a
+    trap's `affects`, loads without an error and does nothing in play. The function runs osrlib's
+    [`find_unknown_fields`][osrlib.crawl.adventure.find_unknown_fields] on the document's `payload`.
+    It doesn't check the adventure, so the result is the same for a document that
+    [`parse_adventure`][bxapi.adventures.parse_adventure] refuses.
+
+    The function returns at most [`MAX_UNKNOWN_FIELDS`][bxapi.adventures.MAX_UNKNOWN_FIELDS] warnings, in
+    document order, and cuts each string step of a path to 128 characters, because a key comes from the
+    document. A warning's `location` follows the cut path.
+
+    Args:
+        document: An adventure document, as decoded JSON.
+
+    Returns:
+        The warnings, and the total number of unknown fields, which can exceed the number of warnings.
+        A path starts at the document's `payload`. Both are empty and zero when the envelope is malformed or
+        of another kind, and when the document is stamped with a newer schema version, because this osrlib
+        can't tell which fields that version defines.
+
+    Examples:
+        ```python
+        from bxapi.adventures import adventure_document, builtin_adventures, unknown_fields
+
+        barrow = builtin_adventures()["builtin-barrow"].adventure
+        document = adventure_document(barrow)
+        assert unknown_fields(document) == ([], 0)
+
+        document["payload"]["town"]["motto"] = "Stay out"
+        warnings, count = unknown_fields(document)
+        assert count == 1
+        assert warnings[0].location == "town.motto"
+        assert warnings[0].model == "TownSpec"
+        ```
+    """
+    try:
+        payload = check_document(document, ADVENTURE_KIND)
+    except ContentValidationError, SaveVersionError:
+        return [], 0
+    found = find_unknown_fields(payload)
+    kept = [
+        UnknownField(
+            path=tuple(
+                shorten(step, _MAX_PATH_STEP_LENGTH) if isinstance(step, str) else step for step in warning.path
+            ),
+            model=warning.model,
+        )
+        for warning in found[:MAX_UNKNOWN_FIELDS]
+    ]
+    return kept, len(found)
 
 
 def adventure_document(adventure: Adventure) -> dict[str, object]:

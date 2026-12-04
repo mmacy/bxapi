@@ -5074,7 +5074,198 @@
           "id": null,
           "builtin": false,
           "created_at": null
+        },
+        "unknown_fields": [],
+        "unknown_field_count": 0
+      }
+    }
+  },
+  {
+    "name": "old_well_misspelled_trap",
+    "operation": "validate_adventure",
+    "summary": "Check a document with a misspelled trap field",
+    "request": {
+      "method": "POST",
+      "path": "/v1/adventures/validate",
+      "body": {
+        "kind": "adventure",
+        "schema_version": 4,
+        "engine_version": "2.4.0",
+        "payload": {
+          "name": "The Old Well",
+          "description": "Something is living at the bottom of the village well.",
+          "hooks": [
+            "The miller pays 50 gp to whoever clears the well."
+          ],
+          "town": {
+            "name": "Millbrook",
+            "description": "A village of forty houses beside a mill pond."
+          },
+          "dungeons": [
+            {
+              "id": "well",
+              "name": "The Old Well",
+              "levels": [
+                {
+                  "number": 1,
+                  "width": 2,
+                  "height": 1,
+                  "entrance": [
+                    0,
+                    0
+                  ],
+                  "edges": {
+                    "1,0:west": {
+                      "kind": "open"
+                    }
+                  },
+                  "areas": [
+                    {
+                      "id": "cistern",
+                      "name": "Cistern",
+                      "description": "A flooded chamber. Two giant rats nest on a ledge.",
+                      "cells": [
+                        [
+                          1,
+                          0
+                        ]
+                      ],
+                      "encounter": {
+                        "monsters": [
+                          {
+                            "template_id": "giant_rat",
+                            "count_fixed": 2
+                          }
+                        ]
+                      },
+                      "trap": {
+                        "kind": "room",
+                        "trigger": "enter",
+                        "effect": {
+                          "damage_dice": "1d6"
+                        },
+                        "target": "party"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         }
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/adventures/validate",
+      "body": {
+        "kind": "adventure",
+        "schema_version": 4,
+        "engine_version": "2.4.0",
+        "payload": {
+          "name": "The Old Well",
+          "description": "Something is living at the bottom of the village well.",
+          "hooks": [
+            "The miller pays 50 gp to whoever clears the well."
+          ],
+          "town": {
+            "name": "Millbrook",
+            "description": "A village of forty houses beside a mill pond."
+          },
+          "dungeons": [
+            {
+              "id": "well",
+              "name": "The Old Well",
+              "levels": [
+                {
+                  "number": 1,
+                  "width": 2,
+                  "height": 1,
+                  "entrance": [
+                    0,
+                    0
+                  ],
+                  "edges": {
+                    "1,0:west": {
+                      "kind": "open"
+                    }
+                  },
+                  "areas": [
+                    {
+                      "id": "cistern",
+                      "name": "Cistern",
+                      "description": "A flooded chamber. Two giant rats nest on a ledge.",
+                      "cells": [
+                        [
+                          1,
+                          0
+                        ]
+                      ],
+                      "encounter": {
+                        "monsters": [
+                          {
+                            "template_id": "giant_rat",
+                            "count_fixed": 2
+                          }
+                        ]
+                      },
+                      "trap": {
+                        "kind": "room",
+                        "trigger": "enter",
+                        "effect": {
+                          "damage_dice": "1d6"
+                        },
+                        "target": "party"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "status": 200,
+      "response": {
+        "valid": true,
+        "adventure": {
+          "name": "The Old Well",
+          "description": "Something is living at the bottom of the village well.",
+          "hooks": [
+            "The miller pays 50 gp to whoever clears the well."
+          ],
+          "party": null,
+          "town": {
+            "name": "Millbrook",
+            "description": "A village of forty houses beside a mill pond."
+          },
+          "dungeons": [
+            {
+              "id": "well",
+              "name": "The Old Well"
+            }
+          ],
+          "id": null,
+          "builtin": false,
+          "created_at": null
+        },
+        "unknown_fields": [
+          {
+            "path": [
+              "dungeons",
+              0,
+              "levels",
+              0,
+              "areas",
+              0,
+              "trap",
+              "target"
+            ],
+            "model": "TrapSpec",
+            "location": "dungeons[0].levels[0].areas[0].trap.target"
+          }
+        ],
+        "unknown_field_count": 1
       }
     }
   },
@@ -5211,7 +5402,9 @@
       "response": {
         "valid": false,
         "code": "content_invalid",
-        "detail": "adventure validation failed:\nwell level 1: area 'cistern' references unknown monster 'rat_giant'"
+        "detail": "adventure validation failed:\nwell level 1: area 'cistern' references unknown monster 'rat_giant'",
+        "unknown_fields": [],
+        "unknown_field_count": 0
       }
     }
   },
@@ -5362,9 +5555,11 @@
             "name": "The Old Well"
           }
         ],
-        "id": "adv_JwNmSwxHI9Rh60wgvBgx5A",
+        "id": "adv_nhtvmKHMTQAMOCAspDdhnQ",
         "builtin": false,
-        "created_at": "2026-12-04T20:53:29Z"
+        "created_at": "2026-12-04T21:24:08Z",
+        "unknown_fields": [],
+        "unknown_field_count": 0
       }
     }
   },
