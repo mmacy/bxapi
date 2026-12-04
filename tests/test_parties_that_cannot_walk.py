@@ -1,6 +1,7 @@
 from typing import Any
 
 from fastapi.testclient import TestClient
+from osrlib.core.ruleset import Ruleset
 
 from .scenario import Scenario
 from .test_sessions import EAST, ENTER, WEST, character_at
@@ -92,3 +93,71 @@ def test_a_party_with_no_living_member_cannot_move_in_town_or_underground(
         refused = play.refuse(command, "exploration.move.cannot_move")
         assert refused["rejections"][0]["params"] == {"reason": "no_living_member"}
     assert play.view()["can_travel_to_town"] is False
+
+
+def test_a_party_with_an_entangled_member_cannot_walk_and_names_the_member(
+    player: TestClient, referee: TestClient
+) -> None:
+    play = pair(player, referee)
+    hild, _ = play.members
+    play.play(ENTER, condition(hild, "entangled"))
+    assert play.view()["can_travel_to_town"] is False
+    for command in (EAST, STAIRS, TOWN):
+        refused = play.refuse(command, "exploration.move.cannot_move")
+        assert refused["rejections"][0]["params"] == {"character": hild}
+
+
+def test_a_member_weakened_by_raise_dead_cannot_walk_with_significant_treasure_under_basic_encumbrance(
+    player: TestClient, referee: TestClient
+) -> None:
+    play = pair(player, referee)
+    hild, _ = play.members
+    play.play(ENTER, condition(hild, "weakened"))
+    view = play.view()
+    assert (view["party"][0]["movement_rate_feet"], view["can_travel_to_town"]) == (60, True)
+
+    play.play({"command_type": "set_carrying_treasure", "character_id": hild, "carrying": True})
+    view = play.view()
+    assert (view["party"][0]["movement_rate_feet"], view["can_travel_to_town"]) == (0, False)
+    for command in (EAST, TOWN):
+        refused = play.refuse(command, "exploration.move.cannot_move")
+        assert refused["rejections"][0]["params"] == {"reason": "overloaded"}
+
+    # The same load is nothing to a member who isn't weakened.
+    play.play({"command_type": "clear_member_condition", "character_id": hild, "condition": "weakened"})
+    assert play.view()["can_travel_to_town"] is True
+    play.play(EAST)
+
+
+def test_a_member_weakened_by_raise_dead_cannot_walk_with_more_than_800_coins_under_detailed_encumbrance(
+    player: TestClient, referee: TestClient
+) -> None:
+    play = Scenario(
+        player,
+        referee,
+        [character_at("Hild", "fighter", 3), character_at("Bran", "fighter", 3)],
+        seed=13,
+        ruleset=Ruleset(encumbrance="detailed"),
+    )
+    hild, _ = play.members
+    play.play(ENTER, condition(hild, "weakened"))
+    encumbrance = play.view()["party"][0]["encumbrance"]
+    assert (encumbrance["mode"], encumbrance["max_load_coins"]) == ("detailed", 800)
+
+    def coins(amount: int) -> dict[str, Any]:
+        return {"command_type": "grant_coins", "character_id": hild, "coins": {"gp": amount}}
+
+    play.play(coins(700))
+    view = play.view()
+    assert (view["party"][0]["encumbrance"]["carried_coins"], view["party"][0]["movement_rate_feet"]) == (700, 30)
+    play.play(EAST, WEST, coins(200))
+    view = play.view()
+    assert (view["party"][0]["encumbrance"]["carried_coins"], view["party"][0]["movement_rate_feet"]) == (900, 0)
+    assert view["can_travel_to_town"] is False
+    refused = play.refuse(EAST, "exploration.move.cannot_move")
+    assert refused["rejections"][0]["params"] == {"reason": "overloaded"}
+
+    # Lifting the weakness lifts the lower limit with it.
+    play.play({"command_type": "clear_member_condition", "character_id": hild, "condition": "weakened"})
+    view = play.view()
+    assert (view["party"][0]["encumbrance"]["max_load_coins"], view["can_travel_to_town"]) == (1600, True)

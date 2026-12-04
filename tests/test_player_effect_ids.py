@@ -18,14 +18,14 @@ GOBLINS = {
 
 
 def caster() -> Any:
-    """Return a fifth-level magic-user with *sleep* and *dispel magic* memorized."""
+    """Return a fifth-level magic-user with *sleep*, *invisibility*, and *dispel magic* memorized."""
     wren = character_at("Wren", "magic_user", 5)
-    wren.spell_book = ("sleep", "dispel_magic")
+    wren.spell_book = ("sleep", "invisibility", "dispel_magic")
     memorize_spells(
         wren,
         load_classes().get("magic_user"),
         load_spells(),
-        [MemorizedSpell(spell_id="sleep"), MemorizedSpell(spell_id="dispel_magic")],
+        [MemorizedSpell(spell_id=spell_id) for spell_id in ("sleep", "invisibility", "dispel_magic")],
     )
     return wren
 
@@ -73,15 +73,29 @@ def test_effects_the_players_never_saw_do_not_count_in_their_effect_ids(
     referee_copies = [event for event in conditions(play.log(referee=True)) if event["target_id"] == hild]
     assert [event["player_effect_id"] for event in referee_copies] == [event["effect_id"] for event in gained]
 
-    # A dispel's event lists the effects it ended by player id too, and the referee's copy has both lists.
-    dispel = {**sleep, "spell_id": "dispel_magic", "spell_mode": "dispel"}
-    play.accept(battle_round({"character_id": hild, "action": "hold"}, dispel), referee_events=True)
+    # A dispel's event lists the effects it ended by player id too, and the referee's copy has both lists. The dispel
+    # here ends an effect that the players saw, *invisibility* on Hild, and leaves the sleeping goblins alone.
+    hold = {"character_id": hild, "action": "hold"}
+    invisibility = {
+        "character_id": wren,
+        "action": "cast",
+        "spell_id": "invisibility",
+        "spell_mode": "invisibility",
+        "targets": [hild],
+    }
+    play.accept(battle_round(hold, invisibility), referee_events=True)
+    [made] = [event for event in conditions(play.log()) if event["condition"] == "invisible"]
+    assert made["effect_id"] == "player-effect-0003"
+    dispel = {"character_id": wren, "action": "cast", "spell_id": "dispel_magic", "spell_mode": "dispel"}
+    play.accept(battle_round(hold, dispel), referee_events=True)
     [shown] = conditions(play.log(), "magic_dispelled")
     [truth] = conditions(play.log(referee=True), "magic_dispelled")
-    assert truth["released_effect_ids"] == ["effect-0001", "effect-0002", "effect-0003"]
+    assert truth["released_effect_ids"] == ["effect-0006"]
+    assert truth["released_player_effect_ids"] == ["player-effect-0003"]
     assert shown["released_effect_ids"] == truth["released_player_effect_ids"]
-    assert all(effect_id.startswith("player-effect-") for effect_id in shown["released_effect_ids"])
     assert shown["released_player_effect_ids"] == shown["surviving_player_effect_ids"] == []
+    [lifted] = [event for event in conditions(play.log(), "condition_removed") if event["condition"] == "invisible"]
+    assert lifted["effect_id"] == "player-effect-0003"
 
     # The view's effects name no effect id, so nothing there can disagree with an event.
     for effect in play.view()["effects"]:

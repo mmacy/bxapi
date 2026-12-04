@@ -9,6 +9,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 from osrlib.core.character import Character, party_to_document
 from osrlib.core.events import Visibility
+from osrlib.core.ruleset import Ruleset
 from osrlib.crawl.adventure import Adventure
 
 from bxapi.adventures import adventure_document
@@ -40,15 +41,21 @@ class Scenario:
         *,
         adventure: Adventure = BARROW,
         seed: int = SEED,
+        ruleset: Ruleset | None = None,
     ) -> None:
         self.player = player
         self.referee = referee
-        self.oracle = Oracle([member.model_copy(deep=True) for member in party], adventure=adventure, seed=seed)
+        self.oracle = Oracle(
+            [member.model_copy(deep=True) for member in party], adventure=adventure, seed=seed, ruleset=ruleset
+        )
         if adventure is BARROW:
             adventure_id = BARROW_ID
         else:
             adventure_id = ok(referee.post("/v1/adventures", json=adventure_document(adventure)), 201)["id"]
-        self.id = start(referee, adventure_id=adventure_id, party_document=party_to_document(party), seed=seed)["id"]
+        fields = {"ruleset": ruleset.model_dump(mode="json")} if ruleset is not None else {}
+        self.id = start(
+            referee, adventure_id=adventure_id, party_document=party_to_document(party), seed=seed, **fields
+        )["id"]
         self.members = [member.id for member in self.oracle.game.party.members if member.id is not None]
 
     def send(self, command: dict[str, Any], *, referee_events: bool = False, **params: Any) -> dict[str, Any]:
