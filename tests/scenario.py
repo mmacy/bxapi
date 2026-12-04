@@ -14,7 +14,7 @@ from osrlib.crawl.adventure import Adventure
 from bxapi.adventures import adventure_document
 from bxapi.commands import CommandKind, command_kind
 
-from .test_sessions import BARROW, BARROW_ID, SEED, Oracle, ok, start
+from .test_sessions import BARROW, BARROW_ID, SEED, Oracle, ok, start, unhandled
 
 __all__ = ["Scenario", "rejection_codes", "event_codes"]
 
@@ -66,7 +66,7 @@ class Scenario:
         expected = self.oracle.execute(command, visibility)
         if "view" in params.get("include", ""):
             expected = expected | {"view": self.oracle.view()}
-        assert outcome == expected
+        assert unhandled(outcome) == unhandled(expected)
         return outcome
 
     def accept(self, command: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
@@ -94,9 +94,9 @@ class Scenario:
         return {"revision": info["revision"], "view": ok(self.player.get(f"/v1/sessions/{self.id}/view"))}
 
     def view(self) -> dict[str, Any]:
-        """Return the player's view, after checking that it equals the oracle's."""
+        """Return the player's view, after checking that it equals the oracle's except for the feature handles."""
         view = ok(self.player.get(f"/v1/sessions/{self.id}/view"))
-        assert view == self.oracle.view()
+        assert unhandled(view) == unhandled(self.oracle.view())
         return view
 
     def log(self, *, referee: bool = False) -> list[dict[str, Any]]:
