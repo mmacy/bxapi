@@ -238,6 +238,8 @@ The output blocks below format and abbreviate the server's compact JSON with `..
          {"id": "character-0003", "name": "Wren", "current_hp": 3, "max_hp": 3, ...}
        ],
        "location": {"kind": "dungeon", "dungeon_id": "barrow", "level_number": 1, "position": [2, 0], "facing": "east"},
+       "hour": 8,
+       "daytime": true,
        "explored": [{"dungeon_id": "barrow", "level_number": 1, "cells": [[0, 0], [1, 0], [2, 0]], "edges": {...}}],
        "encounter": {
          "groups": [{"id": "group-0001", "label": "goblin", "label_plural": "goblins", "family_id": "goblin", "count": 2, "distance_feet": 20, "fled": false, ...}],
@@ -253,7 +255,7 @@ The output blocks below format and abbreviate the server's compact JSON with `..
    }
    ```
 
-   You can also fetch the player view separately at any time with [`GET /v1/sessions/{session_id}/view`](https://mmacy.github.io/bxapi/reference/endpoint/sessions#operation-get_player_view). Check `mode` in your response before continuing: most runs enter `encounter` mode (where the party can `parley`, `evade`, `engage_battle`, or `wait`), whereas an immediate monster attack or surprise roll can transition directly into `battle` mode (or even end a short fight).
+   You can also fetch the player view separately at any time with [`GET /v1/sessions/{session_id}/view`](https://mmacy.github.io/bxapi/reference/endpoint/sessions#operation-get_player_view). Check `mode` in your response before continuing: most runs enter `encounter` mode (where the party can `parley`, `evade`, `engage_battle`, or `wait`), whereas an immediate monster attack or surprise roll can transition directly into `battle` mode (or even end a short fight). `hour` and `daytime` give the time of day, which starts at 8 in the barrow and moves with the game clock. The barrow's levels are dark at every hour, but a level whose `light` is `"open_sky"` is lit only by day, and the players get a `light` event when dawn or dusk passes there.
 
 ## Fight a battle round
 
@@ -312,7 +314,7 @@ The output blocks below format and abbreviate the server's compact JSON with `..
    }
    ```
 
-   If any party member drops to `0` hit points, they gain the `dead` condition and drop out of the next round's `declarers`, so always read `view.encounter.declarers` before building the next round's declarations. If a monster group fails a morale check (`battle.side.fled`), it retreats each round, but `fled` stays `false` until it is more than 120 feet from every living party member. Once `fled` becomes `true`, osrlib refuses declarations targeting that group with `battle.declaration.unknown_group`.
+   If any party member drops to `0` hit points, they gain the `dead` condition and drop out of the next round's `declarers`, so always read `view.encounter.declarers` before building the next round's declarations. The death's `condition_gained` event has `target_dead` set to `true`. An event about a monster group, such as a `group_moved` event, whose line reads like "The 2 goblins (group-0001) are now 5' away.", has the group's `label`, `label_plural`, and `count` after the event, so a client can update its board from the events alone. If a monster group fails a morale check (`battle.side.fled`), it retreats each round, but `fled` stays `false` until it is more than 120 feet from every living party member. Once `fled` becomes `true`, osrlib refuses declarations targeting that group with `battle.declaration.unknown_group`.
 
 ## Save and restore
 

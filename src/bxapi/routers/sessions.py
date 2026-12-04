@@ -807,6 +807,12 @@ def send_command(
       built-in class casts gets the same rejection, such as a spell an adventure adds on a list only a custom class
       uses, or a 6th-level cleric spell. osrlib reads a scroll at the lowest level at which a built-in class casts
       its spell, so a custom class that casts from the spell's list gets the rejection too.
+      A read of an unidentified scroll is accepted and takes the round. A member who can't use its script gets an
+      `item_used` event at `items.scroll.unusable`, and the scroll stays unidentified. A read that names a spell the
+      scroll doesn't hold, or a usage or targets the spell can't take, identifies the scroll, casts nothing, and
+      reports `items.scroll.misread`. An unidentified magic item that isn't a potion, scroll, rod, staff, or wand
+      reports `items.item.no_effect`, unless it's a sword that gives light. A blind member's read of any scroll gets
+      `items.scroll.reader_blind`.
     - **Battle rounds (`resolve_battle_round`):** Include exactly one `BattleDeclaration` in `declarations` for each
       member ID in `encounter.declarers`. Pass `target_group_id` from `encounter.groups[i].id` (such as
       `"group-0001"`) for `attack`, `close`, thrown splash items, and spells whose usage has a `target_group` of
@@ -829,6 +835,9 @@ def send_command(
       as the one ID in `targets` of a `damage` spell. Under the `individual_initiative` ruleset option, read the
       order of play from the `initiative_rolled` event's `order`, because two entries can have the same `total` and
       a roll-off settles the tie. A participant with a fixed place is in the event's `fixed` instead of `entries`.
+      An afraid member can only retreat, and osrlib refuses their other declarations with
+      `battle.declaration.member_afraid`. Declare `action` `"wake"` with the sleeper as the one ID in `targets` to
+      shake awake a member whom a *sleep* spell put to sleep.
     - **Treasure caches (`inspect_treasure`, `remove_treasure_trap`, `take_treasure`):** Pass a handle from the
       player view's `features_here` as `feature_id`. The list has the `explored[i].features[j].id` of each treasure
       cache the party can reach from where it stands. osrlib refuses a cache whose `guarded` is `true` with
@@ -836,6 +845,20 @@ def send_command(
       tool reads the same handle from `feature_handles` in the referee view. osrlib also accepts the feature's
       authored ID from the adventure document, a legacy form, and resolves either form only among the features at
       the party's location.
+    - **Waking a sleeper (`wake_member`):** Pass the member who acts as `character_id` and the sleeper as
+      `target_id`. The player view's `wake_member_rejections`, keyed by the sleeper and then by the waker, gives the
+      rejections each pair would get. Only a sleep from a *sleep* spell ends this way, and another sleep, such as a
+      referee's `asleep`, gets `exploration.wake.not_enchanted`. The outcome has a `sleeper_woken` event.
+    - **Members who won't act:** Outside a battle, a confused member gets `session.command.member_confused` from a
+      command in which they act, such as `give_items`, `light_source`, or `wake_member`. While an encounter is open,
+      an afraid member gets `session.command.member_afraid` from `give_items`, `take_items`, `use_item`, `parley`,
+      `turn_undead`, and `wake_member`. A thief weakened by *raise dead* or a referee's `weakened` gets
+      `session.command.member_weakened` from `pick_lock`, `inspect_treasure`, and `remove_treasure_trap`. The player
+      view's rejection maps give the same answers.
+    - **Referee dice (`grant_coins`, `damage_member`, `heal_member`):** Send a fixed `coins` or `amount`, or a dice
+      expression in `coins_dice` (with a `denomination`) or `amount_dice`, and exactly one of the two. A command
+      with both or neither gets 422 `validation_error`. The dice form's outcome starts with a `dice_rolled` event
+      that has referee visibility. `heal_member`'s `healing_source` is `"magical"`, the default, or `"natural"`.
 
     When osrlib refuses a command under the B/X rules, this operation still returns HTTP 200 with `accepted` set to
     `false` and rule `rejections`, leaving the session and `revision` unchanged. When accepted, the server persists
@@ -848,6 +871,12 @@ def send_command(
     `trap_ref`. Read the opaque handles and ids beside them instead: `area_handle` and `feature_id` on a `trap`
     event, `finds` on a `search_completed` event, and `family_id` and `group_id` on a `monster_defeated` event. With
     `referee` visibility, every event is as osrlib emitted it.
+
+    An event about a monster group, such as `group_moved`, has the group's label and count after the event (`label`,
+    `label_plural`, and `count`, or `group_label`, `group_label_plural`, and `group_count`), as `encounter.groups`
+    shows them, so read a group's count from its latest event. A `condition_gained` or `condition_removed` event's
+    `target_dead` and `target_petrified` give the target's state after the change. The death of a creature whose
+    template `appears_as` another sends the players a `monster_revealed` event with its true family and names.
 
     To retry safely after a lost connection or timeout, send an `Idempotency-Key` header (which replays the original
     `CommandOutcome`) or pass `expected_revision` (which returns 409 `revision_conflict` if the first attempt
@@ -1088,6 +1117,12 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
     Key fields for rendering a client UI:
 
     - `mode`: current session mode, which governs legal commands (`GET /v1/sessions/{session_id}/commands`).
+    - `hour` and `daytime`: the hour of the day, 0 to 23, and whether it's day by the adventure's `dawn_hour` and
+      `dusk_hour`. A level in `explored` whose `light` is `"open_sky"` is lit by day and dark at night, and the
+      players get a `light` event at `exploration.light.dawn` or `exploration.light.dusk` when the hour passes one
+      there.
+    - `effects`: each member's effects. A light from a carried item has `light_source` (`"torch"`, `"lantern"`, or
+      `"sword"`), and a torch's `in_hand` is `true` when a battle `attack` that names no weapon swings it.
     - `location`: `kind` is `"town"` in town, or `"dungeon"` with `dungeon_id`, `level_number`, `[x, y]` `position`,
       and `facing`.
     - `party`: party members in marching order, with in-session `id` (such as `"character-0001"`, passed as
@@ -1131,9 +1166,15 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       stands open with no lock has `exploration.lock.not_locked` at once. A failed pick
       has a `door` event at `exploration.door.pick_failed`, and a pick at a wizard lock the party knows of gets
       `exploration.lock.wizard_locked`.
+      The codes also include `session.command.member_confused` for a confused member and
+      `session.command.member_weakened` for a weakened thief's pick, inspection, or removal.
     - `take_items_rejections`: the rejections a `take_items` would get now, keyed by the member whose goods are
       taken and then by the member who takes them. Offer a member's goods to another member when the list is
       empty. The taker has to be able to act, and the source has to be dead, paralysed, or asleep.
+    - `wake_member_rejections`: the rejections a `wake_member` would get now, keyed by the sleeper and then by the
+      member who wakes them, in `town`, `exploring`, and `encounter` mode, and empty in the other modes. A member
+      who isn't asleep gets `exploration.wake.not_asleep`, and one whose sleep doesn't come from a *sleep* spell
+      gets `exploration.wake.not_enchanted`.
     - `party_columns`, `rank_width`, and `party_columns_rejections`: the party's `set_party_columns` setting
       (`null` when the space decides), how many members stand side by side in each rank, and the rejections a
       `set_party_columns` with each value would get now, keyed `"none"`, `"1"`, `"2"`, and so on.
@@ -1176,11 +1217,12 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       that the creature is asleep, paralysed, or turned to stone. A group that no member can see has empty
       `visible_conditions` and `condition_counts`. Use an `"alive"` member's `id` in `targets` for a `single` or
       `up_to_n` spell or scroll, or for an `attack`. `turn_undead_rejections` gives, for each member, the
-      rejections a turning by that member would get now. `ranks` lists every row of living members toward the
-      nearest group, nearest row
-      first, each row in marching order, and its first row is `front_rank`. To find catalog templates matching a
-      group's `family_id`, search `GET /v1/rules/monsters` with `q` and check `family_id` on
-      `GET /v1/rules/monsters/{monster_id}`. In
+      rejections a turning by that member would get now. `engage_rejections` gives the rejections an
+      `engage_battle` would get now, such as `encounter.engage.nobody_able_to_act`. A group of a disguised creature
+      shows the `label`, `family_id`, and `categories` of the template it appears as until the creature dies.
+      `ranks` lists every row of living members toward the nearest group, nearest row first, each row in marching
+      order, and its first row is `front_rank`. To find catalog templates matching a group's `family_id`, search
+      `GET /v1/rules/monsters` with `q` and check `family_id` on `GET /v1/rules/monsters/{monster_id}`. In
       `encounter` mode, `evade_rejections` maps each `evade` `drop` value (`"none"`, `"treasure"`, and `"food"`) to
       the rejections the session would give that `evade` now, and an empty list means it would accept it. Read it to
       enable or disable each choice of a flee menu, and show the reason, such as
@@ -1344,12 +1386,18 @@ def get_referee_view(request: Request, principal: RefereePrincipal, session_id: 
 
     Acquires the session lock to return a consistent snapshot containing the full embedded adventure, all spawned
     monsters with hit points and group `monster_ids`, active effects, trigger flags, `command_log`, and `event_log`.
-    The view omits the master seed, RNG state, and secret feature-handle key. `feature_handles` maps each feature
-    to the `feature:` ID the player view shows for it, keyed `"{dungeon}:{level}:{feature id}"` for an authored
-    feature and by cache ID for a generated cache. Use the view to power a referee dashboard or
-    choose referee commands for `POST /v1/sessions/{session_id}/commands`. To create a restorable snapshot or export
-    the master seed and feature-handle key, call `POST /v1/sessions/{session_id}/saves` and
-    `GET /v1/saves/{save_id}/document` instead.
+    The view omits the master seed, RNG state, and secret feature-handle key. `feature_handles` maps each feature to
+    the `feature:` ID the player view shows for it, keyed `"{dungeon}:{level}:{feature id}"` for an authored feature
+    and by cache ID for a generated cache. Use the view to power a referee dashboard or choose referee commands for
+    `POST /v1/sessions/{session_id}/commands`. To create a restorable snapshot or export the master seed and
+    feature-handle key, call `POST /v1/sessions/{session_id}/saves` and `GET /v1/saves/{save_id}/document` instead.
+
+    `clear_member_condition_rejections` gives, for each member and each condition the member has that a referee can
+    set, the rejections a `clear_member_condition` would get. An empty list means the clear ends the referee's
+    effect, and `party.condition.not_set` with the `reason` `"other_cause"` means that only another cause, such as a
+    *sleep* spell, gives the member the condition. `GET /v1/rules/commands/set_member_condition` lists the
+    conditions a referee can set in its schema's `condition` enum. `dungeon_state.trap_beliefs` has what the party
+    believes of a trap after a `set_trap_state` that it didn't witness.
     """
     return _sessions(request).read(principal.client, session_id, build_referee_view)
 
