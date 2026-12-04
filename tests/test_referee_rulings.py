@@ -78,10 +78,8 @@ def test_a_dice_ruling_rolls_where_only_a_referee_sees(player: TestClient, refer
         outcome = send(referee, session_id, command, visibility="referee")
         assert outcome == oracle.execute(command, Visibility.REFEREE)
         rolled = outcome["events"][0]
-        assert (rolled["event_type"], rolled["expression"]) == (
-            "dice_rolled",
-            command[next(k for k in command if k.endswith("_dice"))],
-        )
+        assert rolled["event_type"] == "dice_rolled"
+        assert rolled["expression"] == command.get("coins_dice", command.get("amount_dice"))
         assert outcome["messages"][0].startswith(f"Referee rolls {rolled['expression']}:")
     log = ok(player.get(f"/v1/sessions/{session_id}/events", params={"limit": 500}))["events"]
     assert log == [event.model_dump(mode="json") for event in oracle.log()]

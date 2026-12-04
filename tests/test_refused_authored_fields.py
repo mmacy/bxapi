@@ -53,6 +53,10 @@ ADVENTURES_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
         consequence({"command_type": "grant_coins", "character_id": "@first", "coins_dice": "1d4-4"}),
         "can roll at most 0",
     ),
+    "dice that can roll above the limit": (
+        consequence({"command_type": "heal_member", "character_id": "@first", "amount_dice": "11d100"}),
+        "can roll 1100, and the healing is at most 1,000",
+    ),
     "dice with both forms": (
         consequence({"command_type": "damage_member", "character_id": "@first", "amount": 1, "amount_dice": "1d4"}),
         "exactly one of amount or amount_dice",
