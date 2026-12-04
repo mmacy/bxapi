@@ -130,3 +130,17 @@ def test_a_scroll_spell_that_kills_the_last_monster_outside_a_battle_wins_the_en
     assert ended(outcome) == ["victory"]
     assert defeated(play) == [("slain", 5)]
     assert play.view()["mode"] == "exploring"
+
+
+def test_a_turning_that_turns_every_monster_ends_the_encounter_outside_a_battle(
+    player: TestClient, referee: TestClient
+) -> None:
+    play = Scenario(player, referee, [character_at("Hild", "fighter", 3), character_at("Cleric", "cleric", 3)], seed=2)
+    cleric = play.members[1]
+    play.play(ENTER, EAST, GOBLINS | {"template_id": "zombie"})
+    outcome = play.accept({"command_type": "turn_undead", "character_id": cleric})
+    # Turning ends the encounter on the spot. No group gets away later, so no event says that one escaped.
+    assert ended(outcome) == ["turned"]
+    assert "monster_escaped" not in {event["event_type"] for event in outcome["events"]}
+    assert [record[0] for record in defeated(play)] == ["routed", "routed"]
+    assert play.view()["mode"] == "exploring"

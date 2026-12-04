@@ -812,7 +812,24 @@ def send_command(
       scroll doesn't hold, or a usage or targets the spell can't take, identifies the scroll, casts nothing, and
       reports `items.scroll.misread`. An unidentified magic item that isn't a potion, scroll, rod, staff, or wand
       reports `items.item.no_effect`, unless it's a sword that gives light. A blind member's read of any scroll gets
-      `items.scroll.reader_blind`.
+      `items.scroll.reader_blind`. An unidentified rod, staff, or wand that the member can't work is accepted the
+      same way, costs the round or the member's action with no charge spent, and reports `items.device.unusable`.
+      Set `reversed` to `true`, here and on a battle `use_item` or `cast` declaration, to use the reverse of a
+      reversible spell, with the reverse's usage key as `mode` or `spell_mode`. osrlib refuses a spell with no
+      reverse with `magic.cast.not_reversible`.
+    - **Fleeing through a door (`evade`):** Set `through` to the direction of an open door from the party's cell.
+      Add `spike` set to `true` to wedge the door with an iron spike, or `door_spell` (`"hold_portal"` or
+      `"wizard_lock"`) with the `caster_id` of a member who has it memorized. osrlib refuses a direction with no
+      door with `exploration.door.no_door`, a shut door with `encounter.evade.door_shut`, a door that is already
+      wedged with `exploration.door.wedged`, a `spike` with no iron spikes in the party with
+      `exploration.door.no_spike`, and a `door_spell` that holds or locks no door with
+      `encounter.evade.not_a_door_spell`.
+    - **Ammunition (`attack` declarations):** A shot uses up one unit, and a shot that fizzles uses none. Leave
+      `ammunition_id` out to fire the plain ammunition for the weapon, or set it to a catalog id or an enchanted
+      stack's instance id. osrlib refuses a missing supply with `battle.declaration.no_ammunition`, an id that
+      isn't ammunition with `battle.declaration.not_ammunition`, an id the member doesn't carry with
+      `battle.declaration.ammunition_not_carried`, and ammunition the weapon can't fire with
+      `combat.attack.wrong_ammunition`.
     - **Battle rounds (`resolve_battle_round`):** Include exactly one `BattleDeclaration` in `declarations` for each
       member ID in `encounter.declarers`. Pass `target_group_id` from `encounter.groups[i].id` (such as
       `"group-0001"`) for `attack`, `close`, thrown splash items, and spells whose usage has a `target_group` of
@@ -859,6 +876,8 @@ def send_command(
       expression in `coins_dice` (with a `denomination`) or `amount_dice`, and exactly one of the two. A command
       with both or neither gets 422 `validation_error`. The dice form's outcome starts with a `dice_rolled` event
       that has referee visibility. `heal_member`'s `healing_source` is `"magical"`, the default, or `"natural"`.
+      `advance_time` takes the same choice between `n` and `n_dice`, a dice expression such as `"1d4"` for the
+      number of `unit`s, with the same 422, and its `dice_rolled` event comes first.
 
     When osrlib refuses a command under the B/X rules, this operation still returns HTTP 200 with `accepted` set to
     `false` and rule `rejections`, leaving the session and `revision` unchanged. When accepted, the server persists
@@ -1130,9 +1149,14 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       `movement_rate_feet`, `encumbrance`, and `thief_skills`. Combat stats include bonuses and curses from worn
       unidentified magic items while `inventory` masks unidentified names (such as `"a shield with a faint aura"`).
       An identified spell scroll's `inventory` entry has `spells`, the spells left on it in the order `use_item`
-      reads them, to offer as `use_item`'s `spell_id`.
+      reads them, to offer as `use_item`'s `spell_id`. A revealed curse sets an item's `cursed`, and `stuck` is
+      `true` while it binds the bearer, so `unequip_item`, `drop_items`, `give_items`, and `take_items` refuse it
+      with `items.curse.stuck`. An ammunition entry's `template.fired_by` lists the weapons that fire it, and an
+      enchanted stack shows `base_item_id` and `fired_by` before the party identifies it.
     - `dungeons`: IDs and names of dungeons the party has entered. `can_travel_to_town` states whether
-      `travel_to_town` is currently usable from the party's position.
+      `travel_to_town` is currently usable from the party's position. It's `false` for a party that can't walk,
+      such as an overloaded one, and `exploration.move.cannot_move` refuses the step, the stairs, the trip, and
+      the start into a dungeon.
     - `explored`: the party's known map for each level. Each entry includes mapped `cells` and `edges`, entered
       `areas` with their names, descriptions, and walked cells, visible `features` with opaque `feature:` IDs,
       known `transitions` without destinations or gates, and `entrance` when that cell is known. A feature's

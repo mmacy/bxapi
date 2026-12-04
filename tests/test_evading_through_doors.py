@@ -123,3 +123,53 @@ def test_a_flight_the_models_cannot_build_is_a_validation_error(player: TestClie
         assert found["errors"][0]["loc"] == ["body", "evade"]
     assert play.snapshot() == before
     assert ok(player.get(f"/v1/sessions/{play.id}"))["revision"] == before["revision"]
+
+
+def test_a_party_cannot_flee_through_a_door_that_is_already_wedged_open(
+    player: TestClient, referee: TestClient
+) -> None:
+    wren = caster_with_door_spells()
+    play = Scenario(player, referee, [character_at("Hild", "fighter", 3), wren], adventure=DOORED, seed=13)
+    hild, _ = play.members
+    play.play(
+        ENTER,
+        OPEN_EAST,
+        EAST,
+        {"command_type": "grant_item", "character_id": hild, "item_id": "iron_spikes"},
+        {"command_type": "wedge_door", "direction": "west"},
+        WOLVES,
+    )
+    assert (edge(play.view())["door_open"], edge(play.view())["door_wedged"]) == (True, True)
+    for flight in ({}, {"spike": True}):
+        play.refuse({"command_type": "evade", "through": "west"} | flight, "exploration.door.wedged")
+
+
+def test_a_pursuer_with_far_more_hit_dice_than_the_caster_breaks_a_held_door(
+    player: TestClient, referee: TestClient
+) -> None:
+    play = Scenario(
+        player,
+        referee,
+        [character_at("Hild", "fighter", 3), caster_with_door_spells()],
+        adventure=DOORED,
+        seed=13,
+    )
+    # A griffon has 7 Hit Dice and the caster is third level, so the hold is no bar, and it flies faster than the party.
+    griffon = WOLVES | {"template_id": "griffon", "count_fixed": 1, "distance_feet": 400}
+    play.play(ENTER, OPEN_EAST, EAST, griffon)
+    _, wren = play.members
+    play.accept({"command_type": "evade", "through": "west", "door_spell": "hold_portal", "caster_id": wren})
+    assert edge(play.view())["door_held"] is True
+
+    broken = play.accept(WAIT, referee_events=True)
+    assert [event["code"] for event in broken["events"] if event["event_type"] == "door"] == [
+        "exploration.door.hold_broken",
+        "exploration.door.opened",
+    ]
+    hold = [event for event in broken["events"] if event["code"] == "exploration.door.hold_broken"]
+    assert [event["visibility"] for event in hold] == ["referee"]
+    # The players read that the door opened, and never what opened it.
+    shown = [event["code"] for event in play.log() if event["event_type"] == "door"]
+    assert shown[-1] == "exploration.door.opened" and "exploration.door.hold_broken" not in shown
+    view = play.view()
+    assert (view["mode"], edge(view)["door_held"]) == ("encounter", False)

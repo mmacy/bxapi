@@ -1,7 +1,7 @@
 from typing import Any
 
 from fastapi.testclient import TestClient
-from osrlib.core.ruleset import Ruleset
+from osrlib.core.ruleset import EncumbranceMode, Ruleset
 
 from .scenario import Scenario
 from .test_sessions import EAST, ENTER, WEST, character_at
@@ -137,7 +137,7 @@ def test_a_member_weakened_by_raise_dead_cannot_walk_with_more_than_800_coins_un
         referee,
         [character_at("Hild", "fighter", 3), character_at("Bran", "fighter", 3)],
         seed=13,
-        ruleset=Ruleset(encumbrance="detailed"),
+        ruleset=Ruleset(encumbrance=EncumbranceMode.DETAILED),
     )
     hild, _ = play.members
     play.play(ENTER, condition(hild, "weakened"))
@@ -161,3 +161,18 @@ def test_a_member_weakened_by_raise_dead_cannot_walk_with_more_than_800_coins_un
     play.play({"command_type": "clear_member_condition", "character_id": hild, "condition": "weakened"})
     view = play.view()
     assert (view["party"][0]["encumbrance"]["max_load_coins"], view["can_travel_to_town"]) == (1600, True)
+
+
+def test_cannot_move_names_the_paralysed_member_behind_a_statue_not_the_statue(
+    player: TestClient, referee: TestClient
+) -> None:
+    play = Scenario(
+        player,
+        referee,
+        [character_at("Hild", "fighter", 3), character_at("Bran", "fighter", 3), character_at("Cy", "fighter", 3)],
+        seed=13,
+    )
+    hild, bran, _ = play.members
+    play.play(ENTER, condition(hild, "petrified"), condition(bran, "paralysed"))
+    refused = play.refuse(EAST, "exploration.move.cannot_move")
+    assert refused["rejections"][0]["params"] == {"character": bran}

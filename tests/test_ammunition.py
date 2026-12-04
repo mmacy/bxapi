@@ -187,3 +187,92 @@ def test_a_shot_names_an_enchanted_stack(player: TestClient, referee: TestClient
         "arrows_plus_1",
         ["short_bow", "long_bow"],
     )
+
+
+def test_a_shot_at_a_group_that_is_gone_by_the_time_it_flies_uses_no_ammunition(
+    player: TestClient, referee: TestClient
+) -> None:
+    play = Scenario(player, referee, [character_at("Hild", "fighter", 3), character_at("Bran", "fighter", 3)], seed=13)
+    hild, bran = play.members
+    play.play(ENTER, EAST)
+    for member in (hild, bran):
+        for command in (
+            {"command_type": "grant_item", "character_id": member, "item_id": "short_bow"},
+            {"command_type": "equip_item", "character_id": member, "item_id": "short_bow"},
+            {"command_type": "grant_item", "character_id": member, "item_id": "arrows"},
+        ):
+            play.play(command)
+    goblin = OGRES | {"template_id": "goblin", "count_fixed": 1, "distance_feet": 60}
+    play.play(goblin, ENGAGE)
+
+    # Hild's arrow kills the only goblin, so Bran's shot, which flies after it, has no target and fizzles.
+    outcome = play.accept(battle_round({"character_id": hild} | SHOT, {"character_id": bran} | SHOT))
+    codes = event_codes(outcome)
+    assert ("death", "combat.death.died") in codes
+    [fizzled] = [event for event in outcome["events"] if event["event_type"] == "declaration_fizzled"]
+    assert (fizzled["code"], fizzled["reason"]) == ("battle.missile.fizzled", "battle.declaration.no_target")
+    view = play.view()
+    assert (units(view, 0), units(view, 1)) == ({}, {"arrows": 1})
+
+
+def test_an_attack_that_names_no_weapon_passes_over_a_bow_with_no_arrows(
+    player: TestClient, referee: TestClient
+) -> None:
+    play = Scenario(player, referee, [character_at("Hild", "fighter", 3), character_at("Bran", "fighter", 3)], seed=13)
+    hild, bran = play.members
+    play.play(ENTER, EAST)
+    for item_id in ("short_bow", "dagger"):
+        play.play({"command_type": "grant_item", "character_id": hild, "item_id": item_id})
+        play.play({"command_type": "equip_item", "character_id": hild, "item_id": item_id})
+    play.play({"command_type": "grant_item", "character_id": bran, "item_id": "short_bow"})
+    play.play({"command_type": "equip_item", "character_id": bran, "item_id": "short_bow"})
+    play.play(OGRES | {"template_id": "goblin", "count_fixed": 1, "distance_feet": 20}, ENGAGE)
+
+    # Bran has only the bow, so the shot is refused. Hild has a dagger as well, so the attack uses it.
+    play.refuse(
+        battle_round({"character_id": hild, "action": "hold"}, {"character_id": bran} | SHOT),
+        "battle.declaration.no_ammunition",
+    )
+    outcome = play.accept(battle_round({"character_id": hild} | SHOT, {"character_id": bran, "action": "hold"}))
+    [blow] = [
+        event for event in outcome["events"] if event["event_type"] == "attack_rolled" and event["attacker_id"] == hild
+    ]
+    assert blow["attack_name"] == "Dagger"
+
+
+def test_a_silver_tipped_arrow_harms_a_werewolf_and_a_plain_arrow_does_not(
+    player: TestClient, referee: TestClient
+) -> None:
+    results: dict[str, tuple[int, int]] = {}
+    for ammunition in ("arrows", "silver_tipped_arrow"):
+        play = Scenario(
+            player, referee, [character_at("Hild", "fighter", 3), character_at("Bran", "fighter", 3)], seed=13
+        )
+        hild, bran = play.members
+        play.play(ENTER, EAST)
+        for command in (
+            {"command_type": "grant_item", "character_id": hild, "item_id": "short_bow"},
+            {"command_type": "equip_item", "character_id": hild, "item_id": "short_bow"},
+            *[{"command_type": "grant_item", "character_id": hild, "item_id": ammunition}] * 8,
+            OGRES | {"template_id": "werewolf", "count_fixed": 1, "distance_feet": 150},
+            ENGAGE,
+        ):
+            play.play(command)
+        hits = damage = 0
+        for _ in range(6):
+            shot = {"character_id": hild} | SHOT | {"ammunition_id": ammunition}
+            outcome = play.accept(battle_round(shot, {"character_id": bran, "action": "hold"}))
+            hits += sum(
+                event["event_type"] == "attack_rolled"
+                and event["attacker_id"] == hild
+                and event["code"] == "combat.attack.hit"
+                for event in outcome["events"]
+            )
+            damage += sum(
+                event["event_type"] == "damage_dealt" and event["attacker_id"] == hild for event in outcome["events"]
+            )
+        results[ammunition] = (hits, damage)
+    plain_hits, plain_damage = results["arrows"]
+    silver_hits, silver_damage = results["silver_tipped_arrow"]
+    assert plain_hits > 0 and plain_damage == 0
+    assert silver_hits > 0 and silver_damage == silver_hits
