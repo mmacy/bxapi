@@ -93,15 +93,11 @@ def test_openapi_describes_osrlib_models_in_json_terms(client: TestClient) -> No
     assert '"move_party"' in move["command_type"]["description"]
     assert "never pass it" not in move["command_type"]["description"]
     assert move["source"]["description"].startswith("Referee only.")
-    # osrlib 2.18.0's heal_member redefines source as the kind of healing, so it keeps osrlib's description.
-    heal = schemas["HealMember"]["properties"]["source"]
-    assert heal["enum"] == ["magical", "natural"]
-    assert heal["description"].startswith("The kind of healing")
     commands = {command.__name__: schemas[command.__name__]["properties"] for command in ALL_COMMAND_CLASSES}
     described = {
         name for name, fields in commands.items() if fields["source"]["description"].startswith("Referee only.")
     }
-    assert set(commands) - described == {"HealMember"}
+    assert described == set(commands)
 
 
 def test_operation_ids_are_the_endpoint_names_and_unique(client: TestClient) -> None:

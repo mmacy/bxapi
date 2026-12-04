@@ -662,6 +662,30 @@ def test_a_player_cannot_send_a_referee_command(player: TestClient, referee: Tes
     assert send(referee, session["id"], command)["accepted"]
 
 
+GRANT_VALUABLE = {
+    "command_type": "grant_valuable",
+    "character_id": "character-0001",
+    "kind": "gem",
+    "name": "Blue stone",
+    "value_gp": 50,
+}
+SET_GROUP_MORALE = {"command_type": "set_group_morale", "group_id": "group-0001", "score": 12}
+
+
+@pytest.mark.parametrize("command", [GRANT_VALUABLE, SET_GROUP_MORALE])
+def test_a_player_cannot_send_the_referee_commands_of_osrlib_2_19(
+    player: TestClient, referee: TestClient, command: Any
+) -> None:
+    session_id = start(referee)["id"]
+    for step in (ENTER, EAST, EAST):
+        assert send(referee, session_id, step)["accepted"]
+    before = state(player, session_id)
+    refused = problem(player.post(f"/v1/sessions/{session_id}/commands", json=command), 403, "referee_command")
+    assert refused["command_type"] == command["command_type"]
+    assert state(player, session_id) == before
+    assert send(referee, session_id, command)["accepted"]
+
+
 def test_referee_events_go_only_to_a_referee_who_asks(player: TestClient, referee: TestClient) -> None:
     session = start(referee)
     oracle = Oracle(roll_characters())
@@ -1472,7 +1496,7 @@ def test_a_player_never_receives_a_trapped_areas_id(player: TestClient, referee:
         for event, message in zip(log["events"], log["messages"], strict=True)
         if "guard_room" in json.dumps(event) or "guard_room" in message
     ]
-    assert naming == [("location_entered", "The party enters area guard_room (level 1).")]
+    assert naming == [("location_entered", 'The party enters the area "Guard room" (level 1).')]
     as_referee = ok(referee.get(events, params={"visibility": "referee"}))["events"]
     [true_trap] = [event for event in as_referee if event["event_type"] == "trap"]
     assert true_trap == sprung | {"trap_ref": "barrow:1:guard_room"}
@@ -1628,6 +1652,9 @@ def test_only_a_referee_sets_a_command_source(player: TestClient, referee: TestC
     before = state(player, session["id"])
     forged = player.post(f"/v1/sessions/{session['id']}/commands", json=ENTER | {"source": "quest:the-idol"})
     problem(forged, 403, "referee_required")
+    # The server checks the command's kind before its source, so a referee command with a source is referee_command.
+    heal = {"command_type": "heal_member", "character_id": "character-0001", "amount": 1, "source": "dm-screen"}
+    problem(player.post(f"/v1/sessions/{session['id']}/commands", json=heal), 403, "referee_command")
     assert state(player, session["id"]) == before
     assert send(referee, session["id"], ENTER | {"source": "dm-screen"})["accepted"]
     logged = ok(referee.get(f"/v1/sessions/{session['id']}/referee-view"))["command_log"]
@@ -2281,7 +2308,13 @@ def test_a_guarded_cache_is_refused_until_the_area_is_resolved(player: TestClien
 
 REFEREE_COMMANDS_2_18 = [
     {"command_type": "damage_member", "character_id": "character-0001", "amount": 3},
-    {"command_type": "heal_member", "character_id": "character-0001", "amount": 1, "source": "natural"},
+    {
+        "command_type": "heal_member",
+        "character_id": "character-0001",
+        "amount": 1,
+        "healing_source": "natural",
+        "source": "dm-screen",
+    },
     {"command_type": "heal_member", "character_id": "character-0001", "amount": 1},
     {"command_type": "set_member_condition", "character_id": "character-0002", "condition": "paralysed", "rounds": 5},
     {"command_type": "clear_member_condition", "character_id": "character-0002", "condition": "paralysed"},
@@ -2334,10 +2367,13 @@ def test_the_referee_commands_of_osrlib_2_18(player: TestClient, referee: TestCl
     [hidden] = outcomes["set_hidden_state"]
     assert [rejection["code"] for rejection in hidden["rejections"]] == ["session.command.not_hidden"]
 
-    # In osrlib 2.18.0, heal_member's source is the kind of healing, which the command log records.
+    # heal_member's source is the issuer, as on every other command, and healing_source is the kind of healing.
     logged = ok(referee.get(f"/v1/sessions/{session_id}/referee-view"))["command_log"]
     heals = [entry for entry in logged if entry["command_type"] == "heal_member"]
-    assert [entry["source"] for entry in heals] == ["natural", "magical"]
+    assert [(entry["source"], entry["healing_source"]) for entry in heals] == [
+        ("dm-screen", "natural"),
+        (None, "magical"),
+    ]
     log = ok(player.get(f"/v1/sessions/{session_id}/events", params={"limit": 500}))["events"]
     assert [event["code"] for event in log] == [event.code for event in oracle.log()]
     assert {"area_resolved", "flag_set", "hit_points_reported"}.isdisjoint(event["event_type"] for event in log)
@@ -2415,15 +2451,63 @@ def test_a_player_never_receives_what_the_author_hides(player: TestClient, refer
     [fired] = [event for event in referee_view["event_log"] if event["event_type"] == "trigger_fired"]
     assert (fired["name"], fired["speaker"]) == ("The bones speak", "the bones")
 
+    # osrlib 2.19.0 to 2.21.0 add a morale ruling, a dice-form consequence's roll, the passing of dusk, the map of
+    # conditions a referee can clear, and effect ids that count only the effects the players have been shown.
+    paralyse = {"command_type": "set_member_condition", "character_id": "character-0002", "condition": "paralysed"}
+    rulings = [
+        {"command_type": "set_group_morale", "group_id": "group-0001", "score": 12},
+        {"command_type": "heal_member", "character_id": "character-0001", "amount_dice": "1d4"},
+        paralyse | {"rounds": 5},
+    ]
+    for command in rulings:
+        assert send(referee, session_id, command, visibility="referee") == oracle.execute(command, Visibility.REFEREE)
+    ruled = ok(referee.get(f"/v1/sessions/{session_id}/referee-view"))
+    assert ruled["clear_member_condition_rejections"]["character-0002"] == {"paralysed": []}
+    dusk = {"command_type": "advance_time", "n": 60, "unit": "turn"}
+    assert send(referee, session_id, dusk, visibility="referee") == oracle.execute(dusk, Visibility.REFEREE)
+    events = f"/v1/sessions/{session_id}/events"
+    referee_log = ok(referee.get(events, params={"visibility": "referee", "limit": 500}))["events"]
+    player_log = ok(player.get(events, params={"limit": 500}))["events"]
+    assert {"group_morale_set", "dice_rolled", "dawn_dusk"} <= {event["event_type"] for event in referee_log}
+    for log, is_player_id in ((player_log, True), (referee_log, False)):
+        paralysis = [
+            event["effect_id"]
+            for event in log
+            if event["event_type"] in {"condition_gained", "condition_removed"} and event["condition"] == "paralysed"
+        ]
+        assert len(paralysis) == 2
+        assert all(effect_id.startswith("player-effect-") is is_player_id for effect_id in paralysis)
+
     for path in ("", "/view", "/commands", "/events?limit=500"):
         bodies.append(player.get(f"/v1/sessions/{session_id}{path}").text)
     saved = json.dumps(save_game(oracle.game))
-    for secret in ("The bones speak", "The referee's line.", "loose_stone", "hidden_state_set", "trigger_fired"):
+    for secret in (
+        "The bones speak",
+        "The referee's line.",
+        "loose_stone",
+        "hidden_state_set",
+        "trigger_fired",
+        "group_morale_set",
+        "dice_rolled",
+        "dawn_dusk",
+    ):
         assert secret in saved
         assert all(secret not in body for body in bodies)
     for key in ("found_caches", "found_transitions", "reset_traps", "entry_found_away", "missiles_spent", "breath_day"):
         assert key in saved
         assert all(key not in body for body in bodies)
+    for key in (
+        "leader_line",
+        "in_lair",
+        "morale_ruling",
+        "morale_checks_held",
+        "trap_beliefs",
+        "player_effect_ids",
+        "disguise_ended",
+    ):
+        assert f'"{key}"' in saved
+        assert all(f'"{key}"' not in body for body in bodies)
+    assert all("clear_member_condition_rejections" not in body for body in bodies)
 
 
 def feeding_triggers(fan_out: int) -> Adventure:

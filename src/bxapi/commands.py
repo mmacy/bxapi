@@ -65,6 +65,7 @@ PLAY_COMMAND_TYPES: frozenset[str] = frozenset(
         "use_item",
         "use_stairs",
         "wait",
+        "wake_member",
         "wedge_door",
     }
 )
