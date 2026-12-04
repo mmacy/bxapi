@@ -165,3 +165,60 @@ def test_a_magic_user_cannot_equip_an_unidentified_staff_and_cannot_tell_which(
             {"command_type": "equip_item", "character_id": wren, "item_id": staff}, "items.equip.weapon_not_allowed"
         )
         assert refused["rejections"][0]["params"] == {"class": "magic_user", "item": "staff"}
+
+
+def test_an_unidentified_staff_that_cannot_work_outside_a_battle_takes_the_round_and_stays_unknown(
+    player: TestClient, referee: TestClient
+) -> None:
+    play = Scenario(player, referee, [character_at("Hild", "fighter", 3), character_at("Wren", "magic_user", 3)])
+    wren, staff_id = play.members[1], "magic-item-0001"
+    play.play(ENTER, {"command_type": "grant_item", "character_id": wren, "item_id": "staff_of_healing"})
+    rounds = ok(player.get(f"/v1/sessions/{play.id}"))["clock"]["rounds"]
+    outcome = play.accept({"command_type": "use_item", "character_id": wren, "item_id": staff_id})
+    assert event_codes(outcome) == [("item_used", "items.device.unusable")]
+    assert outcome["events"][0]["item_names"] == {staff_id: "staff"}
+    assert ok(player.get(f"/v1/sessions/{play.id}"))["clock"]["rounds"] == rounds + 1
+    [staff] = [item for item in play.view()["party"][1]["inventory"]["items"] if item.get("instance_id") == staff_id]
+    assert staff["identified"] is False
+
+
+def test_an_identified_scroll_of_a_spell_with_no_reversed_form_is_refused_in_reverse(
+    player: TestClient, referee: TestClient
+) -> None:
+    play, hild, cleric, wren = start(player, referee)
+    sleep_scroll = {
+        "command_type": "grant_item",
+        "character_id": wren,
+        "item_id": "spell_scroll_1",
+        "spell_ids": ["sleep"],
+    }
+    scroll_id = "magic-item-0006"
+    play.play(
+        sleep_scroll,
+        {"command_type": "identify_item", "character_id": wren, "item_id": scroll_id},
+    )
+    read = {
+        "command_type": "use_item",
+        "character_id": wren,
+        "item_id": scroll_id,
+        "spell_id": "sleep",
+        "mode": "hd_budget",
+        "targets": [hild],
+    }
+    refused = play.refuse(read | {"reversed": True}, "magic.cast.not_reversible")
+    assert refused["rejections"][0]["params"] == {"spell": "sleep"}
+
+    play.play(OGRES, ENGAGE)
+    declaration = {
+        "character_id": wren,
+        "action": "use_item",
+        "item_id": scroll_id,
+        "spell_id": "sleep",
+        "spell_mode": "hd_budget",
+        "target_group_id": "group-0001",
+    }
+    refused = play.refuse(
+        battle_round(hold(hild), hold(cleric), declaration | {"reversed": True}), "magic.cast.not_reversible"
+    )
+    assert refused["rejections"][0]["params"] == {"spell": "sleep", "character": wren}
+    play.accept(battle_round(hold(hild), hold(cleric), declaration))

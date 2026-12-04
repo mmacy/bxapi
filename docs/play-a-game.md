@@ -316,6 +316,8 @@ The output blocks below format and abbreviate the server's compact JSON with `..
 
    If any party member drops to `0` hit points, they gain the `dead` condition and drop out of the next round's `declarers`, so always read `view.encounter.declarers` before building the next round's declarations. The death's `condition_gained` event has `target_dead` set to `true`. An event about a monster group, such as a `group_moved` event, whose line reads like "The 2 goblins (group-0001) are now 5' away.", has the group's `label`, `label_plural`, and `count` after the event, so a client can update its board from the events alone. If a monster group fails a morale check (`battle.side.fled`), it retreats each round, but `fled` stays `false` until it is more than 120 feet from every living party member. Once `fled` becomes `true`, osrlib refuses declarations targeting that group with `battle.declaration.unknown_group`.
 
+   A member with a bow fires one piece of ammunition for each shot, from the stack that the declaration's optional `ammunition_id` names, or from the plain ammunition for the weapon when it names none. A shot with no ammunition left gets `battle.declaration.no_ammunition`. To run from an encounter through an open door, send `evade` with `through` set to the door's direction, and add `spike` or a `door_spell` with a `caster_id` to hold the door behind the party. [Build a client](client-guide.md) lists the refusals.
+
 ## Save and restore
 
 1. Snapshot the session with [`POST /v1/sessions/{session_id}/saves`](https://mmacy.github.io/bxapi/reference/endpoint/sessions#operation-save_session):
