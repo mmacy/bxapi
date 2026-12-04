@@ -10,7 +10,10 @@ also refuses a monster, body armour, or a class's level row whose two presentati
 also refuses a level whose `light` is neither `"dark"` nor `"daylight"`, and a save whose `keyed_groups` names a
 monster the save doesn't have. osrlib 2.18.0 also refuses a trap, a door, a feature, a keyed encounter, or a trigger
 whose new fields play can't use, a bundled spell with a `door` effect that doesn't target one door, and a boolean
-where play reads a whole number. Each test
+where play reads a whole number. osrlib 2.20.0 also refuses a logged `evade` that sets `spike`
+without `through`, and osrlib 2.21.0 also refuses a trigger whose `chance_in_six` isn't a whole number from 1 to 5, a
+`dawn_dusk` pattern for another moment, an `advance_time` that has both `n` and `n_dice`, and a logged `dawn_dusk` event
+whose code and moment disagree. Each test
 sends one such document to a route and checks that the client gets 422 `content_invalid`, or, for a stored row
 that a client can't write, 500 `session_unreadable` or 422 `content_invalid` as `docs/spec.md` describes.
 """
@@ -147,6 +150,24 @@ def deep_pit(payload: dict[str, Any]) -> None:
     payload["dungeons"][0]["levels"][0]["areas"][0]["trap"] = pit
 
 
+def trigger_with(**fields: Any) -> Change:
+    """Return a change that adds a guard room trigger, with `fields` changed, to an adventure payload."""
+
+    def apply(payload: dict[str, Any]) -> None:
+        when = {"pattern_type": "area_entered", "dungeon_id": "barrow", "level_number": 1, "area_id": "guard_room"}
+        trigger = {
+            "id": "bog_trigger",
+            "when": when,
+            "consequences": [{"command_type": "set_flag", "key": "a", "value": 1}],
+        }
+        payload["triggers"] = [*payload["triggers"], trigger | fields]
+
+    return apply
+
+
+BOTH_TIME_FORMS = {"command_type": "advance_time", "n": 1, "n_dice": "1d4", "unit": "turn"}
+
+
 ADVENTURES_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
     "breath damage": (add_monster("black_dragon", ability_param("breath_weapon", "damage", "lots")), "damage"),
     "breath uses per day": (
@@ -182,6 +203,18 @@ ADVENTURES_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
     "breath uses per day that is a boolean": (
         add_monster("black_dragon", ability_param("breath_weapon", "uses_per_day", True)),
         "uses_per_day",
+    ),
+    "trigger chance of 0 in 6": (trigger_with(chance_in_six=0), "chance_in_six"),
+    "trigger chance of 6 in 6": (trigger_with(chance_in_six=6), "chance_in_six"),
+    "trigger chance that is a boolean": (trigger_with(chance_in_six=True), "chance_in_six"),
+    "trigger chance that is a decimal": (trigger_with(chance_in_six=2.5), "chance_in_six"),
+    "trigger for a moment that isn't dawn or dusk": (
+        trigger_with(when={"pattern_type": "dawn_dusk", "moment": "noon"}),
+        "moment",
+    ),
+    "trigger that advances time by a count and by dice": (
+        trigger_with(consequences=[BOTH_TIME_FORMS]),
+        "exactly one of n or n_dice",
     ),
 }
 """Changes to an adventure payload that osrlib refuses when it loads it, and a part of the reason it gives."""
@@ -405,6 +438,21 @@ WRONG_TYPES_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
 }
 """Changes that give a field of a save payload the wrong JSON type, and the path that osrlib's refusal names."""
 
+
+def logged_command(command: dict[str, Any]) -> Change:
+    """Return a change that appends a command to a save payload's command log."""
+
+    def apply(payload: dict[str, Any]) -> None:
+        payload["command_log"].append(command)
+
+    return apply
+
+
+def logged_dusk_with_the_code_of_dawn(payload: dict[str, Any]) -> None:
+    event = {"event_type": "dawn_dusk", "code": "session.time.dawn", "moment": "dusk", "rounds_total": 3600}
+    payload["event_log"].append(event | {"visibility": "referee"})
+
+
 SAVES_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
     **WRONG_TYPES_OSRLIB_REFUSES,
     "saved effect param": (add_effect("light", {"light_radius_feet": "far"}), "light_radius_feet"),
@@ -445,6 +493,20 @@ SAVES_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
         ),
         "uses_per_day",
     ),
+    "bundled trigger chance of 6 in 6": (
+        lambda payload: trigger_with(chance_in_six=6)(payload["adventure"]),
+        "chance_in_six",
+    ),
+    "bundled trigger that advances time by a count and by dice": (
+        lambda payload: trigger_with(consequences=[BOTH_TIME_FORMS])(payload["adventure"]),
+        "exactly one of n or n_dice",
+    ),
+    "logged advance of time by a count and by dice": (logged_command(BOTH_TIME_FORMS), "malformed command"),
+    "logged evasion that wedges no door": (
+        logged_command({"command_type": "evade", "spike": True}),
+        "malformed command",
+    ),
+    "logged dusk with the code of dawn": (logged_dusk_with_the_code_of_dawn, "doesn't match moment"),
 }
 """Changes to a save payload that osrlib refuses when it loads it, and a part of the reason it gives."""
 
