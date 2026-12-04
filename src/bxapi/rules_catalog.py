@@ -12,6 +12,7 @@ from collections.abc import Callable
 from typing import Any, Literal
 
 from osrlib.core.abilities import AbilityScore, AbilityTables
+from osrlib.core.dungeon_design import DungeonDesignTables
 from osrlib.core.items import ItemTemplate, MagicItemCategory, MagicItemTemplate
 from osrlib.core.monsters import AlignmentSpec, MonsterHitDice, MonsterTemplate
 from osrlib.core.spells import SpellTemplate, caster_profile
@@ -188,11 +189,12 @@ class EquipmentItem(RootModel[ItemTemplate]):
     """
 
 
-class TableSet(RootModel[AbilityTables | CombatTables | EncounterTables | TreasureTables]):
+class TableSet(RootModel[AbilityTables | CombatTables | EncounterTables | TreasureTables | DungeonDesignTables]):
     """One set of printed tables, as osrlib's model for the table name.
 
     `abilities` is osrlib's `AbilityTables`, `combat` is `CombatTables`, `encounters` is
-    `EncounterTables`, and `treasure` is `TreasureTables`. The JSON is osrlib's model, unchanged.
+    `EncounterTables`, `treasure` is `TreasureTables`, and `dungeon-design` is
+    `DungeonDesignTables`. The JSON is osrlib's model, unchanged.
     """
 
 

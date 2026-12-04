@@ -190,7 +190,14 @@ def test_every_route_with_a_body_reads_it_strictly() -> None:
 
 def test_only_the_document_operations_read_a_large_body() -> None:
     unlimited = {route.name for route in _v1_routes() if body_limit(route.endpoint) is None}
-    assert unlimited == {"upload_adventure", "validate_adventure", "import_character", "import_save", "create_session"}
+    assert unlimited == {
+        "upload_adventure",
+        "validate_adventure",
+        "import_character",
+        "import_save",
+        "create_session",
+        "generate_stocked_level",
+    }
 
 
 def test_the_openapi_document_states_each_operations_limit() -> None:

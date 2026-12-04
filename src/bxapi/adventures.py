@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from functools import cache
 from importlib import resources
 from types import MappingProxyType
+from typing import Literal
 
 from osrlib.crawl.adventure import Adventure, UnknownField, find_unknown_fields, validate_adventure
 from osrlib.data import load_equipment, load_monsters
@@ -28,12 +29,13 @@ from pydantic import ValidationError
 
 from bxapi.db import Database
 from bxapi.errors import MAX_DETAIL_LENGTH, not_found, shorten
-from bxapi.models import has_control_character
+from bxapi.models import ApiModel, has_control_character
 
 __all__ = [
     "ADVENTURE_KIND",
     "BUILTIN_PREFIX",
     "MAX_UNKNOWN_FIELDS",
+    "AdventureDocument",
     "BuiltinAdventure",
     "adventure_document",
     "adventure_payload",
@@ -259,6 +261,21 @@ def adventure_document(adventure: Adventure) -> dict[str, object]:
         `payload`.
     """
     return stamp_document(ADVENTURE_KIND, adventure.model_dump(mode="json"))
+
+
+class AdventureDocument(ApiModel):
+    """An adventure document: osrlib's `Adventure` in its versioned envelope, ready for `POST /v1/adventures`."""
+
+    kind: Literal["adventure"]
+    """Always `"adventure"`."""
+    schema_version: int
+    """The version of osrlib's document schema that the document follows, the `schema_version` that `GET /v1/meta`
+    reports."""
+    engine_version: str
+    """The version of osrlib that wrote the document, the `engine_version` that `GET /v1/meta` reports."""
+    payload: Adventure
+    """The adventure, as osrlib's `Adventure`: its town, its dungeons with their levels and keyed areas, and its
+    triggers."""
 
 
 @dataclass(frozen=True)

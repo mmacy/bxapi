@@ -354,8 +354,8 @@ def trim(response: Any, cuts: dict[str, int]) -> Any:
     Args:
         response: A response body, as decoded JSON.
         cuts: A mapping from a JSON pointer, like `/text`, to the length to cut that value to.
-            A list keeps that many items, and a string keeps that many characters followed by
-            `...`.
+            A list keeps that many items, an object keeps that many members, and a string keeps
+            that many characters followed by `...`.
 
     Returns:
         The shortened copy.
@@ -364,9 +364,11 @@ def trim(response: Any, cuts: dict[str, int]) -> Any:
         ```python
         from bxapi.openapi_examples import trim
 
-        assert trim({"text": "abcdef", "items": [1, 2, 3]}, {"/text": 3, "/items": 1}) == {
+        response = {"text": "abcdef", "items": [1, 2, 3], "edges": {"a": 1, "b": 2}}
+        assert trim(response, {"/text": 3, "/items": 1, "/edges": 1}) == {
             "text": "abc...",
             "items": [1],
+            "edges": {"a": 1},
         }
         ```
     """
@@ -374,7 +376,12 @@ def trim(response: Any, cuts: dict[str, int]) -> Any:
     for pointer, length in cuts.items():
         parent, key = _parent(shortened, pointer)
         value = parent[key]
-        parent[key] = value[:length] + "..." if isinstance(value, str) else value[:length]
+        if isinstance(value, str):
+            parent[key] = value[:length] + "..."
+        elif isinstance(value, dict):
+            parent[key] = dict(list(value.items())[:length])
+        else:
+            parent[key] = value[:length]
     return shortened
 
 
@@ -391,7 +398,8 @@ def trim_note(cuts: dict[str, int], response: Any) -> str:
     notes = []
     for pointer, length in cuts.items():
         parent, key = _parent(response, pointer)
-        unit = "characters" if isinstance(parent[key], str) else "items"
+        value = parent[key]
+        unit = "characters" if isinstance(value, str) else "members" if isinstance(value, dict) else "items"
         notes.append(f"`{pointer.removeprefix('/').replace('/', '.')}` is cut to its first {length} {unit}")
     return f"This example shows a shortened response: {' and '.join(notes)}." if notes else ""
 
