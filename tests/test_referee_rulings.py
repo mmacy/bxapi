@@ -4,6 +4,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from osrlib.core.events import Visibility
+from osrlib.crawl.commands import REFEREE_CONDITIONS
 
 from bxapi.adventures import adventure_document
 
@@ -20,7 +21,7 @@ from .test_sessions import (
     state,
     unhandled,
 )
-from .test_waking import ASH, BREE, codes
+from .test_waking import ASH, BREE, SLEEP, attach, codes, restored
 
 GEM = {
     "command_type": "grant_valuable",
@@ -194,3 +195,33 @@ def test_a_ruling_that_fells_the_party_ends_the_game_with_its_cause(player: Test
     assert log["events"][index]["cause"] == "party_fallen"
     gained = [event for event in log["events"] if event["event_type"] == "condition_gained"]
     assert [(event["condition"], event["target_dead"]) for event in gained] == [("dead", True), ("dead", True)]
+
+
+def test_a_referee_menu_reads_which_conditions_it_can_clear(player: TestClient, referee: TestClient) -> None:
+    conditions = ok(referee.get("/v1/rules/commands/set_member_condition"))["json_schema"]["properties"]["condition"]
+    assert conditions["enum"] == [str(condition) for condition in REFEREE_CONDITIONS]
+    before = Oracle(roll_characters())
+    assert before.execute(ENTER)["accepted"]
+    attach(before.game, SLEEP, BREE)
+    session_id, oracle = restored(player, referee, before.game)
+
+    # Only the sleep spell holds the cleric asleep, so the referee's clear would end nothing.
+    clearable = ok(referee.get(f"/v1/sessions/{session_id}/referee-view"))["clear_member_condition_rejections"]
+    assert clearable[ASH] == {}
+    [other_cause] = clearable[BREE]["asleep"]
+    assert (other_cause["code"], other_cause["params"]["reason"]) == ("party.condition.not_set", "other_cause")
+    clear = {"command_type": "clear_member_condition", "character_id": BREE, "condition": "asleep"}
+    refused = send(referee, session_id, clear)
+    assert refused == oracle.execute(clear)
+    assert refused["rejections"] == clearable[BREE]["asleep"]
+
+    # Once the referee's own asleep is on the cleric too, the clear is accepted and ends the referee's effect alone.
+    asleep = {"command_type": "set_member_condition", "character_id": BREE, "condition": "asleep"}
+    assert send(referee, session_id, asleep) == oracle.execute(asleep)
+    assert ok(referee.get(f"/v1/sessions/{session_id}/referee-view"))["clear_member_condition_rejections"][BREE] == {
+        "asleep": []
+    }
+    cleared = send(referee, session_id, clear, include="view")
+    assert cleared == oracle.execute(clear) | {"view": oracle.view()}
+    assert cleared["accepted"]
+    assert "asleep" in next(member for member in cleared["view"]["party"] if member["id"] == BREE)["conditions"]
