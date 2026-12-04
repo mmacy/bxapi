@@ -800,13 +800,13 @@ def send_command(
       takes exactly the caster's `mode_missile_counts[spell_id][mode]` targets (`reversed_mode_missile_counts` for
       a reversed cast).
     - **Scrolls (`use_item`):** An identified spell scroll's entry in a member's `inventory` lists the spells left on
-      it in `spells`. Pass one of them as `spell_id`, or leave `spell_id` out to read the first. A scroll whose
-      spell the session's catalog doesn't have, such as a scroll carried in from another adventure, stays in the
-      inventory, and reading it gets `items.scroll.unknown_spell`, with the scroll's instance id in the `item`
-      param, both here and in a battle's `use_item` declaration. A scroll of a spell that no built-in class casts
-      gets the same rejection, such as a spell an adventure adds on a list only a custom class uses, or a 6th-level
-      cleric spell. osrlib reads a scroll at the lowest level at which a built-in class casts its spell, so a
-      custom class that casts from the spell's list gets the rejection too.
+      it in `spells`. Pass one of them as `spell_id`, or leave `spell_id` out to read the first. An identified
+      scroll whose spell the session's catalog doesn't have, such as a scroll carried in from another adventure,
+      stays in the inventory, and reading it gets `items.scroll.unknown_spell`, with the scroll's instance id in
+      the `item` param, both here and in a battle's `use_item` declaration. An identified scroll of a spell that no
+      built-in class casts gets the same rejection, such as a spell an adventure adds on a list only a custom class
+      uses, or a 6th-level cleric spell. osrlib reads a scroll at the lowest level at which a built-in class casts
+      its spell, so a custom class that casts from the spell's list gets the rejection too.
     - **Battle rounds (`resolve_battle_round`):** Include exactly one `BattleDeclaration` in `declarations` for each
       member ID in `encounter.declarers`. Pass `target_group_id` from `encounter.groups[i].id` (such as
       `"group-0001"`) for `attack`, `close`, thrown splash items, and spells whose usage has a `target_group` of
@@ -820,9 +820,10 @@ def send_command(
       a thrown flask can name one monster of its group in `targets`. A melee blow can name a monster of the group's
       front rank, the first `encounter.formation_width` living members, and a shot or a flask can name any monster
       of the group.
-      When the named monster is gone by the time the blow comes up, the blow goes to the first living, visible
-      monster of the front rank, and the `attack_rolled` event's `defender_id` names the monster struck. osrlib
-      refuses an invisible monster with `battle.declaration.invisible_target`, and other names with
+      When the named monster is gone by the time the blow comes up, the blow goes to the first living monster of
+      the front rank, passing over an invisible one in a group that a member can see, and the `attack_rolled`
+      event's `defender_id` names the monster struck. osrlib refuses an invisible monster of a group that a member
+      can see with `battle.declaration.invisible_target`, and other names with
       `battle.declaration.unknown_target`, whose `reason` param is `"count"`, `"not_in_group"`, `"out_of_reach"`
       (a melee blow behind the front rank), or `"back_stab"`. To strike a fallen creature, name it the same way, or
       as the one ID in `targets` of a `damage` spell. Under the `individual_initiative` ruleset option, read the
@@ -1124,9 +1125,10 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       `remove_trap_rejections` answers `remove_treasure_trap`. Each map has an entry for every member, the dead
       included, and is empty on every other edge and feature and in every other mode. A remove-trap entry has
       `exploration.feature.unknown` until the party finds a trap on the cache, whether or not it has one, and a
-      pick-lock entry answers for a door as for a locked one until the party unlocks it, opens it, or learns that
-      it has no lock. A `pick_lock` at a door with no lock is accepted with a `door` event at
-      `exploration.door.not_locked`, and from then on the entry has `exploration.lock.not_locked`. A failed pick
+      pick-lock entry answers for a door as for a locked one until the party unlocks it or learns that it has no
+      lock. A `pick_lock` at a closed door with no lock is accepted with a `door` event at
+      `exploration.door.not_locked`, and from then on the entry has `exploration.lock.not_locked`. A door that
+      stands open with no lock has `exploration.lock.not_locked` at once. A failed pick
       has a `door` event at `exploration.door.pick_failed`, and a pick at a wizard lock the party knows of gets
       `exploration.lock.wizard_locked`.
     - `take_items_rejections`: the rejections a `take_items` would get now, keyed by the member whose goods are

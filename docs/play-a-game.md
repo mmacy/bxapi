@@ -19,8 +19,8 @@ Walk through a dungeon-crawl session (one game in progress) of `builtin-barrow`,
 
    ```json
    {
-     "api_version": "0.10.0",
-     "engine_version": "2.18.0",
+     "api_version": "0.11.0",
+     "engine_version": "2.21.0",
      "schema_version": 4,
      "auth_enabled": true,
      "client": "my-game",
@@ -138,7 +138,7 @@ The output blocks below format and abbreviate the server's compact JSON with `..
      "revision": 0,
      "clock": {"rounds": 0, "turns": 0, "days": 0},
      "schema_version": 4,
-     "engine_version": "2.18.0",
+     "engine_version": "2.21.0",
      "created_at": "2026-11-21T05:24:33Z",
      "updated_at": "2026-11-21T05:24:33Z"
    }
@@ -224,7 +224,7 @@ The output blocks below format and abbreviate the server's compact JSON with `..
      "events": [...],
      "messages": [
        "The party moves to (2, 0), facing east.",
-       "The party enters area guard_room (level 1).",
+       "The party enters the area \"Guard room\" (level 1).",
        "Encounter: 2 goblins at 20'.",
        "The monsters' bearing: hostile."
      ],
@@ -301,8 +301,8 @@ The output blocks below format and abbreviate the server's compact JSON with `..
      "messages": [
        "Battle round 1 begins.",
        "Initiative (side): party 3, monsters 1. Order: character-0001, character-0002, character-0003, group-0001.",
-       "character-0001 closes to 5' from group-0001.",
-       "character-0002 closes to 5' from group-0001.",
+       "character-0001 closes to 5' from the 2 goblins (group-0001).",
+       "character-0002 closes to 5' from the 2 goblins (group-0001).",
        ...
      ],
      "mode": "battle",

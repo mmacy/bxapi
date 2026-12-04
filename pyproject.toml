@@ -1,6 +1,6 @@
 [project]
 name = "bxapi"
-version = "0.10.0"
+version = "0.11.0"
 description = "HTTP API for the B/X rules, built with FastAPI on osrlib"
 readme = "README.md"
 # The wheel contains Open Game Content (the recorded responses in openapi_examples.json) beside MIT-licensed code,
@@ -11,7 +11,7 @@ authors = [{ name = "Marsh Macy" }]
 requires-python = ">=3.14"
 dependencies = [
     "fastapi>=0.133",
-    "osrlib>=2.18,<3",
+    "osrlib>=2.21,<3",
     "pydantic>=2.13",
     "pydantic-settings>=2.4",
     "starlette>=1.2",
