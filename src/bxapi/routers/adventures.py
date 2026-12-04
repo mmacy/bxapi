@@ -338,7 +338,7 @@ def create_generated_adventure(
     `POST /v1/generate/adventure` returns.
 
     A client whose storage is full gets 507 `storage_full` before the server generates anything. A `"large"`
-    adventure takes about 0.1 seconds and stores about 280 kB.
+    adventure takes about 0.1 seconds and stores about 130 kB, and a `"small"` one about 15 milliseconds and 20 kB.
     """
     seed = referee_seed(body.seed, principal)
     db = _db(request)

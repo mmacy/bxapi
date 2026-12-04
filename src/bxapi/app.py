@@ -191,10 +191,11 @@ doesn't exist.
   `unsupported_media_type`. The server refuses undecodable bytes, integers with more than 4,300
   digits, `NaN`, `Infinity`, numbers too large for a 64-bit float, strings with half of a UTF-16
   surrogate pair, or arrays and objects nested more than 100 levels deep, with 400 `bad_request`.
-- **Body size.** A body is at most 65,536 bytes. On the five operations that accept an osrlib
+- **Body size.** A body is at most 65,536 bytes. On the six operations that accept an osrlib
   document, the limit is the server's `BXAPI_MAX_BODY_BYTES` setting instead (8,388,608 bytes by
   default): `POST /v1/adventures`, `POST /v1/adventures/validate`, `POST /v1/characters/import`,
-  `POST /v1/saves/import`, and `POST /v1/sessions`. A larger body gets 413 `content_too_large`.
+  `POST /v1/saves/import`, `POST /v1/sessions`, and `POST /v1/generate/stocked-level`. A larger
+  body gets 413 `content_too_large`.
 - **Compression.** Send `Accept-Encoding: gzip`, and the server compresses every response of 1,024
   bytes or more. Most HTTP clients send the header and decompress the response automatically.
 - **Conditional requests and caching.** Every 200 response to a `GET` includes a weak `ETag`

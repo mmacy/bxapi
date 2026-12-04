@@ -2,7 +2,7 @@
 
 bxapi is an HTTP API for the 1981 B/X (Basic/Expert) fantasy adventure game rules, built with [FastAPI](https://fastapi.tiangolo.com/) on [osrlib](https://github.com/mmacy/osrlib-python). Your client renders the interface and reads player input, while bxapi rolls dice, enforces B/X rules, persists games in SQLite, and serializes concurrent requests to each active game.
 
-Use the stateless endpoints to query rules catalogs, roll dice, or generate characters, treasure, rooms, and monsters without storing anything. Use the stateful endpoints to store characters and adventures (the towns, dungeons, and encounters a party plays), run dungeon-crawl sessions (active games in progress), and branch from saved snapshots.
+Use the stateless endpoints to query rules catalogs, roll dice, or generate characters, treasure, rooms, monsters, dungeon maps, and adventures without storing anything. Use the stateful endpoints to store characters and adventures (the towns, dungeons, and encounters a party plays), run dungeon-crawl sessions (active games in progress), and branch from saved snapshots.
 
 ## Prerequisites
 
@@ -69,7 +69,7 @@ uv run python -m bxapi.openapi > openapi.json
 Read the guides and reference on GitHub or at <https://mmacy.github.io/bxapi/>:
 
 - [Play a game](docs/play-a-game.md): step-by-step `curl` walkthrough from rolling ability scores through a saved battle.
-- [Build a client](docs/client-guide.md): key topologies, game-loop state, retries and concurrency, custom adventures, and referee workflows.
+- [Build a client](docs/client-guide.md): key topologies, game-loop state, retries and concurrency, custom and generated adventures, and referee workflows.
 - [Configure and deploy](docs/configuration.md): `BXAPI_` environment variables, API key generation, CORS, SQLite backups, reverse proxies, and multi-process setups.
 - [Example client](examples/README.md): standard-library Python script that plays the first battle of `builtin-barrow`.
 - [API reference](https://mmacy.github.io/bxapi/reference/): every endpoint, request and response schema, HTTP convention, and error code.

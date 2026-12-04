@@ -443,9 +443,9 @@ def _layout_stream(seed: int, number: int) -> RngStream:
 
 _LIMIT_ERROR = (
     "`validation_error`: The request doesn't match the operation's schema, or exceeds one of the server's limits. A "
-    "required field is missing, a value has the wrong type or is out of range, osrlib refuses the `layout`, or the "
-    "body isn't valid JSON. An error with the type `server_limit` names the limit. `errors` lists the first 20 "
-    "problems, and the `loc` of each is the path to the value. Fix the request before you send it again."
+    "required field is missing, a value has the wrong type or is out of range, osrlib's model for a field refuses "
+    "its value, or the body isn't valid JSON. An error with the type `server_limit` states the limit. `errors` lists "
+    "the first 20 problems, and the `loc` of each is the path to the value. Fix the request before you send it again."
 )
 
 _CONTENT_INVALID_STOCKING = (
@@ -523,8 +523,8 @@ def generate_dungeon(body: DungeonRequest) -> DungeonResponse:
     `"large"`, 3 levels of 25 rooms on 40 by 40.
 
     The server limits each level as `POST /v1/generate/level` does, `levels` to 10, and `levels * layout.room_count`
-    to 75 rooms. A request over a limit gets 422 `validation_error`. A dungeon at the limits takes about 0.2 seconds
-    and returns about 130 kB.
+    to 75 rooms. A request over a limit gets 422 `validation_error`. A dungeon at the limits takes up to about 0.2
+    seconds and returns up to about 150 kB.
 
     The same body and seed return the same dungeon on the same osrlib version. A later osrlib version can lay out a
     different dungeon from the same seed, so store a dungeon you want to keep.
@@ -621,7 +621,7 @@ def generate_adventure(body: GenerateAdventureRequest) -> GeneratedAdventureResp
     information a player may read.
 
     A `"small"` adventure takes about 15 milliseconds and returns about 50 kB, a `"medium"` one about 40 milliseconds
-    and 130 kB, and a `"large"` one about 0.1 seconds and 280 kB.
+    and 120 kB, and a `"large"` one about 0.1 seconds and 280 kB.
 
     The same body and seed return the same adventure on the same osrlib version. A later osrlib version can generate
     a different adventure from the same seed, so store the adventure you generate.
