@@ -151,7 +151,7 @@ def deep_pit(payload: dict[str, Any]) -> None:
 
 
 def trigger_with(**fields: Any) -> Change:
-    """Return a change that adds a trigger on entering the guard room, with `fields` changed, to an adventure payload."""
+    """Return a change that adds a guard room trigger, with `fields` changed, to an adventure payload."""
 
     def apply(payload: dict[str, Any]) -> None:
         when = {"pattern_type": "area_entered", "dungeon_id": "barrow", "level_number": 1, "area_id": "guard_room"}
