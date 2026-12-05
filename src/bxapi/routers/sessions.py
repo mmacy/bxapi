@@ -1408,7 +1408,8 @@ def get_session_class(
 def get_referee_view(request: Request, principal: RefereePrincipal, session_id: SessionId) -> RefereeView:
     """Requires a `referee` API key. Return osrlib's `RefereeView` of the session.
 
-    Acquires the session lock to return a consistent snapshot containing the full embedded adventure, all spawned
+    Acquires the session lock to return a consistent snapshot containing the full embedded adventure (`adventure`,
+    with the `referee_notes`, `referee_sections`, and `roster` that the player view leaves out), all spawned
     monsters with hit points and group `monster_ids`, active effects, trigger flags, `command_log`, and `event_log`.
     The view omits the master seed, RNG state, and secret feature-handle key. `feature_handles` maps each feature to
     the `feature:` ID the player view shows for it, keyed `"{dungeon}:{level}:{feature id}"` for an authored feature

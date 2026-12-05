@@ -352,7 +352,9 @@ def get_table(
 
     - `abilities`: `AbilityTables` (modifiers, bonus languages, and literacy by ability score).
     - `combat`: `CombatTables` (attack matrices, saving throws, XP awards, undead turning, morale, and reactions).
-    - `encounters`: `EncounterTables` (wandering monster tables by dungeon level and NPC party tables).
+    - `encounters`: `EncounterTables` (wandering monster tables by dungeon level and NPC party tables). Each
+      wandering monster table is rolled on its `dice`, which is `"1d20"` for every built-in table, and each row covers
+      the totals from its `roll` to its `roll_max`, or its `roll` alone when `roll_max` is `null`.
     - `treasure`: `TreasureTables` (treasure types `A` through `V`, gems, jewellery, magic item probabilities, and
       room stocking).
     - `dungeon-design`: `DungeonDesignTables` (the SRD's d6 dungeon setting table in `settings`, and its six example

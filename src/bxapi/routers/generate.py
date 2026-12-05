@@ -233,8 +233,10 @@ class StockedLevelRequest(RequestModel):
     the encounter table when you send no `encounter_table`."""
     encounter_table: EncounterTable | None = None
     """A wandering monster table to roll each monster room on, as osrlib's `EncounterTable`, such as the level's
-    `wandering.table`. Every monster it lists must be in `GET /v1/rules/monsters`. `null` (the default) uses the
-    table for `level.number` from `GET /v1/rules/tables/encounters`."""
+    `wandering.table`. Every monster it lists must be in `GET /v1/rules/monsters`. osrlib rolls the table's `dice`,
+    such as `"2d6"`, and takes the row whose `roll` to `roll_max` covers the total, so the rows cover every total of
+    the dice with no gap and no overlap. `null` (the default) uses the table for `level.number` from
+    `GET /v1/rules/tables/encounters`, which is rolled on a d20."""
     contents_table: StockingTable | None = None
     """A room-contents table to roll each room on in place of the SRD's, as osrlib's `StockingTable`, such as one
     with more monster rooms. Its rows cover the d6 from 1 to 6. `null` (the default) uses the SRD's table, which
@@ -450,7 +452,8 @@ _LIMIT_ERROR = (
 
 _CONTENT_INVALID_STOCKING = (
     "`content_invalid`: osrlib refuses the arguments: the encounter table lists a monster that "
-    "`GET /v1/rules/monsters` doesn't have, `slide_landing.level_number` isn't greater than `level.number`, "
+    "`GET /v1/rules/monsters` doesn't have, its `dice` or a row's `count_dice` isn't a dice expression osrlib "
+    "accepts, `slide_landing.level_number` isn't greater than `level.number`, "
     "`trap_examples` has an id that isn't in `GET /v1/rules/tables/dungeon-design`, or `trap_examples` allows only "
     '`"slide"` and the request has no `slide_landing`. `detail` is osrlib\'s reason. Fix the request.'
 )
