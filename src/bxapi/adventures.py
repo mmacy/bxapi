@@ -59,7 +59,7 @@ MAX_UNKNOWN_FIELDS = 100
 
 _MAX_PATH_STEP_LENGTH = 128
 _MAX_PROBLEMS = 20
-_MAX_PROBLEM_LENGTH = 128
+_MAX_PROBLEM_LENGTH = 256
 
 
 _INVALID = "The document isn't a valid adventure. "
@@ -133,7 +133,8 @@ def load_adventure(payload: Mapping[str, object]) -> Adventure:
     an area, or a quest. It also refuses a `name` with a control character, because the server lists the name with
     every session and save of the adventure. The message of the error it raises is at most 1,000 characters long,
     because osrlib's messages can repeat parts of the document. For a payload that isn't a valid adventure, the
-    message lists at most 20 problems, followed by how many more there are. The function doesn't change `payload`.
+    message lists at most 20 problems, each cut to 256 characters, followed by how many more there are. The function
+    doesn't change `payload`.
 
     Args:
         payload: The payload that [`adventure_payload`][bxapi.adventures.adventure_payload] returned.
@@ -177,7 +178,7 @@ def parse_adventure(document: Mapping[str, object]) -> Adventure:
     adventure. The message of the error it
     raises is at most 1,000 characters long, because osrlib's messages can repeat parts of the
     document. For a payload that isn't a valid adventure, the message lists at most 20
-    problems, followed by how many more there are.
+    problems, each cut to 256 characters, followed by how many more there are.
 
     Args:
         document: An adventure document, as decoded JSON.
