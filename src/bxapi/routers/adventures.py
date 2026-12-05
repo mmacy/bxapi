@@ -71,7 +71,10 @@ class TownInfo(ApiModel):
 
 
 class DungeonInfo(ApiModel):
-    """Player-visible summary of one dungeon in an adventure, omitting level counts and maps."""
+    """Player-visible summary of one dungeon in an adventure, omitting level counts, maps, and description.
+
+    The player view shows a dungeon's `description` only once the party has entered the dungeon.
+    """
 
     id: str
     """Dungeon identifier within the adventure. Pass as `dungeon_id` in the `enter_dungeon` command
@@ -412,10 +415,11 @@ def get_adventure(request: Request, principal: CurrentPrincipal, adventure_id: A
 def get_adventure_document(request: Request, principal: RefereePrincipal, adventure_id: AdventureId) -> dict[str, Any]:
     """Requires a `referee` API key. Return the complete adventure document as uploaded.
 
-    Exposes dungeon maps, keyed monsters, treasure, triggers, and quests, so players receive 403 `referee_required`
-    (use `GET /v1/adventures/{adventure_id}` for player-safe info). Returns uploaded documents verbatim, including
-    any unknown fields osrlib ignores, and also exports built-in adventures such as `builtin-barrow` so you can
-    inspect or adapt them in an editor and re-upload via `POST /v1/adventures`.
+    Exposes dungeon maps, keyed monsters, treasure, triggers, quests, and the text the author wrote for the referee
+    alone (`referee_notes`, `referee_sections`, `roster`, and each level's `guidance`), so players receive 403
+    `referee_required` (use `GET /v1/adventures/{adventure_id}` for player-safe info). Returns uploaded documents
+    verbatim, including any unknown fields osrlib ignores, and also exports built-in adventures such as
+    `builtin-barrow` so you can inspect or adapt them in an editor and re-upload via `POST /v1/adventures`.
     """
     builtin = builtin_adventures().get(adventure_id)
     if builtin is not None:

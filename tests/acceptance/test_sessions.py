@@ -555,7 +555,7 @@ def test_a_player_can_map_features_and_target_individual_encounter_members(
         {"command_type": "use_item", "character_id": thief["id"], "item_id": light_sword["instance_id"]},
     )["accepted"]
     entrance = view(player, session_id)
-    assert entrance["dungeons"] == [{"id": DUNGEON_ID, "name": DUNGEON_NAME}]
+    assert entrance["dungeons"] == [{"id": DUNGEON_ID, "name": DUNGEON_NAME, "description": ""}]
     assert entrance["can_travel_to_town"] is True
     [level] = entrance["explored"]
     assert level["entrance"] == [0, 0]
