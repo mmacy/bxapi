@@ -51,12 +51,14 @@ from bxapi.security_headers import API_HEADERS
 
 __all__ = [
     "INTERNAL_ERROR",
+    "MAX_CONTENT_MESSAGE_LENGTH",
     "MAX_DETAIL_LENGTH",
     "MAX_FIELD_ERRORS",
     "PROBLEM_MEDIA_TYPE",
     "VALIDATION_ERROR",
     "ApiError",
     "FieldError",
+    "PayloadValidationError",
     "Problem",
     "conflict",
     "content_too_large",
@@ -83,7 +85,10 @@ MAX_DETAIL_LENGTH = 1000
 """The most characters a problem document's `detail` has."""
 
 MAX_FIELD_ERRORS = 20
-"""The most entries the `errors` member of a `validation_error` lists."""
+"""The most entries the `errors` member of a `validation_error` or a `content_invalid` lists."""
+
+MAX_CONTENT_MESSAGE_LENGTH = 256
+"""The most characters the `msg` of an entry in the `errors` of a `content_invalid` has."""
 
 VALIDATION_ERROR = (
     "`validation_error`: The request doesn't match the operation's schema. A required field is missing, a value has "
@@ -135,18 +140,22 @@ def shorten(text: str, limit: int) -> str:
 
 
 class FieldError(BaseModel):
-    """One part of a request that failed validation."""
+    """One part of a request, or of an adventure document, that failed validation."""
 
     model_config = ConfigDict(use_attribute_docstrings=True)
 
     loc: list[str | int]
-    """Path to the invalid value: starts with `body`, `query`, `path`, or `header`, followed by field names and
-    0-based array indices. The server truncates each string segment to at most 128 characters."""
+    """Path to the invalid value, as field names and 0-based array indices. On `validation_error`, it starts with
+    `body`, `query`, `path`, or `header`. For an adventure document, it starts at the document's `payload`, like
+    `["dungeons", 0, "levels", 0, "wandering", "table"]`, and it's empty for a problem with the adventure as a
+    whole. The server truncates each string segment to at most 128 characters."""
     msg: str
-    """Human-readable validation failure message, at most 128 characters."""
+    """Human-readable validation failure message, at most 128 characters on `validation_error` and 256 for an
+    adventure document. For an adventure document, it's pydantic's message, or osrlib's after `Value error, `, and
+    `detail` has the same message after the location."""
     type: str
-    """Machine-readable validation error identifier, such as `missing`, `extra_forbidden`, or
-    `string_control_character`."""
+    """Machine-readable validation error identifier, such as `missing`, `extra_forbidden`,
+    `string_control_character`, or `value_error` for a check that osrlib makes on a value."""
 
 
 class Problem(BaseModel):
@@ -156,6 +165,8 @@ class Problem(BaseModel):
     The server omits the other members unless the specific `code` adds them:
 
     - `validation_error` adds `errors` and `error_count`.
+    - `content_invalid` adds `errors` and `error_count` when the `payload` of an adventure document doesn't fit
+      osrlib's `Adventure` schema.
     - `not_found` adds `resource` and `id`.
     - `revision_conflict` and `session_busy` add `revision`.
     - `referee_command` adds `command_type`.
@@ -182,10 +193,11 @@ class Problem(BaseModel):
     """Request identifier matching the `X-Request-Id` response header, logged by the server.
     Include it when reporting an error to the server's operator."""
     errors: list[FieldError] | SkipJsonSchema[None] = left_out_when_none()
-    """Present on `validation_error`: the first 20 validation failures in the request."""
+    """Present on `validation_error`: the first 20 validation failures in the request. Present on `content_invalid`
+    when the `payload` of an adventure document doesn't fit osrlib's `Adventure` schema: the first 20 problems
+    in the payload."""
     error_count: int | SkipJsonSchema[None] = left_out_when_none()
-    """Present on `validation_error`: total number of validation failures, including any omitted
-    from `errors`."""
+    """Present with `errors`: total number of validation failures, including any omitted from `errors`."""
     resource: str | SkipJsonSchema[None] = left_out_when_none()
     """Present on `not_found`: kind of resource requested, such as `"session"` or `"character"`."""
     id: str | SkipJsonSchema[None] = left_out_when_none()
@@ -254,6 +266,49 @@ class ApiError(Exception):
         return Problem(
             title=HTTPStatus(self.status).phrase, status=self.status, detail=self.detail, code=self.code, **self.extras
         )
+
+
+class PayloadValidationError(ContentValidationError):
+    """A document whose payload doesn't fit osrlib's model for it, with each problem pydantic found.
+
+    It's an osrlib `ContentValidationError`, so the handler that
+    [`install_error_handlers`][bxapi.errors.install_error_handlers] registers sends it as 422 `content_invalid`.
+    The handler adds [`errors`][bxapi.errors.PayloadValidationError.errors] and
+    [`error_count`][bxapi.errors.PayloadValidationError.error_count] to the problem document.
+
+    Args:
+        detail: Every problem as one message, for the problem document's `detail`.
+        entries: pydantic's errors for the payload, as `ValidationError.errors()` lists them. Each is a mapping
+            with `type`, `loc`, and `msg`.
+
+    Attributes:
+        errors: The first [`MAX_FIELD_ERRORS`][bxapi.errors.MAX_FIELD_ERRORS] problems. Each `loc` starts at the
+            payload, and each `msg` is at most
+            [`MAX_CONTENT_MESSAGE_LENGTH`][bxapi.errors.MAX_CONTENT_MESSAGE_LENGTH] characters.
+        error_count: How many problems the payload has, which can exceed the number of `errors`.
+
+    Examples:
+        ```python
+        from bxapi.errors import PayloadValidationError
+
+        entry = {"type": "string_type", "loc": ("town", "name"), "msg": "Input should be a valid string"}
+        error = PayloadValidationError("town.name: Input should be a valid string", [entry])
+        assert error.errors[0].loc == ["town", "name"]
+        assert error.error_count == 1
+        ```
+    """
+
+    def __init__(self, detail: str, entries: Sequence[Any]) -> None:
+        super().__init__(detail)
+        self.errors = [
+            FieldError(
+                loc=_location(entry),
+                msg=shorten(str(entry["msg"]), MAX_CONTENT_MESSAGE_LENGTH),
+                type=str(entry["type"]),
+            )
+            for entry in entries[:MAX_FIELD_ERRORS]
+        ]
+        self.error_count = len(entries)
 
 
 def not_found(resource: str, resource_id: str, *, among: str = "") -> ApiError:
@@ -529,9 +584,12 @@ def _message(entry: Any) -> str:
             return str(entry["msg"])
 
 
+def _location(entry: Any) -> list[str | int]:
+    return [part if isinstance(part, int) else shorten(str(part), _MAX_TEXT_SHOWN) for part in entry["loc"]]
+
+
 def _field_error(entry: Any) -> FieldError:
-    location = [part if isinstance(part, int) else shorten(str(part), _MAX_TEXT_SHOWN) for part in entry["loc"]]
-    return FieldError(loc=location, msg=shorten(_message(entry), _MAX_TEXT_SHOWN), type=str(entry["type"]))
+    return FieldError(loc=_location(entry), msg=shorten(_message(entry), _MAX_TEXT_SHOWN), type=str(entry["type"]))
 
 
 def _is_busy(error: BaseException) -> bool:
@@ -588,7 +646,8 @@ def install_error_handlers(app: FastAPI) -> None:
       first 20 of pydantic's errors, without the values the caller sent, and `error_count`
       states how many there are. For a `command_type` that's missing or unknown, the `msg` is a
       short sentence instead of pydantic's message, which lists every valid value.
-    - osrlib's `ContentValidationError`, sent as 422 `content_invalid`.
+    - osrlib's `ContentValidationError`, sent as 422 `content_invalid`. A
+      [`PayloadValidationError`][bxapi.errors.PayloadValidationError] adds `errors` and `error_count`.
     - osrlib's `SaveVersionError` and `ReplayVersionError`, sent as 409
       `version_unsupported`.
     - [`StorageFull`][bxapi.db.StorageFull], raised when a client has reached the limit on its
@@ -621,7 +680,10 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(ContentValidationError)
     def _content_validation_error(request: Request, error: ContentValidationError) -> JSONResponse:
-        return respond(request, ApiError(422, "content_invalid", str(error)))
+        extras: dict[str, Any] = {}
+        if isinstance(error, PayloadValidationError):
+            extras = {"errors": error.errors, "error_count": error.error_count}
+        return respond(request, ApiError(422, "content_invalid", str(error), **extras))
 
     @app.exception_handler(SaveVersionError)
     @app.exception_handler(ReplayVersionError)

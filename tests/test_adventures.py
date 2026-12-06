@@ -102,7 +102,7 @@ def test_validate_reports_without_storing(player: TestClient) -> None:
     ):
         result = player.post("/v1/adventures/validate", json=bad)
         assert result.status_code == 200
-        assert set(result.json()) == {"valid", "code", "detail"} | WARNING_KEYS
+        assert set(result.json()) == {"valid", "code", "detail", "errors", "error_count"} | WARNING_KEYS
         assert (result.json()["valid"], result.json()["code"]) == (False, code)
         assert player.post("/v1/adventures", json=bad).json()["code"] == code
     assert player.get("/v1/adventures").json()["total"] == len(builtin_adventures())

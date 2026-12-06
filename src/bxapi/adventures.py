@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from functools import cache
 from importlib import resources
 from types import MappingProxyType
-from typing import Literal
+from typing import Any, Literal
 
 from osrlib.crawl.adventure import Adventure, UnknownField, find_unknown_fields, validate_adventure
 from osrlib.data import load_equipment, load_monsters
@@ -28,7 +28,7 @@ from osrlib.versioning import check_document, stamp_document
 from pydantic import ValidationError
 
 from bxapi.db import Database
-from bxapi.errors import MAX_DETAIL_LENGTH, not_found, shorten
+from bxapi.errors import MAX_DETAIL_LENGTH, PayloadValidationError, not_found, shorten
 from bxapi.models import ApiModel, has_control_character
 
 __all__ = [
@@ -67,8 +67,27 @@ _INVALID = "The document isn't a valid adventure. "
 _MORE_ROOM = 30
 
 
-def _invalid_message(error: ValidationError) -> str:
-    entries = error.errors()
+def _problems(error: ValidationError) -> list[Any]:
+    # When every item of a tuple fails, pydantic also reports the tuple as too short "after validation", and the
+    # same again for each tuple that contains it. The author wrote enough items, and the items' problems are listed.
+    entries: list[Any] = list(error.errors())
+    containers = {tuple(entry["loc"][:depth]) for entry in entries for depth in range(len(entry["loc"]))}
+
+    def follows_from_its_items(entry: Any) -> bool:
+        minimum = (entry.get("ctx") or {}).get("min_length")
+        written = entry.get("input")
+        return (
+            entry["type"] == "too_short"
+            and isinstance(minimum, int)
+            and isinstance(written, list | tuple)
+            and len(written) >= minimum
+            and tuple(entry["loc"]) in containers
+        )
+
+    return [entry for entry in entries if not follows_from_its_items(entry)]
+
+
+def _invalid_message(entries: list[Any]) -> str:
     listed: list[str] = []
     length = len(_INVALID)
     for entry in entries[:_MAX_PROBLEMS]:
@@ -133,8 +152,9 @@ def load_adventure(payload: Mapping[str, object]) -> Adventure:
     an area, or a quest. It also refuses a `name` with a control character, because the server lists the name with
     every session and save of the adventure. The message of the error it raises is at most 1,000 characters long,
     because osrlib's messages can repeat parts of the document. For a payload that isn't a valid adventure, the
-    message lists at most 20 problems, each cut to 256 characters, followed by how many more there are. The function
-    doesn't change `payload`.
+    message lists at most 20 problems, each cut to 256 characters, followed by how many more there are, and the
+    error has the problems as a list too. The function leaves out a problem that only repeats others: when every
+    item of a list is refused, pydantic also reports the list as too short. The function doesn't change `payload`.
 
     Args:
         payload: The payload that [`adventure_payload`][bxapi.adventures.adventure_payload] returned.
@@ -143,24 +163,34 @@ def load_adventure(payload: Mapping[str, object]) -> Adventure:
         The adventure, ready to pass to osrlib's `GameSession.new`.
 
     Raises:
-        osrlib.errors.ContentValidationError: If the payload isn't a valid adventure, if the adventure refers to
-            something that doesn't exist, or if its name has a control character. The API sends it as 422
+        bxapi.errors.PayloadValidationError: If the payload isn't a valid adventure. It's a
+            `ContentValidationError` with the problems as a list, which the API sends as the `errors` of a 422
             `content_invalid`.
+        osrlib.errors.ContentValidationError: If the adventure refers to something that doesn't exist, or if its
+            name has a control character. The API sends it as 422 `content_invalid`.
 
     Examples:
         ```python
         from bxapi.adventures import adventure_document, adventure_payload, builtin_adventures, load_adventure
+        from bxapi.errors import PayloadValidationError
 
         barrow = builtin_adventures()["builtin-barrow"].adventure
         payload = adventure_payload(adventure_document(barrow))
         assert load_adventure(payload) == barrow
+
+        payload["town"]["name"] = 7
+        try:
+            load_adventure(payload)
+        except PayloadValidationError as error:
+            assert error.errors[0].loc == ["town", "name"]
         ```
     """
     try:
-        try:
-            adventure = Adventure.model_validate(payload)
-        except ValidationError as error:
-            raise ContentValidationError(_invalid_message(error)) from error
+        adventure = Adventure.model_validate(payload)
+    except ValidationError as error:
+        problems = _problems(error)
+        raise PayloadValidationError(_invalid_message(problems), problems) from error
+    try:
         validate_adventure(adventure, load_monsters(), load_equipment())
         if has_control_character(adventure.name):
             raise ContentValidationError("the adventure's name has a control character, like a tab or a newline")
@@ -178,7 +208,8 @@ def parse_adventure(document: Mapping[str, object]) -> Adventure:
     adventure. The message of the error it
     raises is at most 1,000 characters long, because osrlib's messages can repeat parts of the
     document. For a payload that isn't a valid adventure, the message lists at most 20
-    problems, each cut to 256 characters, followed by how many more there are.
+    problems, each cut to 256 characters, followed by how many more there are, and the error is a
+    [`PayloadValidationError`][bxapi.errors.PayloadValidationError], which has the problems as a list.
 
     Args:
         document: An adventure document, as decoded JSON.
