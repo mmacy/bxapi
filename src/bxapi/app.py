@@ -75,6 +75,9 @@ _PROBLEM_MEMBERS = "\n".join(
         "| `validation_error` | `errors`: the first 20 parts of the request that failed validation, each "
         "with `loc`, the path to the value, `msg`, and `type`. `error_count`: how many parts failed, "
         "including any that `errors` leaves out. |",
+        "| `content_invalid` | `errors` and `error_count`, when the `payload` of an adventure document doesn't fit "
+        "osrlib's `Adventure` schema: the first 20 problems and how many there are. Each `loc` starts at the "
+        "document's `payload`. Another `content_invalid` has neither member. |",
         "| `not_found` | `resource`: the kind of resource the request asked for, such as `session`. `id`: the "
         "id in the request, or its first 128 characters followed by `...`. |",
         "| `revision_conflict` and `session_busy` | `revision`: the session's current revision. |",

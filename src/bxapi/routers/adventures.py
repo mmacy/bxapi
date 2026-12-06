@@ -1,5 +1,6 @@
 """Stored adventures and the adventures that come with the server."""
 
+from collections.abc import Sequence
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Body, Path, Request, Response
@@ -16,7 +17,14 @@ from bxapi.adventures import (
 )
 from bxapi.auth import CurrentPrincipal, RefereePrincipal
 from bxapi.db import AdventureRow, Database
-from bxapi.errors import VALIDATION_ERROR, forbidden, not_found, problem_responses
+from bxapi.errors import (
+    VALIDATION_ERROR,
+    FieldError,
+    PayloadValidationError,
+    forbidden,
+    not_found,
+    problem_responses,
+)
 from bxapi.generation import AdventureGenerationFields, generate
 from bxapi.idempotency import IdempotentRoute
 from bxapi.json_body import accepts_document
@@ -157,6 +165,14 @@ class InvalidAdventure(ApiModel):
     `version_unsupported` when `schema_version` exceeds the server's `schema_version`."""
     detail: str
     """Human-readable validation error details, at most 1,000 characters."""
+    errors: list[FieldError]
+    """The first 20 problems in the document's `payload`, when the payload doesn't fit osrlib's `Adventure` schema.
+    Each has `loc`, the path to the value from the `payload`, `msg`, and `type`. Show an author this list in place
+    of `detail`, which has the same problems as one string. The list is empty for any other refusal, which `detail`
+    alone describes: a malformed envelope, a reference to something that doesn't exist, another check that osrlib
+    makes on the adventure as a whole, a `name` with a control character, or `version_unsupported`."""
+    error_count: int
+    """How many problems the `payload` has, which can exceed the 20 entries of `errors`. 0 when `errors` is empty."""
     unknown_fields: list[UnknownField]
     """Fields of the document's `payload` that osrlib's models don't define, as for `ValidAdventure`. The list is
     empty when `code` is `version_unsupported`, or when the envelope is malformed or of another kind, because the
@@ -220,7 +236,9 @@ def _stored_info(row: AdventureRow) -> AdventureInfo:
                 "a number is past its limit (such as a trap's `fall_feet` above 9,999), two presentations of one "
                 "value disagree (such as a monster's `ac` and `ac_ascending` that don't add up to 19), a "
                 "`breath_weapon` covers nobody (such as a `length_feet` of 0), or the adventure's `name` "
-                "contains a control character. Check `detail` and fix the document.",
+                "contains a control character. Check `detail` and fix the document. When `payload` fails the "
+                "schema, `errors` lists the first 20 problems, each with a `loc` that starts at `payload`, and "
+                "`error_count` is how many there are.",
             ],
         }
     ),
@@ -257,6 +275,26 @@ def upload_adventure(
     return UploadedAdventure(**dict(_stored_info(row)), unknown_fields=warnings, unknown_field_count=count)
 
 
+def _refused(
+    code: Literal["content_invalid", "version_unsupported"],
+    error: Exception,
+    *,
+    errors: Sequence[FieldError] = (),
+    error_count: int = 0,
+    warnings: Sequence[UnknownField] = (),
+    count: int = 0,
+) -> InvalidAdventure:
+    return InvalidAdventure(
+        valid=False,
+        code=code,
+        detail=str(error),
+        errors=list(errors),
+        error_count=error_count,
+        unknown_fields=list(warnings),
+        unknown_field_count=count,
+    )
+
+
 @router.post(
     "/validate",
     summary="Check an adventure document without storing it",
@@ -271,7 +309,10 @@ def validate_adventure(document: Annotated[dict[str, Any], _DOCUMENT_BODY]) -> V
     syntactically valid JSON object (up to `BXAPI_MAX_BODY_BYTES`): when accepted, `valid` is `true` and `adventure`
     contains the player-safe preview with `id` and `created_at` set to `null`. When refused, `valid` is `false`,
     `code` matches the error code `POST /v1/adventures` would return (`content_invalid` or `version_unsupported`),
-    and `detail` explains what failed.
+    and `detail` explains what failed. When the document's `payload` doesn't fit osrlib's `Adventure` schema,
+    `errors` lists the first 20 problems, each with `loc`, the path to the value from the `payload`, and
+    `error_count` is how many there are. pydantic reports a list as too short when it refuses every item of the
+    list. The server leaves that problem out, because the items' problems are in the list.
 
     Both results list the document's unknown fields in `unknown_fields`. osrlib ignores a field that its models don't
     define, such as `target` where a trap's field is `affects`, so the field loads without an error and has no effect
@@ -285,20 +326,18 @@ def validate_adventure(document: Annotated[dict[str, Any], _DOCUMENT_BODY]) -> V
     try:
         payload = adventure_payload(document)
     except ContentValidationError as error:
-        return InvalidAdventure(
-            valid=False, code="content_invalid", detail=str(error), unknown_fields=[], unknown_field_count=0
-        )
+        return _refused("content_invalid", error)
     except SaveVersionError as error:
-        return InvalidAdventure(
-            valid=False, code="version_unsupported", detail=str(error), unknown_fields=[], unknown_field_count=0
-        )
+        return _refused("version_unsupported", error)
     warnings, count = unknown_fields(payload)
     try:
         adventure = load_adventure(payload)
-    except ContentValidationError as error:
-        return InvalidAdventure(
-            valid=False, code="content_invalid", detail=str(error), unknown_fields=warnings, unknown_field_count=count
+    except PayloadValidationError as error:
+        return _refused(
+            "content_invalid", error, errors=error.errors, error_count=error.error_count, warnings=warnings, count=count
         )
+    except ContentValidationError as error:
+        return _refused("content_invalid", error, warnings=warnings, count=count)
     info = AdventureInfo(**dict(_preview(adventure)), id=None, builtin=False, created_at=None)
     return ValidAdventure(valid=True, adventure=info, unknown_fields=warnings, unknown_field_count=count)
 
