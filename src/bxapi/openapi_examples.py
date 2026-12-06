@@ -34,7 +34,9 @@ from bxapi.auth import misdirected_request, unauthorized
 from bxapi.db import BUSY_TIMEOUT_SECONDS
 from bxapi.errors import (
     ApiError,
+    PayloadValidationError,
     Problem,
+    content_invalid,
     content_too_large,
     database_busy,
     internal_error,
@@ -276,6 +278,19 @@ def shared_problems() -> tuple[SharedProblem, ...]:
             "add_session_member",
         ),
         shared(
+            "stored_adventure_invalid",
+            "Read an adventure the server's osrlib refuses",
+            "The response when the server's osrlib refuses a stored adventure document that an older osrlib version "
+            "accepted. `detail` is osrlib's reason, and `errors` has it with its place in the document's `payload`.",
+            content_invalid(
+                PayloadValidationError(
+                    f"The document isn't a valid adventure. monsters.0: {_REFUSED_MONSTER}",
+                    [{"type": "value_error", "loc": ("monsters", 0), "msg": _REFUSED_MONSTER}],
+                )
+            ),
+            "get_parsed_adventure",
+        ),
+        shared(
             "storage_full",
             "Exceed the client storage quota",
             f"The response when your client already stores at least {max_client_bytes:,} bytes, the server's default "
@@ -291,6 +306,13 @@ def shared_problems() -> tuple[SharedProblem, ...]:
         ),
     )
 
+
+# osrlib's reason for refusing a bundled monster whose two armour classes disagree, which osrlib 2.16.0 started to
+# refuse.
+_REFUSED_MONSTER = (
+    "Value error, barrow_goblin: ac 6 and ac_ascending 14 disagree: ac 6 is ac_ascending 13, because the two add up "
+    "to 19"
+)
 
 _LISTED_CODE = re.compile(r"^- `([a-z_]+)`", re.MULTILINE)
 
