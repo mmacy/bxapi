@@ -345,6 +345,25 @@ def test_every_listed_table_resolves_to_osrlibs_model(
     assert response.json() == dumped(load())
 
 
+@pytest.mark.parametrize("level_number", [1, 2, 3, 4, 5, 6, 7, 8, 99])
+def test_the_encounter_table_for_a_level_is_the_one_osrlib_chooses(client: TestClient, level_number: int) -> None:
+    tables = load_encounter_tables()
+    response = client.get("/v1/rules/encounter-table", params={"level_number": level_number})
+    assert response.status_code == 200
+    body = response.json()
+    assert body == dumped(tables.for_level(level_number))
+    assert body in client.get("/v1/rules/tables/encounters").json()["tables"]
+
+
+@pytest.mark.parametrize("query", ["", "?level_number=0", "?level_number=-1", "?level_number=deep"])
+def test_the_encounter_table_needs_a_level_number_of_1_or_more(client: TestClient, query: str) -> None:
+    response = client.get(f"/v1/rules/encounter-table{query}")
+    assert response.status_code == 422
+    problem = response.json()
+    assert problem["code"] == "validation_error"
+    assert problem["errors"][0]["loc"] == ["query", "level_number"]
+
+
 def test_unknown_table_is_not_found(client: TestClient) -> None:
     response = client.get("/v1/rules/tables/no_such_table")
     assert response.status_code == 404
@@ -458,6 +477,7 @@ RULES_PATHS = [
     "/v1/rules/tables",
     "/v1/rules/tables/abilities",
     "/v1/rules/tables/dungeon-design",
+    "/v1/rules/encounter-table?level_number=3",
     "/v1/rules/commands",
     "/v1/rules/commands/move_party",
     "/v1/rules/license",
@@ -488,7 +508,7 @@ def test_openapi_describes_each_route_and_the_osrlib_models(client: TestClient) 
     schema = client.get("/openapi.json").json()
     paths = schema["paths"]
     rules_paths = [path for path in paths if path.startswith("/v1/rules")]
-    assert len(rules_paths) == 16
+    assert len(rules_paths) == 17
     for path in rules_paths:
         operation = paths[path]["get"]
         assert operation["summary"]
@@ -536,6 +556,7 @@ def test_operation_ids_are_the_function_names(client: TestClient) -> None:
             "list_languages",
             "list_tables",
             "get_table",
+            "get_encounter_table",
             "list_commands",
             "get_command",
             "get_license",

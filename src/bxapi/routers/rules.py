@@ -15,7 +15,7 @@ from osrlib.core.dungeon_design import DungeonDesignTables
 from osrlib.core.items import MagicItemCategory, MagicItemTemplate
 from osrlib.core.monsters import MonsterTemplate
 from osrlib.core.spells import SpellTemplate
-from osrlib.core.tables import CombatTables, EncounterTables
+from osrlib.core.tables import CombatTables, EncounterTable, EncounterTables
 from osrlib.core.treasure import TreasureTables
 from osrlib.crawl.commands import SessionMode
 from osrlib.data import (
@@ -354,7 +354,8 @@ def get_table(
     - `combat`: `CombatTables` (attack matrices, saving throws, XP awards, undead turning, morale, and reactions).
     - `encounters`: `EncounterTables` (wandering monster tables by dungeon level and NPC party tables). Each
       wandering monster table is rolled on its `dice`, which is `"1d20"` for every built-in table, and each row covers
-      the totals from its `roll` to its `roll_max`, or its `roll` alone when `roll_max` is `null`.
+      the totals from its `roll` to its `roll_max`, or its `roll` alone when `roll_max` is `null`. For the one table
+      that a dungeon level uses, call `GET /v1/rules/encounter-table`.
     - `treasure`: `TreasureTables` (treasure types `A` through `V`, gems, jewellery, magic item probabilities, and
       room stocking).
     - `dungeon-design`: `DungeonDesignTables` (the SRD's d6 dungeon setting table in `settings`, and its six example
@@ -368,6 +369,37 @@ def get_table(
     if loader is None:
         raise not_found("table", name)
     return TableSet(loader())
+
+
+@router.get(
+    "/encounter-table",
+    summary="Get the wandering monster table for a dungeon level",
+    response_description="osrlib's `EncounterTable` for the level.",
+)
+def get_encounter_table(
+    level_number: Annotated[
+        int,
+        Query(
+            ge=1,
+            description="Dungeon level, counting from 1 at the top: the `number` of a level in an adventure. Every "
+            "level has a table, however deep.",
+        ),
+    ],
+) -> EncounterTable:
+    """Return the built-in wandering monster table that osrlib rolls on for a dungeon level, as its `EncounterTable`.
+
+    osrlib chooses the table with `EncounterTables.for_level`, which is the choice a session makes for a level whose
+    `wandering.table` is `null`. Call this operation with the level's `number` to show a referee the rows that the
+    level's wandering monster check rolls on. Don't work the table out from `min_level` and `max_level` in
+    `GET /v1/rules/tables/encounters`. A level with a `wandering.table` of its own rolls on that table, and never on
+    the one this operation returns.
+
+    The table is one of the `tables` in `GET /v1/rules/tables/encounters`, with the same `id`. It's rolled on its
+    `dice`, and each row covers the totals from its `roll` to its `roll_max`, or its `roll` alone when `roll_max` is
+    `null`. `POST /v1/generate/room` and `POST /v1/generate/stocked-level` roll on the same table when the request
+    has no table of its own.
+    """
+    return load_encounter_tables().for_level(level_number)
 
 
 @router.get("/commands", summary="List the commands", response_description="A page of command summaries.")

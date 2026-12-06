@@ -31,6 +31,7 @@ LINKED_OPERATIONS = {
     "list_languages",
     "list_tables",
     "get_table",
+    "get_encounter_table",
     "list_commands",
     "get_command",
     "get_license",
