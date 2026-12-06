@@ -61,6 +61,7 @@ __all__ = [
     "PayloadValidationError",
     "Problem",
     "conflict",
+    "content_invalid",
     "content_too_large",
     "database_busy",
     "forbidden",
@@ -412,6 +413,37 @@ def validation_error(entries: Sequence[Any]) -> ApiError:
     )
 
 
+def content_invalid(error: ContentValidationError) -> ApiError:
+    """Build the 422 for a document or a value that osrlib refuses.
+
+    Args:
+        error: osrlib's error. Its message becomes the problem document's `detail`.
+
+    Returns:
+        An [`ApiError`][bxapi.errors.ApiError] with the code `content_invalid`. For a
+        [`PayloadValidationError`][bxapi.errors.PayloadValidationError], its `errors` member lists the first 20
+        problems, and `error_count` states how many there are.
+
+    Examples:
+        ```python
+        from osrlib.errors import ContentValidationError
+
+        from bxapi.errors import PayloadValidationError, content_invalid
+
+        problem = content_invalid(ContentValidationError("2d isn't a dice expression")).problem()
+        assert problem.errors is None
+
+        entry = {"type": "string_type", "loc": ("town", "name"), "msg": "Input should be a valid string"}
+        refused = PayloadValidationError("town.name: Input should be a valid string", [entry])
+        assert content_invalid(refused).problem().error_count == 1
+        ```
+    """
+    extras: dict[str, Any] = {}
+    if isinstance(error, PayloadValidationError):
+        extras = {"errors": error.errors, "error_count": error.error_count}
+    return ApiError(422, "content_invalid", str(error), **extras)
+
+
 def internal_error() -> ApiError:
     """Build the 500 for an exception the server doesn't expect.
 
@@ -680,10 +712,7 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(ContentValidationError)
     def _content_validation_error(request: Request, error: ContentValidationError) -> JSONResponse:
-        extras: dict[str, Any] = {}
-        if isinstance(error, PayloadValidationError):
-            extras = {"errors": error.errors, "error_count": error.error_count}
-        return respond(request, ApiError(422, "content_invalid", str(error), **extras))
+        return respond(request, content_invalid(error))
 
     @app.exception_handler(SaveVersionError)
     @app.exception_handler(ReplayVersionError)

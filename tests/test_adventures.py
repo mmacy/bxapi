@@ -148,6 +148,7 @@ def test_unknown_ids_are_404(referee: TestClient, adventure_id: str) -> None:
     for response in (
         referee.get(f"/v1/adventures/{adventure_id}"),
         referee.get(f"/v1/adventures/{adventure_id}/document"),
+        referee.get(f"/v1/adventures/{adventure_id}/parsed"),
         referee.delete(f"/v1/adventures/{adventure_id}"),
     ):
         body = problem(response, 404, "not_found")
@@ -168,6 +169,7 @@ def test_another_client_sees_only_the_built_ins(player: TestClient, other: TestC
     for response in (
         other.get(f"/v1/adventures/{info['id']}"),
         other.get(f"/v1/adventures/{info['id']}/document"),
+        other.get(f"/v1/adventures/{info['id']}/parsed"),
         other.delete(f"/v1/adventures/{info['id']}"),
     ):
         problem(response, 404, "not_found")
@@ -186,6 +188,7 @@ def test_the_openapi_document_names_the_operations(client: TestClient) -> None:
         ("/v1/adventures/{adventure_id}", "get"): "get_adventure",
         ("/v1/adventures/{adventure_id}", "delete"): "delete_adventure",
         ("/v1/adventures/{adventure_id}/document", "get"): "get_adventure_document",
+        ("/v1/adventures/{adventure_id}/parsed", "get"): "get_parsed_adventure",
     }
     for (path, method), operation_id in operations.items():
         operation = paths[path][method]

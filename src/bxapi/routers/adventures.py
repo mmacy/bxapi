@@ -11,6 +11,7 @@ from bxapi.adventures import (
     adventure_document,
     adventure_payload,
     builtin_adventures,
+    find_adventure,
     is_builtin,
     load_adventure,
     unknown_fields,
@@ -459,6 +460,10 @@ def get_adventure_document(request: Request, principal: RefereePrincipal, advent
     `referee_required` (use `GET /v1/adventures/{adventure_id}` for player-safe info). Returns uploaded documents
     verbatim, including any unknown fields osrlib ignores, and also exports built-in adventures such as
     `builtin-barrow` so you can inspect or adapt them in an editor and re-upload via `POST /v1/adventures`.
+
+    A document as uploaded has only the fields its author wrote, so a field that osrlib fills with a default can be
+    missing, like a level's `name` or a wandering table's `dice`. To read the adventure with every field, call
+    `GET /v1/adventures/{adventure_id}/parsed`.
     """
     builtin = builtin_adventures().get(adventure_id)
     if builtin is not None:
@@ -467,6 +472,47 @@ def get_adventure_document(request: Request, principal: RefereePrincipal, advent
     if document is None:
         raise not_found("adventure", adventure_id)
     return document
+
+
+@router.get(
+    "/{adventure_id}/parsed",
+    summary="Get an adventure as osrlib reads it",
+    response_description="osrlib's `Adventure`, with every field.",
+    responses=problem_responses(
+        {
+            403: [
+                "`referee_required`: Only a referee may read a whole adventure. Send an API key with the `referee` "
+                "role."
+            ],
+            404: [_NOT_FOUND],
+            422: [
+                "`content_invalid`: The server's osrlib refuses the stored document, which an older osrlib version "
+                "accepted. `detail` has osrlib's reason, and `errors` lists the problems when the document's "
+                "`payload` no longer fits osrlib's `Adventure` schema. Read the document with "
+                "`GET /v1/adventures/{adventure_id}/document`, fix it, upload it with `POST /v1/adventures`, and "
+                "delete this adventure."
+            ],
+        }
+    ),
+)
+def get_parsed_adventure(request: Request, principal: RefereePrincipal, adventure_id: AdventureId) -> Adventure:
+    """Requires a `referee` API key. Return the adventure as the server's osrlib parses it, as osrlib's `Adventure`.
+
+    The response has every field of the model. Where the document leaves a field out, the response has the default
+    that osrlib plays the adventure with, like `""` for a level's `name`, `[]` for `referee_sections`, and `"1d20"`
+    for a wandering table's `dice`. It has no envelope and none of the unknown fields that osrlib ignores. It's the
+    value that `GET /v1/sessions/{session_id}/referee-view` returns as `adventure` for a session of this adventure,
+    so one reader can show an adventure before a game starts and during it.
+
+    Like the document, the response exposes dungeon maps, keyed monsters, treasure, triggers, quests, and the text
+    the author wrote for the referee alone, so players receive 403 `referee_required` (use
+    `GET /v1/adventures/{adventure_id}` for player-safe info). To edit an adventure and upload it again, read
+    `GET /v1/adventures/{adventure_id}/document` instead, which returns the document as uploaded.
+
+    The server parses the stored document on each request, as `POST /v1/sessions` does, so the response follows the
+    server's osrlib and not the version that the document's `engine_version` names.
+    """
+    return find_adventure(_db(request), principal.client, adventure_id)
 
 
 @router.delete(
