@@ -370,7 +370,7 @@ Session info is `{id, name, adventure_id, adventure_name, mode, ended, revision,
 
 **Modes.** A session's `mode` is osrlib's `SessionMode`: `town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, or `victory`. The mode decides which commands osrlib accepts. A session fights in one of two ways, and its ruleset's `combat_mode` chooses which for the whole game:
 
-- With the default `combat_mode`, a fight is an *abstract battle*, in `battle` mode. It needs no map. The players declare every member's action for a round in one `resolve_battle_round` command, and osrlib keeps each member's and each group's distance in feet.
+- With `combat_mode` set to `"abstract"`, the default, a fight is an *abstract battle*, in `battle` mode. It needs no map. The players declare every member's action for a round in one `resolve_battle_round` command, and osrlib keeps each member's and each group's distance in feet.
 - With `combat_mode` set to `"tactical"`, a fight in a dungeon is a *tactical battle*, in `tactical` mode. It takes place on a *battlefield*, a grid of 5-foot squares. A round opens with `declare_tactical_round`, and then each member moves and acts in turn with `move_combatant`, `take_tactical_action`, and `end_tactical_turn`.
 
 A value of `combat_mode` that osrlib doesn't have gets 422 `validation_error`.

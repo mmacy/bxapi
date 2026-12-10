@@ -205,7 +205,7 @@ def test_a_legacy_save_stays_keyless_and_keeps_its_compatibility_handle(
     oracle = Oracle.new(adventure=build_player_view_adventure())
     oracle.run([ENTER, TO_ANTECHAMBER])
     document = json_copy(save_game(oracle.session))
-    assert document["schema_version"] == SCHEMA_VERSION == 4
+    assert document["schema_version"] == SCHEMA_VERSION
     assert "player_handle_key" not in document["payload"]
     expected_handle = build_player_view(load_game(document)).explored[0].features[0].id
 

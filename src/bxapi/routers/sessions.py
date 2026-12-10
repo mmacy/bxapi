@@ -278,9 +278,9 @@ class CreateSessionRequest(RequestModel):
     adventure's `name` when omitted or `null`."""
     ruleset: Ruleset | None = None
     """Optional B/X house-rule overrides as osrlib's `Ruleset`. Any omitted field uses the standard
-    1981 B/X rule as written. Set `combat_mode` to `"tactical"` to fight each battle in a dungeon on a grid of
-    5-foot squares, in `tactical` mode. `tactical_side_turns` and `back_stab_engaged_foe` change only such a
-    battle."""
+    1981 B/X rule as written. `combat_mode` is `"abstract"` by default. Set it to `"tactical"` to fight each
+    battle in a dungeon on a grid of 5-foot squares, in `tactical` mode. `tactical_side_turns` and
+    `back_stab_engaged_foe` change only such a battle."""
     seed: Seed | None = None
     """Referee only. Master random seed (0 to 2^53 - 1) for every roll in the session. Omit to let
     the server draw a random seed. Never returned outside a referee save document."""

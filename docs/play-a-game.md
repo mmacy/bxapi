@@ -20,8 +20,8 @@ Walk through a dungeon-crawl session (one game in progress) of `builtin-barrow`,
    ```json
    {
      "api_version": "0.13.0",
-     "engine_version": "2.23.0",
-     "schema_version": 4,
+     "engine_version": "2.24.0",
+     "schema_version": 5,
      "auth_enabled": true,
      "client": "my-game",
      "role": "player",
@@ -137,8 +137,8 @@ The output blocks below format and abbreviate the server's compact JSON with `..
      "ended": false,
      "revision": 0,
      "clock": {"rounds": 0, "turns": 0, "days": 0},
-     "schema_version": 4,
-     "engine_version": "2.23.0",
+     "schema_version": 5,
+     "engine_version": "2.24.0",
      "created_at": "2026-11-21T05:24:33Z",
      "updated_at": "2026-11-21T05:24:33Z"
    }
@@ -352,13 +352,13 @@ The output blocks below format and abbreviate the server's compact JSON with `..
 
 ## Fight a battle on a grid
 
-The battle above is an *abstract battle*: it needs no map, and one `resolve_battle_round` command plays a whole round. A session whose ruleset has `combat_mode` set to `"tactical"` fights a *tactical battle* instead. It takes place on a *battlefield*, a grid of 5-foot squares, where each party member moves along a path of squares and acts in turn, and the session is in `tactical` mode. Start a second session to fight one. A session plays copies of your stored characters, so the same three can form its party.
+The battle above is an *abstract battle*, which a session fights when its ruleset's `combat_mode` is `"abstract"`, the default: it needs no map, and one `resolve_battle_round` command plays a whole round. A session whose ruleset has `combat_mode` set to `"tactical"` fights a *tactical battle* instead. It takes place on a *battlefield*, a grid of 5-foot squares, where each party member moves along a path of squares and acts in turn, and the session is in `tactical` mode. Start a second session to fight one. A session plays copies of your stored characters, so the same three can form its party.
 
 1. Start a session with the `ruleset` and export its `id` as `GRID`:
 
    ```sh
    curl -sS -w '\n' -X POST http://127.0.0.1:8640/v1/sessions -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d "{\"adventure_id\": \"builtin-barrow\", \"character_ids\": [\"$BRENNA\", \"$TOMAS\", \"$WREN\"], \"ruleset\": {\"combat_mode\": \"tactical\"}}"
-   export GRID=ses_-l79HGj3agzZjnpSl5clnQ
+   export GRID=ses_aaYvs4isy7ZheRF97Uv3eA
    ```
 
 2. Enter the dungeon, and have Wren (`character-0003`) light a torch:
@@ -458,7 +458,7 @@ The battle above is an *abstract battle*: it needs no map, and one `resolve_batt
      "events": [...],
      "messages": [
        "Round 1 begins on the battlefield.",
-       "Initiative (side): party 5, monsters 3. Order: character-0001, character-0002, character-0003, monster-0001, monster-0002.",
+       "Initiative (side): party 5, monsters 1. Order: character-0001, character-0002, character-0003, monster-0001, monster-0002.",
        "character-0001 may act.",
        "character-0002 may act.",
        "character-0003 may act."
@@ -561,8 +561,8 @@ The battle above is an *abstract battle*: it needs no map, and one `resolve_batt
      "rejections": [],
      "events": [...],
      "messages": [
-       "character-0001 hits monster-0001 with Sword: rolled 14+0 = 14, needing 13.",
-       "monster-0001 takes 6 damage from character-0001.",
+       "character-0001 hits monster-0001 with Sword: rolled 20-1 = 19, needing 13.",
+       "monster-0001 takes 2 damage from character-0001.",
        "monster-0001 is dead.",
        "monster-0001 is killed.",
        "character-0001 is done for the round."
@@ -591,7 +591,7 @@ The battle above is an *abstract battle*: it needs no map, and one `resolve_batt
        "character-0003 is done for the round.",
        "The goblin monster-0002 may act.",
        "The goblin (group-0001) breaks and runs!",
-       "monster-0002 misses character-0001 with weapon: rolled 4+0 = 4, needing 12.",
+       "monster-0002 misses character-0001 with weapon: rolled 6+0 = 6, needing 11.",
        "character-0001 turns to face southeast.",
        "The goblin monster-0002 is done for the round.",
        "Round 1 ends."
@@ -614,5 +614,7 @@ The battle above is an *abstract battle*: it needs no map, and one `resolve_batt
    A battle screen can draw the whole fight from these events. A `battlefield_set` event opens the battle, a `combatant_placed` event gives each combatant's first square, a `tactical_round` event opens and ends each round, a `tactical_turn` event starts and ends each turn, and a `combatant_moved` event has the `path` of each move. With a `player` key you get the players' copy of each event, so a goblin's move lists only the squares where a member could see it.
 
 A member who casts a spell or reads a scroll that covers an area aims it at a square. [`POST /v1/sessions/{session_id}/tactical-area/preview`](https://mmacy.github.io/bxapi/reference/endpoint/sessions#operation-preview_tactical_area) returns the squares the area would cover and the creatures it would take, the party's own members included, before the player commits.
+
+To see a whole battle screen built on these responses, read osrlib's [tactical battle example](https://mmacy.github.io/osrlib-python/front-ends/tactical-battle/). It's a terminal program in Python that calls osrlib directly, and it draws the battlefield from the same `TacticalView` that the player view has in `encounter.tactical` and offers the player only what the same previews allow.
 
 Read [Build a client](client-guide.md) next for key topologies, safe retries (`Idempotency-Key` and `expected_revision`), `ETag` polling, custom adventures, and referee tools, or inspect [`examples/play_barrow.py`](../examples/README.md) to see both battle loops automated in Python.
