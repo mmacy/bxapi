@@ -440,8 +440,9 @@ def test_the_tactical_previews_need_a_tactical_battle(
         player.post(f"/v1/sessions/{session['id']}/tactical-area/preview", json=action),
     ]
     for response in requests:
-        found = problem(response, 409, "not_in_tactical_battle")
+        found = problem(response, 409, "wrong_mode")
         assert found["mode"] == mode
+        assert found["required_mode"] == "tactical"
         assert found["detail"] == f"The session is in {mode!r} mode, not 'tactical'."
     assert ok(player.get(f"/v1/sessions/{session['id']}"))["revision"] == session["revision"] + (ruleset is TACTICAL)
 
@@ -452,14 +453,14 @@ def test_each_kind_of_battle_refuses_the_previews_of_the_other(player: TestClien
         ok(player.post(f"/v1/sessions/{plain['id']}/commands", json=command))
     assert ok(player.get(f"/v1/sessions/{plain['id']}"))["mode"] == "battle"
     ok(player.post(f"/v1/sessions/{plain['id']}/battle-round/preview", json={"declarations": []}))
-    refused = problem(player.get(f"/v1/sessions/{plain['id']}/tactical-round/preview"), 409, "not_in_tactical_battle")
-    assert refused["mode"] == "battle"
+    refused = problem(player.get(f"/v1/sessions/{plain['id']}/tactical-round/preview"), 409, "wrong_mode")
+    assert (refused["mode"], refused["required_mode"]) == ("battle", "tactical")
 
     scenario = _in_battle(player, referee)
     refused = problem(
-        player.post(_url(scenario, "/battle-round/preview"), json={"declarations": []}), 409, "not_in_battle"
+        player.post(_url(scenario, "/battle-round/preview"), json={"declarations": []}), 409, "wrong_mode"
     )
-    assert refused["mode"] == "tactical"
+    assert (refused["mode"], refused["required_mode"]) == ("tactical", "battle")
     assert refused["detail"] == "The session is in 'tactical' mode, not 'battle'."
     scenario.refuse({"command_type": "resolve_battle_round", "declarations": []}, "session.command.wrong_mode")
 

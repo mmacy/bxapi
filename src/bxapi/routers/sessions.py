@@ -163,8 +163,9 @@ _REFEREE_COMMAND = (
     "first, so a malformed referee command returns 422 `validation_error` instead."
 )
 _NOT_TACTICAL = (
-    "`not_in_tactical_battle`: The session isn't in `tactical` mode (`mode` reports its mode). Read "
-    "`GET /v1/sessions/{session_id}/view` and call this operation only while `mode` is `tactical`."
+    "`wrong_mode`: The session isn't in `tactical` mode (`mode` reports its mode, and `required_mode` is "
+    "`tactical`). Read `GET /v1/sessions/{session_id}/view` and call this operation only while `mode` is "
+    "`tactical`."
 )
 _PARTY_FULL = (
     "`party_invalid`: The command is `add_member` and the party already has 20 members, the most the server allows. "
@@ -553,14 +554,19 @@ def _party(db: Database, principal: Principal, body: CreateSessionRequest) -> Pa
         raise invalid("party_invalid", f"The characters can't form a party. {problems}") from error
 
 
-def _require_mode(game: GameSession, mode: SessionMode, code: str) -> None:
-    """Raise the 409 with `code` and the session's `mode` unless the session is in `mode`.
+def _require_mode(game: GameSession, mode: SessionMode) -> None:
+    """Raise the 409 `wrong_mode`, with the session's `mode` and the `required_mode`, unless the session is in `mode`.
 
     osrlib keeps a battle's state on `GameSession.battle` in both `battle` and `tactical` mode, so the mode, and not
     the battle, says which previews the session can answer.
     """
     if game.mode is not mode:
-        raise conflict(code, f"The session is in {game.mode.value!r} mode, not {mode.value!r}.", mode=game.mode.value)
+        raise conflict(
+            "wrong_mode",
+            f"The session is in {game.mode.value!r} mode, not {mode.value!r}.",
+            mode=game.mode.value,
+            required_mode=mode.value,
+        )
 
 
 def _require_sender(command: Command, principal: Principal) -> None:
@@ -1065,10 +1071,9 @@ def add_session_member(
         {
             404: [_NOT_FOUND],
             409: [
-                "`not_in_battle`: The session isn't in `battle` mode (`mode` reports its mode). Read "
-                "`GET /v1/sessions/{session_id}/view` and preview a round only while `mode` is `battle`. A session "
-                "in `tactical` mode gets this code too. Call `GET /v1/sessions/{session_id}/tactical-round/preview` "
-                "there.",
+                "`wrong_mode`: The session isn't in `battle` mode (`mode` reports its mode, and `required_mode` is "
+                "`battle`). Read `GET /v1/sessions/{session_id}/view` and preview a round only while `mode` is "
+                "`battle`. In `tactical` mode, call `GET /v1/sessions/{session_id}/tactical-round/preview` instead.",
                 _BUSY,
             ],
             422: [
@@ -1164,7 +1169,7 @@ def preview_battle_round(
     """
 
     def preview(game: GameSession) -> BattleRoundPreview:
-        _require_mode(game, SessionMode.BATTLE, "not_in_battle")
+        _require_mode(game, SessionMode.BATTLE)
         try:
             return battle.preview_battle_round(game, body.declarations, body.candidates)
         except ValueError as error:
@@ -1215,7 +1220,7 @@ def preview_tactical_round(
     """
 
     def preview(game: GameSession) -> TacticalDeclarationPreview:
-        _require_mode(game, SessionMode.TACTICAL, "not_in_tactical_battle")
+        _require_mode(game, SessionMode.TACTICAL)
         return tactical.preview_tactical_declaration(game)
 
     return _sessions(request).read(principal.client, session_id, preview)
@@ -1300,7 +1305,7 @@ def preview_tactical_turn(
     """
 
     def preview(game: GameSession) -> TacticalTurnPreview:
-        _require_mode(game, SessionMode.TACTICAL, "not_in_tactical_battle")
+        _require_mode(game, SessionMode.TACTICAL)
         if all(member.id != character_id for member in game.party.members):
             raise not_found("member", character_id, among="of the session's party")
         return tactical.preview_tactical_turn(game, character_id)
@@ -1352,7 +1357,7 @@ def preview_tactical_area(
     """
 
     def preview(game: GameSession) -> TacticalAreaPreview:
-        _require_mode(game, SessionMode.TACTICAL, "not_in_tactical_battle")
+        _require_mode(game, SessionMode.TACTICAL)
         return tactical.preview_tactical_area(game, action)
 
     return _sessions(request).read(principal.client, session_id, preview)
