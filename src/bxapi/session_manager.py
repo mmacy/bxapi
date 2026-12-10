@@ -40,6 +40,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 from osrlib.core.ruleset import Ruleset
+from osrlib.core.validation import Rejection
 from osrlib.crawl.adventure import Adventure, validate_adventure
 from osrlib.crawl.commands import AddMember, Command, CommandResult, SessionMode
 from osrlib.crawl.interpreter import Interpreter
@@ -57,6 +58,7 @@ __all__ = [
     "LOCK_TIMEOUT_SECONDS",
     "MAX_PARTY_SIZE",
     "Executed",
+    "Previewed",
     "SessionManager",
     "load_stored_save",
     "party_too_large",
@@ -96,6 +98,16 @@ class Executed:
     """The session's revision after the command. A refused command leaves it unchanged."""
     view: PlayerView | None = None
     """osrlib's player view of the session after the command, when the caller asked for it."""
+
+
+@dataclass(frozen=True, slots=True)
+class Previewed:
+    """What a session would answer for a command, without having executed it."""
+
+    rejections: tuple[Rejection, ...]
+    """osrlib's rejections, in the order `execute` returns them. Empty when the session would accept the command."""
+    revision: int
+    """The session's revision, which the preview leaves unchanged."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -432,8 +444,7 @@ class SessionManager:
                     revision=loaded.revision,
                 )
             game = loaded.game
-            if isinstance(command, AddMember) and len(game.party.members) >= MAX_PARTY_SIZE:
-                raise party_too_large()
+            _require_room_in_party(game, command)
             try:
                 result = game.execute(command)
                 if not result.accepted:
@@ -461,6 +472,44 @@ class SessionManager:
             self._remember(key, slot, _Loaded(game, revision))
             view = build_player_view(game) if with_view else None
             return Executed(result=result, mode=game.mode, revision=revision, view=view)
+
+    def preview(self, client: str, session_id: str, command: Command) -> Previewed:
+        """Return the rejections that [`execute`][bxapi.session_manager.SessionManager.execute] would return now.
+
+        osrlib's `GameSession.preview` runs the command on a copy of the session, which it makes with a save and a
+        load, so the session, its revision, and its event log stay as they are, and the manager writes nothing. The
+        copy runs the whole command, the monsters' turns of a tactical battle included, so a preview takes as long
+        as the command and holds the session's lock for that time.
+
+        The manager refuses an `AddMember` command on a party of
+        [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE] members before osrlib sees it, as `execute` does.
+
+        Args:
+            client: The caller's client.
+            session_id: The session's id.
+            command: The command to judge.
+
+        Returns:
+            osrlib's rejections and the session's revision.
+
+        Raises:
+            ApiError: With status 404 and the code `not_found`, if the client has no session with
+                that id. With status 409 and the code `session_busy`, if another request held the
+                session's lock for longer than the lock timeout. With status 422 and the code
+                `party_invalid`, if the command is `AddMember` and the party already has
+                [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE] members. With status 500 and the code
+                `session_unreadable`, if osrlib can't load the stored session, or can't load the copy it makes
+                for the preview.
+        """
+        key = (client, session_id)
+        with self._locked(key) as slot:
+            loaded = self._current(key, slot)
+            _require_room_in_party(loaded.game, command)
+            try:
+                return Previewed(rejections=loaded.game.preview(command), revision=loaded.revision)
+            except OsrlibError as error:
+                # `GameSession.preview` raises osrlib's error only when the save of the session doesn't load back.
+                raise _unreadable("session", session_id, error) from error
 
     def read[T](self, client: str, session_id: str, reader: Callable[[GameSession], T]) -> T:
         """Call a function on a session while no command can run on it, and return its result.
@@ -577,6 +626,12 @@ class SessionManager:
         with self._mutex:
             slot.loaded = None
             self._cache.pop(key, None)
+
+
+def _require_room_in_party(game: GameSession, command: Command) -> None:
+    """Refuse an `AddMember` command on a party that already has the most members the server allows."""
+    if isinstance(command, AddMember) and len(game.party.members) >= MAX_PARTY_SIZE:
+        raise party_too_large()
 
 
 def _attach_listeners(game: GameSession) -> None:

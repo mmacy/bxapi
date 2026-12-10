@@ -1,7 +1,7 @@
 {
   "kind": "adventure",
-  "schema_version": 4,
-  "engine_version": "2.4.0",
+  "schema_version": 5,
+  "engine_version": "2.24.0",
   "payload": {
     "name": "The Barrow of the Forgotten King",
     "description": "A plundered barrow outside town, and the idol the temple wants back.",

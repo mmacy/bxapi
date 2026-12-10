@@ -1,6 +1,6 @@
 # Play a game
 
-Walk through a dungeon-crawl session (one game in progress) of `builtin-barrow`, the adventure included with bxapi, from rolling ability scores (the six core traits such as strength and dexterity) to saving and restoring a battle. A game client sends these same requests. Complete [Get it running](../README.md#get-it-running) first if you haven't installed bxapi yet.
+Walk through a dungeon-crawl session (one game in progress) of `builtin-barrow`, the adventure included with bxapi, from rolling ability scores (the six core traits such as strength and dexterity) to saving and restoring a battle, and then through a battle fought on a grid of squares. A game client sends these same requests. Complete [Get it running](../README.md#get-it-running) first if you haven't installed bxapi yet.
 
 ## Start a server with a player key
 
@@ -20,8 +20,8 @@ Walk through a dungeon-crawl session (one game in progress) of `builtin-barrow`,
    ```json
    {
      "api_version": "0.13.0",
-     "engine_version": "2.22.0",
-     "schema_version": 4,
+     "engine_version": "2.24.0",
+     "schema_version": 5,
      "auth_enabled": true,
      "client": "my-game",
      "role": "player",
@@ -104,11 +104,11 @@ The output blocks below format and abbreviate the server's compact JSON with `..
 
    Brenna has the 3 hit points that the preview showed, and 60 gp: the 90 gp from the preview less the 30 gp kit. Every starting gold roll (3d6 × 10 gp, from 30 to 180 gp) covers this 30 gp kit. If a player requests gear costing more than the rolled gold (such as `chainmail`, `shield`, and `sword` for 60 gp total), the server returns 422 `character_invalid` with `items.purchase.insufficient_funds` in `rejections` and leaves `$ROLL` unused with the same gold roll so the player can retry with cheaper gear. A preview with the same choices returns the same 422, so you can check the gear before you create the character. A player can also buy gear after the session starts, in `town` mode, with `purchase_equipment` and `equip_item`.
 
-5. Create a cleric and a thief without `ability_roll_id` so the server rolls their scores inline:
+5. Create a cleric and a thief without `ability_roll_id` so the server rolls their scores inline. The thief also buys torches (1 gp for six) and a tinder box (3 gp), which the party lights in [Fight a battle on a grid](#fight-a-battle-on-a-grid):
 
    ```sh
    curl -sS -w '\n' -X POST http://127.0.0.1:8640/v1/characters -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"name": "Tomas", "class_id": "cleric", "alignment": "lawful", "purchases": [{"item_id": "mace"}, {"item_id": "leather"}], "equip_item_ids": ["mace", "leather"]}'
-   curl -sS -w '\n' -X POST http://127.0.0.1:8640/v1/characters -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"name": "Wren", "class_id": "thief", "alignment": "neutral", "purchases": [{"item_id": "dagger"}, {"item_id": "leather"}], "equip_item_ids": ["dagger", "leather"]}'
+   curl -sS -w '\n' -X POST http://127.0.0.1:8640/v1/characters -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"name": "Wren", "class_id": "thief", "alignment": "neutral", "purchases": [{"item_id": "dagger"}, {"item_id": "leather"}, {"item_id": "torch"}, {"item_id": "tinder_box"}], "equip_item_ids": ["dagger", "leather"]}'
    ```
 
 6. Replace the three `chr_` IDs below with the `id` values returned for Brenna, Tomas, and Wren:
@@ -137,8 +137,8 @@ The output blocks below format and abbreviate the server's compact JSON with `..
      "ended": false,
      "revision": 0,
      "clock": {"rounds": 0, "turns": 0, "days": 0},
-     "schema_version": 4,
-     "engine_version": "2.22.0",
+     "schema_version": 5,
+     "engine_version": "2.24.0",
      "created_at": "2026-11-21T05:24:33Z",
      "updated_at": "2026-11-21T05:24:33Z"
    }
@@ -350,4 +350,271 @@ The output blocks below format and abbreviate the server's compact JSON with `..
 
    Restoring returns a new `ses_` ID at `revision` `0` while leaving both the original `$SESSION` and `$SAVE` untouched. Export the returned `id` to `SESSION` before sending commands to the restored game.
 
-Read [Build a client](client-guide.md) next for key topologies, safe retries (`Idempotency-Key` and `expected_revision`), `ETag` polling, custom adventures, and referee tools, or inspect [`examples/play_barrow.py`](../examples/README.md) to see this loop automated in Python.
+## Fight a battle on a grid
+
+The battle above is an *abstract battle*, which a session fights when its ruleset's `combat_mode` is `"abstract"`, the default: it needs no map, and one `resolve_battle_round` command plays a whole round. A session whose ruleset has `combat_mode` set to `"tactical"` fights a *tactical battle* instead. It takes place on a *battlefield*, a grid of 5-foot squares, where each party member moves along a path of squares and acts in turn, and the session is in `tactical` mode. Start a second session to fight one. A session plays copies of your stored characters, so the same three can form its party.
+
+1. Start a session with the `ruleset` and export its `id` as `GRID`:
+
+   ```sh
+   curl -sS -w '\n' -X POST http://127.0.0.1:8640/v1/sessions -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d "{\"adventure_id\": \"builtin-barrow\", \"character_ids\": [\"$BRENNA\", \"$TOMAS\", \"$WREN\"], \"ruleset\": {\"combat_mode\": \"tactical\"}}"
+   export GRID=ses_aaYvs4isy7ZheRF97Uv3eA
+   ```
+
+2. Enter the dungeon, and have Wren (`character-0003`) light a torch:
+
+   ```sh
+   curl -sS -w '\n' -X POST "http://127.0.0.1:8640/v1/sessions/$GRID/commands" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"command_type": "enter_dungeon", "dungeon_id": "barrow"}'
+   curl -sS -w '\n' -X POST "http://127.0.0.1:8640/v1/sessions/$GRID/commands" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"command_type": "light_source", "character_id": "character-0003", "item_id": "torch"}'
+   ```
+
+   The barrow is dark, and on a battlefield the party sees only the monsters its light reaches. The player view lists no other monster, and the previews below offer no attack at one, so a party without light fights goblins it can't see. Lighting a torch takes a roll. When the second response's `messages` says `"character-0003 fumbles with the tinder box and gets no flame."`, send the command again until it says `"character-0003 lights a torch."`.
+
+3. Step `east` twice to meet the goblins in the guard room. If the second response's `mode` is `encounter`, send `engage_battle` too. Pass `include=view` on the last command:
+
+   ```sh
+   curl -sS -w '\n' -X POST "http://127.0.0.1:8640/v1/sessions/$GRID/commands" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"command_type": "move_party", "direction": "east"}'
+   curl -sS -w '\n' -X POST "http://127.0.0.1:8640/v1/sessions/$GRID/commands?include=view" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"command_type": "move_party", "direction": "east"}'
+   curl -sS -w '\n' -X POST "http://127.0.0.1:8640/v1/sessions/$GRID/commands?include=view" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"command_type": "engage_battle"}'
+   ```
+
+   ```json
+   {
+     "accepted": true,
+     "rejections": [],
+     "events": [...],
+     "messages": [
+       "Battle is joined!",
+       "The fight spreads across the ground around the party.",
+       "character-0001 stands at (5, 0), facing east.",
+       "character-0002 stands at (5, 1), facing northeast.",
+       "character-0003 stands at (4, 0), facing east.",
+       "The goblin monster-0001 stands at (7, 0), facing west.",
+       "The goblin monster-0002 stands at (7, 1), facing northwest."
+     ],
+     "mode": "tactical",
+     "ended": false,
+     "revision": 5,
+     "view": {
+       "encounter": {
+         "groups": [{"id": "group-0001", "label": "goblin", "count": 2, "seen_by": ["character-0001", "character-0002", "character-0003"], ...}],
+         "tactical": {
+           "width": null,
+           "height": null,
+           "origin": null,
+           "seen": [[0, 0], [1, 0], [2, 0], ..., [8, 1], [9, 1]],
+           "blocked": [],
+           "walls": [],
+           "exits": [],
+           "combatants": [
+             {"id": "character-0001", "group_id": null, "square": [5, 0], "facing": "east", "side": "party", "able": true, "turn_over": false},
+             {"id": "character-0002", "group_id": null, "square": [5, 1], "facing": "northeast", "side": "party", "able": true, "turn_over": false},
+             {"id": "character-0003", "group_id": null, "square": [4, 0], "facing": "east", "side": "party", "able": true, "turn_over": false},
+             {"id": "monster-0001", "group_id": "group-0001", "square": [7, 0], "facing": "west", "side": "monsters", "able": true, "turn_over": false},
+             {"id": "monster-0002", "group_id": "group-0001", "square": [7, 1], "facing": "northwest", "side": "monsters", "able": true, "turn_over": false}
+           ],
+           "round_open": false,
+           "acting": [],
+           "movement_left": {"character-0001": 12, "character-0002": 12, "character-0003": 12},
+           "round": 0,
+           ...
+         },
+         ...
+       },
+       ...
+     }
+   }
+   ```
+
+   `view.encounter.tactical` is the battlefield as the players know it. A square is an `[x, y]` pair, where `x` grows to the east and `y` to the south. The session built this battlefield from the dungeon map, so the view gives the squares the party has seen in `seen` and no `width` or `height`, and it numbers the squares on the dungeon level, two to a 10-foot cell. `combatants` lists each member and each monster the party sees. Your squares and dice differ from these, so take every id and square below from your own responses. If the goblins attacked at once and the fight is over, read on without sending the commands.
+
+4. A round opens with `declare_tactical_round`. Read [`GET /v1/sessions/{session_id}/tactical-round/preview`](https://mmacy.github.io/bxapi/reference/endpoint/sessions#operation-preview_tactical_round) first to learn what each member can declare:
+
+   ```sh
+   curl -sS -w '\n' "http://127.0.0.1:8640/v1/sessions/$GRID/tactical-round/preview" -H "Authorization: Bearer $KEY"
+   ```
+
+   ```json
+   {
+     "rejection": null,
+     "members": [
+       {"character_id": "character-0001", "moves": [], "weapons": ["sword"], "slow_weapons": [], "spells": [], "scrolls": [], "gaze_defenses": ["avert_eyes"]},
+       {"character_id": "character-0002", "moves": [], "weapons": ["mace"], "slow_weapons": [], "spells": [], "scrolls": [], "gaze_defenses": ["avert_eyes"]},
+       {"character_id": "character-0003", "moves": [], "weapons": ["dagger", "torch"], "slow_weapons": [], "spells": [], "scrolls": [], "gaze_defenses": ["avert_eyes"]}
+     ]
+   }
+   ```
+
+   A member declares only a spell, a scroll, a slow weapon such as a two-handed sword, a fighting withdrawal or a retreat from an enemy beside them, or a guard against a gaze. Nobody here has any of those to declare, so open the round with no declarations:
+
+   ```sh
+   curl -sS -w '\n' -X POST "http://127.0.0.1:8640/v1/sessions/$GRID/commands?include=view" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"command_type": "declare_tactical_round"}'
+   ```
+
+   ```json
+   {
+     "accepted": true,
+     "rejections": [],
+     "events": [...],
+     "messages": [
+       "Round 1 begins on the battlefield.",
+       "Initiative (side): party 5, monsters 1. Order: character-0001, character-0002, character-0003, monster-0001, monster-0002.",
+       "character-0001 may act.",
+       "character-0002 may act.",
+       "character-0003 may act."
+     ],
+     "mode": "tactical",
+     "ended": false,
+     "revision": 6,
+     "view": {"encounter": {"tactical": {"round_open": true, "acting": ["character-0001", "character-0002", "character-0003"], "phase": "movement", "side_acting": "party", ...}, ...}, ...}
+   }
+   ```
+
+   osrlib rolls initiative inside the command. When the goblins win it, they move and attack before the response, and its `messages` and `events` tell what they did. `view.encounter.tactical.acting` lists the members who can act now.
+
+5. Ask what Brenna (`character-0001`) can do with [`GET /v1/sessions/{session_id}/tactical-turns/{character_id}/preview`](https://mmacy.github.io/bxapi/reference/endpoint/sessions#operation-preview_tactical_turn):
+
+   ```sh
+   curl -sS -w '\n' "http://127.0.0.1:8640/v1/sessions/$GRID/tactical-turns/character-0001/preview" -H "Authorization: Bearer $KEY"
+   ```
+
+   ```json
+   {
+     "character_id": "character-0001",
+     "rejection": null,
+     "move_rejection": null,
+     "moves": [
+       {"square": [6, 0], "via": [5, 0], "cost": 2, "movement_left": 10, "ends_move": true, "hazards": []},
+       {"square": [4, 1], "via": [5, 0], "cost": 3, "movement_left": 9, "ends_move": false, "hazards": []},
+       {"square": [6, 1], "via": [5, 0], "cost": 3, "movement_left": 9, "ends_move": true, "hazards": []},
+       {"square": [3, 0], "via": [4, 0], "cost": 4, "movement_left": 8, "ends_move": false, "hazards": []},
+       ...
+     ],
+     "pass_through": [[[4, 0], [5, 0]], [[5, 1], [5, 0]]],
+     "exits": [],
+     "attacks": [],
+     "body_attacks": [],
+     "can_hide": false,
+     "doors": [],
+     "disrupted": false,
+     "magic": []
+   }
+   ```
+
+   `moves` lists every square Brenna can end a move on. A straight step costs 2 movement points and a diagonal step 3, and she has 12. A move's `via` is the square before it on the path osrlib planned. To build the path to `[3, 0]`, follow `via` back to Brenna's own square: `[3, 0]` comes from `[4, 0]`, which `pass_through` lists because Wren stands there, and `[4, 0]` comes from `[5, 0]`, Brenna's square. The path is `[[5, 0], [4, 0], [3, 0]]`. `ends_move` is `true` on the squares beside a goblin, where a move has to stop. `attacks` is empty because no goblin is in reach of her sword yet.
+
+6. Move Brenna beside the first goblin with `move_combatant`. The `path` starts with her own square:
+
+   ```sh
+   curl -sS -w '\n' -X POST "http://127.0.0.1:8640/v1/sessions/$GRID/commands" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"command_type": "move_combatant", "character_id": "character-0001", "path": [[5, 0], [6, 0]]}'
+   ```
+
+   ```json
+   {
+     "accepted": true,
+     "rejections": [],
+     "events": [
+       {"code": "tactical.combatant.moved", "visibility": "player", "event_type": "combatant_moved", "combatant_id": "character-0001", "group_id": null, "label": "", "path": [[5, 0], [6, 0]], "player_path": null, "player_cost": null, "facing": "east", "cost": 2, "movement_left": 10, "move": null}
+     ],
+     "messages": ["character-0001 moves to (6, 0), facing east."],
+     "mode": "tactical",
+     "ended": false,
+     "revision": 7
+   }
+   ```
+
+   To learn whether the session would accept a command before you send it, such as a path the player drew by hand, send the command to [`POST /v1/sessions/{session_id}/commands/preview`](https://mmacy.github.io/bxapi/reference/endpoint/sessions#operation-preview_command). The response has the `rejections` the command would get and changes nothing in the session:
+
+   ```sh
+   curl -sS -w '\n' -X POST "http://127.0.0.1:8640/v1/sessions/$GRID/commands/preview" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"command_type": "move_combatant", "character_id": "character-0002", "path": [[5, 1], [7, 1]]}'
+   ```
+
+   ```json
+   {"rejections":[{"code":"tactical.move.illegal_step","params":{"character":"character-0002","step":1,"problem":"not_a_step"}}],"revision":7}
+   ```
+
+7. Read Brenna's turn preview again. Beside the goblin she can't move on, and `attacks` now lists what her sword reaches:
+
+   ```json
+   {
+     "character_id": "character-0001",
+     "rejection": null,
+     "move_rejection": {"code": "tactical.move.in_melee", "params": {"character": "character-0001", "enemy": "monster-0001"}},
+     "moves": [],
+     "attacks": [
+       {"target_id": "monster-0001", "weapon_id": "sword", "ammunition_id": null, "kind": "melee", "range_band": null, "back_stab": null},
+       {"target_id": "monster-0002", "weapon_id": "sword", "ammunition_id": null, "kind": "melee", "range_band": null, "back_stab": null}
+     ],
+     ...
+   }
+   ```
+
+   Send one of them with `take_tactical_action`, whose `action` names the member, the `"attack"`, the target, and the weapon:
+
+   ```sh
+   curl -sS -w '\n' -X POST "http://127.0.0.1:8640/v1/sessions/$GRID/commands" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"command_type": "take_tactical_action", "action": {"character_id": "character-0001", "action": "attack", "targets": ["monster-0001"], "weapon_id": "sword"}}'
+   ```
+
+   ```json
+   {
+     "accepted": true,
+     "rejections": [],
+     "events": [...],
+     "messages": [
+       "character-0001 hits monster-0001 with Sword: rolled 20-1 = 19, needing 13.",
+       "monster-0001 takes 2 damage from character-0001.",
+       "monster-0001 is dead.",
+       "monster-0001 is killed.",
+       "character-0001 is done for the round."
+     ],
+     "mode": "tactical",
+     "ended": false,
+     "revision": 8
+   }
+   ```
+
+   Under side initiative, the party's turn runs in the phases of the B/X rules: movement, missile attacks, spells, and then melee attacks. A command of a later phase closes the earlier ones for the whole party, so move every member before anyone attacks, and throw or shoot before anyone strikes in melee. A member's turn preview has `tactical.phase.passed` in `move_rejection` once the movement phase has passed. The ruleset's `tactical_side_turns` set to `"combatants"` gives each member a whole turn instead.
+
+8. Tomas and Wren could move and act the same way. Here they do nothing, and one `end_tactical_turn` ends the turn of every member who is still in `acting`:
+
+   ```sh
+   curl -sS -w '\n' -X POST "http://127.0.0.1:8640/v1/sessions/$GRID/commands?include=view" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"command_type": "end_tactical_turn"}'
+   ```
+
+   ```json
+   {
+     "accepted": true,
+     "rejections": [],
+     "events": [...],
+     "messages": [
+       "character-0002 is done for the round.",
+       "character-0003 is done for the round.",
+       "The goblin monster-0002 may act.",
+       "The goblin (group-0001) breaks and runs!",
+       "monster-0002 misses character-0001 with weapon: rolled 6+0 = 6, needing 11.",
+       "character-0001 turns to face southeast.",
+       "The goblin monster-0002 is done for the round.",
+       "Round 1 ends."
+     ],
+     "mode": "tactical",
+     "ended": false,
+     "revision": 9,
+     "view": {"encounter": {"tactical": {"round_open": false, "acting": [], "round": 1, ...}, ...}, ...}
+   }
+   ```
+
+   The goblins' turns run inside the command. When `view.encounter.tactical.round_open` is `false`, the round is over: send `declare_tactical_round` again, and repeat steps 5 to 8 until `mode` is no longer `tactical`. A won battle returns the session to `exploring`.
+
+9. Read the battle back from the event log with [`GET /v1/sessions/{session_id}/events`](https://mmacy.github.io/bxapi/reference/endpoint/sessions#operation-list_events):
+
+   ```sh
+   curl -sS -w '\n' "http://127.0.0.1:8640/v1/sessions/$GRID/events?limit=500" -H "Authorization: Bearer $KEY"
+   ```
+
+   A battle screen can draw the whole fight from these events. A `battlefield_set` event opens the battle, a `combatant_placed` event gives each combatant's first square, a `tactical_round` event opens and ends each round, a `tactical_turn` event starts and ends each turn, and a `combatant_moved` event has the `path` of each move. With a `player` key you get the players' copy of each event, so a goblin's move lists only the squares where a member could see it.
+
+A member who casts a spell or reads a scroll that covers an area aims it at a square. [`POST /v1/sessions/{session_id}/tactical-area/preview`](https://mmacy.github.io/bxapi/reference/endpoint/sessions#operation-preview_tactical_area) returns the squares the area would cover and the creatures it would take, the party's own members included, before the player commits.
+
+To see a whole battle screen built on these responses, read osrlib's [tactical battle example](https://mmacy.github.io/osrlib-python/front-ends/tactical-battle/). It's a terminal program in Python that calls osrlib directly, and it draws the battlefield from the same `TacticalView` that the player view has in `encounter.tactical` and offers the player only what the same previews allow.
+
+Read [Build a client](client-guide.md) next for key topologies, safe retries (`Idempotency-Key` and `expected_revision`), `ETag` polling, custom adventures, and referee tools, or inspect [`examples/play_barrow.py`](../examples/README.md) to see both battle loops automated in Python.

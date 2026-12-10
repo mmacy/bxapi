@@ -68,7 +68,7 @@ uv run python -m bxapi.openapi > openapi.json
 
 Read the guides and reference on GitHub or at <https://mmacy.github.io/bxapi/>:
 
-- [Play a game](docs/play-a-game.md): step-by-step `curl` walkthrough from rolling ability scores through a saved battle.
+- [Play a game](docs/play-a-game.md): step-by-step `curl` walkthrough from rolling ability scores through a saved battle and a battle on a grid of squares.
 - [Build a client](docs/client-guide.md): key topologies, game-loop state, retries and concurrency, custom and generated adventures, and referee workflows.
 - [Configure and deploy](docs/configuration.md): `BXAPI_` environment variables, API key generation, CORS, SQLite backups, reverse proxies, and multi-process setups.
 - [Example client](examples/README.md): standard-library Python script that plays the first battle of `builtin-barrow`.

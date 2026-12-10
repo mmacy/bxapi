@@ -35,4 +35,22 @@ By default, the script stops after 40 commands if the first battle hasn't ended.
 uv run python examples/play_barrow.py --max-commands 10
 ```
 
+## Fight the battle on a grid
+
+Pass `--tactical` to start the session with `combat_mode` set to `"tactical"` in its `ruleset`, so that the battle takes place on a grid of 5-foot squares, in `tactical` mode:
+
+```sh
+uv run python examples/play_barrow.py --tactical --max-commands 300
+```
+
+With the flag, the script also does the following:
+
+- Sends `light_source` until Wren's torch burns, because on a grid the party fights only the monsters its light shows. Lighting a torch takes a roll, so the script can spend more than the default 40 commands before the battle starts. Raise the cap with `--max-commands`.
+- Opens each round with `declare_tactical_round`.
+- Reads [`GET /v1/sessions/{session_id}/tactical-turns/{character_id}/preview`](https://mmacy.github.io/bxapi/reference/endpoint/sessions#operation-preview_tactical_turn) for each member in `encounter.tactical.acting` of the player view, and picks a move or an attack from the options the preview offers.
+- Builds the `path` of each `move_combatant` in `path_to`, by following each move's `via` back to the member's own square. The script plans no path of its own.
+- Sends every move before any attack, and a missile attack before a melee attack, because the party's turn runs in those phases. It ends the turn with `end_tactical_turn` when no member has a move or an attack left.
+
+## How a run ends
+
 Because dice rolls are random, each run prints different combat messages. The script stops when the first battle ends (`mode` returns to `exploring`) or monsters defeat the party (`mode` becomes `game_over`). To run the same game loop manually one request at a time, follow [Play a game](../docs/play-a-game.md).

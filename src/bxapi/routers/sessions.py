@@ -17,7 +17,7 @@ from osrlib.core.events import Event, Visibility
 from osrlib.core.ruleset import Ruleset
 from osrlib.core.spells import SpellTemplate
 from osrlib.core.validation import Rejection
-from osrlib.crawl import battle
+from osrlib.crawl import battle, tactical
 from osrlib.crawl.battle import BattleCandidate, BattleRoundPreview
 from osrlib.crawl.commands import (
     ALL_COMMAND_CLASSES,
@@ -26,10 +26,12 @@ from osrlib.crawl.commands import (
     BattleDeclaration,
     Command,
     SessionMode,
+    TacticalAction,
 )
 from osrlib.crawl.events import AnyEvent, player_copy
 from osrlib.crawl.party import Party
 from osrlib.crawl.session import GameSession
+from osrlib.crawl.tactical import TacticalAreaPreview, TacticalDeclarationPreview, TacticalTurnPreview
 from osrlib.crawl.views import PlayerView, RefereeView, build_player_view, build_referee_view
 from osrlib.messages import format_message
 from pydantic import Field, ValidationError, field_validator, model_validator
@@ -65,6 +67,7 @@ __all__ = [
     "Clock",
     "CommandChoice",
     "CommandOutcome",
+    "CommandPreview",
     "CreateSaveRequest",
     "CreateSessionRequest",
     "EventPage",
@@ -154,6 +157,16 @@ _COMMAND_BUSY = (
     "`expected_revision`, check `GET /v1/sessions/{session_id}` first and retry only when `revision` still matches "
     "`expected_revision`. Otherwise retry directly."
 )
+_REFEREE_COMMAND = (
+    "`referee_command`: A player sent a referee command (`command_type` identifies it). Check "
+    "`GET /v1/sessions/{session_id}/commands` for commands your role may send. Schema validation runs "
+    "first, so a malformed referee command returns 422 `validation_error` instead."
+)
+_NOT_TACTICAL = (
+    "`wrong_mode`: The session isn't in `tactical` mode (`mode` reports its mode, and `required_mode` is "
+    "`tactical`). Read `GET /v1/sessions/{session_id}/view` and call this operation only while `mode` is "
+    "`tactical`."
+)
 _PARTY_FULL = (
     "`party_invalid`: The command is `add_member` and the party already has 20 members, the most the server allows. "
     "The server checks the party's size before osrlib checks the command, so a full party gets this code in any mode. "
@@ -196,8 +209,9 @@ class SessionInfo(ApiModel):
     adventure_name: str
     """Title of the session's embedded adventure."""
     mode: SessionMode
-    """Current session mode (`town`, `exploring`, `encounter`, `battle`, `game_over`, or `victory`)
-    after the last accepted command."""
+    """Current session mode (`town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, or
+    `victory`) after the last accepted command. A fight is in `battle` mode, or in `tactical` mode when the
+    session's ruleset has `combat_mode` set to `"tactical"` and the party is in a dungeon."""
     ended: bool
     """Whether the session has reached a terminal mode (`game_over` or `victory`)."""
     revision: int
@@ -264,7 +278,9 @@ class CreateSessionRequest(RequestModel):
     adventure's `name` when omitted or `null`."""
     ruleset: Ruleset | None = None
     """Optional B/X house-rule overrides as osrlib's `Ruleset`. Any omitted field uses the standard
-    1981 B/X rule as written."""
+    1981 B/X rule as written. `combat_mode` is `"abstract"` by default. Set it to `"tactical"` to fight each
+    battle in a dungeon on a grid of 5-foot squares, in `tactical` mode. `tactical_side_turns` and
+    `back_stab_engaged_foe` change only such a battle."""
     seed: Seed | None = None
     """Referee only. Master random seed (0 to 2^53 - 1) for every roll in the session. Omit to let
     the server draw a random seed. Never returned outside a referee save document."""
@@ -389,6 +405,18 @@ class CommandOutcome(ApiModel):
     """Updated `PlayerView` at `revision` (matching `GET /v1/sessions/{session_id}/view`), with
     known map features and encounter member IDs, included only when the request passes
     `include=view`."""
+
+
+class CommandPreview(ApiModel):
+    """What a session would answer for a command now, from `POST /v1/sessions/{session_id}/commands/preview`."""
+
+    rejections: list[Rejection]
+    """The rejections (`code` and `params`) that `POST /v1/sessions/{session_id}/commands` would return for the
+    command now, in the same order. An empty list means the session would accept the command."""
+    revision: int
+    """Session revision that the preview judged the command at. The preview leaves it unchanged. Pass it as
+    `expected_revision` when you send the command, so the command runs only if nothing has changed since the
+    preview."""
 
 
 class EventPage(ApiModel):
@@ -526,6 +554,34 @@ def _party(db: Database, principal: Principal, body: CreateSessionRequest) -> Pa
         raise invalid("party_invalid", f"The characters can't form a party. {problems}") from error
 
 
+def _require_mode(game: GameSession, mode: SessionMode) -> None:
+    """Raise the 409 `wrong_mode`, with the session's `mode` and the `required_mode`, unless the session is in `mode`.
+
+    osrlib keeps a battle's state on `GameSession.battle` in both `battle` and `tactical` mode, so the mode, and not
+    the battle, says which previews the session can answer.
+    """
+    if game.mode is not mode:
+        raise conflict(
+            "wrong_mode",
+            f"The session is in {game.mode.value!r} mode, not {mode.value!r}.",
+            mode=game.mode.value,
+            required_mode=mode.value,
+        )
+
+
+def _require_sender(command: Command, principal: Principal) -> None:
+    """Raise the 403 for a player who sends a referee command, or a play command with a `source`."""
+    command_type = command.command_type
+    if command_kind(command_type) is CommandKind.REFEREE and not principal.is_referee:
+        raise forbidden(
+            "referee_command",
+            f"Only an API key with the referee role can send {command_type!r}.",
+            command_type=command_type,
+        )
+    if command.source is not None and not principal.is_referee:
+        raise forbidden("referee_required", "Only an API key with the referee role can set a command's source.")
+
+
 def _run(
     request: Request,
     principal: Principal,
@@ -629,8 +685,8 @@ def list_sessions(
     mode: Annotated[
         SessionMode | None,
         Query(
-            description="Filter to sessions in this mode (`town`, `exploring`, `encounter`, `battle`, `game_over`, "
-            "or `victory`). Omit to return sessions in all modes."
+            description="Filter to sessions in this mode (`town`, `exploring`, `encounter`, `battle`, `tactical`, "
+            "`game_over`, or `victory`). Omit to return sessions in all modes."
         ),
     ] = None,
 ) -> Page[SessionInfo]:
@@ -745,9 +801,7 @@ def list_session_commands(request: Request, principal: CurrentPrincipal, session
     responses=problem_responses(
         {
             403: [
-                "`referee_command`: A player sent a referee command (`command_type` identifies it). Check "
-                "`GET /v1/sessions/{session_id}/commands` for commands your role may send. Schema validation runs "
-                "first, so a malformed referee command returns 422 `validation_error` instead.",
+                _REFEREE_COMMAND,
                 "`referee_required`: A player passed `visibility=referee` or set a non-`null` `source` on the "
                 "command. Omit both.",
             ],
@@ -855,6 +909,20 @@ def send_command(
       An afraid member can only retreat, and osrlib refuses their other declarations with
       `battle.declaration.member_afraid`. Declare `action` `"wake"` with the sleeper as the one ID in `targets` to
       shake awake a member whom a *sleep* spell put to sleep.
+    - **Battles on a grid (`declare_tactical_round`, `move_combatant`, `take_tactical_action`,
+      `end_tactical_turn`):** In `tactical` mode, a round opens with `declare_tactical_round`. Its `declarations`
+      has an entry only for a member who declares a fighting withdrawal or a retreat from melee, a weapon, a spell,
+      a scroll, or a gaze defense, and `GET /v1/sessions/{session_id}/tactical-round/preview` lists those choices.
+      Each member in `encounter.tactical.acting` of the player view then moves with `move_combatant` and acts with
+      `take_tactical_action`, and `GET /v1/sessions/{session_id}/tactical-turns/{character_id}/preview` lists the
+      squares, targets, and magic the session accepts for a member now. A `move_combatant` `path` starts with the
+      member's own square, and each later square is one of the eight squares next to the one before it. A straight
+      step costs 2 movement points and a diagonal step 3. `end_tactical_turn` ends the turn of the member in
+      `character_id`, or of every member who can act now when you leave it out. The monsters take their turns
+      inside these commands, and when every turn of the round is over, the next command is a new
+      `declare_tactical_round`. A referee's `set_battlefield` replaces the battlefield the session builds from the
+      map with one the referee supplies. Send it in `encounter` mode, or in `tactical` mode before the first round
+      is declared.
     - **Treasure caches (`inspect_treasure`, `remove_treasure_trap`, `take_treasure`):** Pass a handle from the
       player view's `features_here` as `feature_id`. The list has the `explored[i].features[j].id` of each treasure
       cache the party can reach from where it stands. osrlib refuses a cache whose `guarded` is `true` with
@@ -902,15 +970,7 @@ def send_command(
     already succeeded).
     """
     _require_visibility(visibility, principal)
-    command_type = command.command_type
-    if command_kind(command_type) is CommandKind.REFEREE and not principal.is_referee:
-        raise forbidden(
-            "referee_command",
-            f"Only an API key with the referee role can send {command_type!r}.",
-            command_type=command_type,
-        )
-    if command.source is not None and not principal.is_referee:
-        raise forbidden("referee_required", "Only an API key with the referee role can set a command's source.")
+    _require_sender(command, principal)
     return _run(
         request,
         principal,
@@ -1011,8 +1071,9 @@ def add_session_member(
         {
             404: [_NOT_FOUND],
             409: [
-                "`not_in_battle`: The session isn't in `battle` mode (`mode` reports its mode). Read "
-                "`GET /v1/sessions/{session_id}/view` and preview a round only while `mode` is `battle`.",
+                "`wrong_mode`: The session isn't in `battle` mode (`mode` reports its mode, and `required_mode` is "
+                "`battle`). Read `GET /v1/sessions/{session_id}/view` and preview a round only while `mode` is "
+                "`battle`. In `tactical` mode, call `GET /v1/sessions/{session_id}/tactical-round/preview` instead.",
                 _BUSY,
             ],
             422: [
@@ -1037,6 +1098,10 @@ def preview_battle_round(
 ) -> BattleRoundPreview:
     """Judge the declarations planned so far for a battle round, and show where they would leave the party.
 
+    This operation is for a battle in `battle` mode, which osrlib fights without a map, one `resolve_battle_round`
+    command for each round. A battle on a grid of squares, in `tactical` mode, has its own previews, which start
+    at `GET /v1/sessions/{session_id}/tactical-round/preview`.
+
     Call this after each choice on a battle screen, with every declaration made so far, to learn which declarations
     the session would refuse and whose they are. `rejections` has one entry for each declaration you sent, keyed by
     the declaring member's ID, with the same `code` and `params` that `resolve_battle_round` returns on
@@ -1044,10 +1109,10 @@ def preview_battle_round(
     you send one declaration for each member in `encounter.declarers` and every list in `rejections` is empty,
     `resolve_battle_round` accepts the same declarations.
 
-    `advance_feet` gives each living member's projected place on the range track once the planned moves are made,
-    `front_rank` gives each group's projected front rank, keyed by group ID, and `ranks` gives the party's projected
-    rows toward the nearest group, nearest row first. The projection leaves out what the monsters do, because the
-    session decides that after it rolls initiative.
+    `advance_feet` gives how far forward of the party line each living member would stand once the planned moves
+    are made, in feet. `front_rank` gives each group's projected front rank, keyed by group ID, and `ranks` gives
+    the party's projected rows toward the nearest group, nearest row first. The projection leaves out what the
+    monsters do, because the session decides that after it rolls initiative.
 
     `can_hide` lists the declarers who could declare `hide` beside the other planned declarations, and
     `can_back_stab` lists the declarers who could declare an `attack` with `back_stab`. Use them to offer those two
@@ -1104,18 +1169,250 @@ def preview_battle_round(
     """
 
     def preview(game: GameSession) -> BattleRoundPreview:
-        if game.battle is None:
-            raise conflict(
-                "not_in_battle",
-                f"The session is in {game.mode.value!r} mode, not 'battle'.",
-                mode=game.mode.value,
-            )
+        _require_mode(game, SessionMode.BATTLE)
         try:
             return battle.preview_battle_round(game, body.declarations, body.candidates)
         except ValueError as error:
             raise invalid("declaration_invalid", f"osrlib can't judge the request: {error}") from error
 
     return _sessions(request).read(principal.client, session_id, preview)
+
+
+@router.get(
+    "/{session_id}/tactical-round/preview",
+    summary="Preview what each member may declare for a tactical round",
+    response_description="osrlib's `TacticalDeclarationPreview`: for each member who can act, the moves, weapons, "
+    "spells, scrolls, and gaze guards they may declare for the next round.",
+    responses=problem_responses({404: [_NOT_FOUND], 409: [_NOT_TACTICAL, _BUSY], 500: [INTERNAL_ERROR, _UNREADABLE]}),
+)
+def preview_tactical_round(
+    request: Request, principal: CurrentPrincipal, session_id: SessionId
+) -> TacticalDeclarationPreview:
+    """List what each party member may declare before a round of a tactical battle opens.
+
+    A tactical battle is a fight on a grid of 5-foot squares, in `tactical` mode. Each of its rounds opens with a
+    `declare_tactical_round` command, which states what the members declare before initiative is rolled. Call this
+    operation between rounds, while `encounter.tactical.round_open` in the player view is `false`, to build that
+    command from choices the session accepts.
+
+    `members` has one osrlib `TacticalDeclarationOption` for each living member on the field who can act, in
+    marching order. Build one `TacticalDeclaration` for each member who declares something, and leave out a member
+    who declares nothing:
+
+    - `moves` lists `"fighting_withdrawal"` and `"retreat"` for a member who stands next to an enemy the party
+      sees. Send the choice as the declaration's `move`. A member next to an enemy can move this round only by the
+      move they declare.
+    - `weapons` lists the weapons the member wields, and `slow_weapons` the ones among them that are slow, such as
+      a two-handed sword. Send a slow weapon as `weapon_id` to attack with it this round. The member's turn then
+      comes after everyone who isn't slow.
+    - `spells` lists the memorized spells the member may declare, each in the forms they can cast. Send a choice's
+      `spell_id` and `reversed`. The member names the spell's target later, with the `cast` action.
+    - `scrolls` lists the instance IDs of the spell scrolls the member may declare to read. Send one as `item_id`.
+    - `gaze_defenses` lists the guards against a petrifying gaze: `"avert_eyes"` for every member, and `"mirror"`
+      for a member who carries one. Send one as `gaze_defense`, beside any other choice. The list is the same
+      whether or not a creature with such a gaze is on the field.
+
+    Each choice is one that `declare_tactical_round` accepts for that member alone. While a round is in progress,
+    `rejection` is `tactical.round.already_open` and `members` is empty. Call
+    `GET /v1/sessions/{session_id}/tactical-turns/{character_id}/preview` then.
+
+    The preview takes the session lock, rolls no dice, and changes nothing, so `revision` stays the same.
+    """
+
+    def preview(game: GameSession) -> TacticalDeclarationPreview:
+        _require_mode(game, SessionMode.TACTICAL)
+        return tactical.preview_tactical_declaration(game)
+
+    return _sessions(request).read(principal.client, session_id, preview)
+
+
+@router.get(
+    "/{session_id}/tactical-turns/{character_id}/preview",
+    summary="Preview a member's turn in a tactical battle",
+    response_description="osrlib's `TacticalTurnPreview`: the squares the member can move to, the exits, the "
+    "attacks, the doors, and the magic actions the session accepts from them now, or the rejection that every "
+    "command for them would get.",
+    responses=problem_responses(
+        {
+            404: [
+                _NOT_FOUND,
+                "`not_found`: The session's party has no member with this `character_id` (`resource` is `member`). "
+                "Read the ids from `party[i].id` on `GET /v1/sessions/{session_id}/view`.",
+            ],
+            409: [_NOT_TACTICAL, _BUSY],
+            500: [INTERNAL_ERROR, _UNREADABLE],
+        }
+    ),
+)
+def preview_tactical_turn(
+    request: Request,
+    principal: CurrentPrincipal,
+    session_id: SessionId,
+    character_id: Annotated[
+        str,
+        Path(
+            description="In-session ID of a party member, from `party[i].id` in the player view, such as "
+            "`character-0001`."
+        ),
+    ],
+) -> TacticalTurnPreview:
+    """List what a party member may do now in a tactical battle: move, leave, attack, hide, use a door, or use magic.
+
+    Call this operation for each member in `encounter.tactical.acting` of the player view, and again after each
+    command, to offer the player only choices the session accepts. Every option in the response is a command that
+    `POST /v1/sessions/{session_id}/commands` accepts now.
+
+    When the member can't act now, `rejection` has the rejection that every tactical command for them would get,
+    and the lists are empty. Its code is `tactical.round.not_open` between rounds, `tactical.turn.not_yours` or
+    `tactical.turn.finished` when it isn't the member's turn, and a `tactical.actor` code for a member who is off
+    the field or can't act, such as `tactical.actor.left_field`. That answer is a 200, because it's what a client
+    needs to grey out the member.
+
+    **Moves.** `moves` has one `TacticalMoveOption` for each square the member can stop on, with its `cost` in
+    movement points (2 for a straight step, 3 for a diagonal one) and the `movement_left` after it. To build the
+    path that `move_combatant` takes, start a list with the option's `square`, then add its `via`, the square before
+    it on the planned path. Find the entry whose `square` equals that `via`, in `moves` or as the first square of a
+    pair in `pass_through`, add that entry's `via`, and repeat until no entry has the square, which is the member's
+    own square. Reverse the list and send it as `path`. `pass_through` lists the squares a planned path crosses
+    where no move can end, such as another member's square. An option whose `ends_move` is `true` stops the move
+    there, next to an enemy or in a *web*. `hazards` lists the webs and pools of burning oil that the planned path
+    can't avoid. `move_rejection` says why the member can't move at all, such as `tactical.move.in_melee`.
+
+    **Exits.** `exits` lists the exits the member can leave the battle by. Build the path to an option's `square`
+    as for a move, or send that square alone when the member stands on it, and send the option's `exit` as
+    `move_combatant`'s `exit`.
+
+    **Attacks.** `attacks` has one `TacticalAttackOption` for each monster the party sees and each weapon the member
+    wields that can attack it. Send `take_tactical_action` with an `action` of `"attack"`, the option's `target_id`
+    as the one ID in `targets`, and its `weapon_id` and `ammunition_id`. Set `back_stab` to `true` only when the
+    option's `back_stab` isn't `null`. `body_attacks` lists the same for the bodies of fallen creatures, such as a
+    troll's.
+
+    **Other actions.** `can_hide` says whether the session accepts a `hide`. `doors` lists the doors the member
+    can open or close, each with the `action` and `door_side` to send. `magic` has one `TacticalMagicOption` for
+    each magic action the member has the means for: the declared cast, each item, the turning, each item to hand
+    over, and the wake. Send its `action`, `spell_id`, `spell_mode`, `reversed`, and `item_id`, and then nothing
+    more when `accepted_untargeted` is `true`, one ID from its `targets`, or an `aim` that meets the rule in its
+    `aim`. An option whose `rejection` is set is refused whatever it names. To show the squares and creatures an
+    aimed area would cover, call `POST /v1/sessions/{session_id}/tactical-area/preview`.
+
+    The preview is the players': it plans moves only over squares the party has seen, and lists attacks only at
+    monsters a member sees. A path the preview doesn't offer can still be legal, such as one across ground the
+    party hasn't seen. To judge a path the player draws, send its `move_combatant` to
+    `POST /v1/sessions/{session_id}/commands/preview`.
+
+    The preview takes the session lock, rolls no dice, and changes nothing, so `revision` stays the same.
+    """
+
+    def preview(game: GameSession) -> TacticalTurnPreview:
+        _require_mode(game, SessionMode.TACTICAL)
+        if all(member.id != character_id for member in game.party.members):
+            raise not_found("member", character_id, among="of the session's party")
+        return tactical.preview_tactical_turn(game, character_id)
+
+    return _sessions(request).read(principal.client, session_id, preview)
+
+
+@router.post(
+    "/{session_id}/tactical-area/preview",
+    summary="Preview the area of an action in a tactical battle",
+    response_description="osrlib's `TacticalAreaPreview`: the squares the action's area covers and the creatures "
+    "it takes, or the rejections the action would get.",
+    responses=problem_responses(
+        {
+            404: [_NOT_FOUND],
+            409: [_NOT_TACTICAL, _BUSY],
+            422: [VALIDATION_ERROR],
+            500: [INTERNAL_ERROR, _UNREADABLE],
+        }
+    ),
+)
+def preview_tactical_area(
+    request: Request, principal: CurrentPrincipal, session_id: SessionId, action: TacticalAction
+) -> TacticalAreaPreview:
+    """Show where a member's area spell or device would fall in a tactical battle, and which creatures it would take.
+
+    Call this operation as the player points an action at a square, for a magic option whose `aim` is set in
+    `GET /v1/sessions/{session_id}/tactical-turns/{character_id}/preview`, to draw the area and mark the creatures
+    before the player commits. The body is the osrlib `TacticalAction` that `take_tactical_action` takes: the
+    option's `action`, `spell_id`, `spell_mode`, `reversed`, and `item_id`, the member as `character_id`, the
+    square as `aim`, and `toward` for a line such as *lightning bolt*'s.
+
+    `rejections` lists the rejections that `take_tactical_action` would return for the action now, such as
+    `tactical.turn.not_yours` or a rejection of the aim. When it's empty, the session would accept the action, and
+    the other two members describe it:
+
+    - `squares` lists the squares the area covers that the party has seen, ordered by `y`, then `x`. It's empty
+      for an action that places no area.
+    - `affected` lists the IDs of the creatures the party sees that the action would take, members included when
+      the session's `aoe_friendly_fire` ruleset option is on. For a usage that takes a count or spends a Hit Dice
+      budget, such as *sleep*'s, it lists the candidates in the order the dice would take them.
+
+    The preview is the players': a creature the party can't see is never listed, and neither is a square it hasn't
+    seen. An action that names its targets instead of placing an area gets no squares, and `affected` has the
+    creatures it names. An accepted action that isn't magic, such as an attack, and the use of an item the party
+    hasn't identified, get neither.
+
+    The preview takes the session lock, rolls no dice, and changes nothing, so `revision` stays the same.
+    """
+
+    def preview(game: GameSession) -> TacticalAreaPreview:
+        _require_mode(game, SessionMode.TACTICAL)
+        return tactical.preview_tactical_area(game, action)
+
+    return _sessions(request).read(principal.client, session_id, preview)
+
+
+@router.post(
+    "/{session_id}/commands/preview",
+    summary="Preview a command",
+    response_description="The rejections the session would return for the command now, and the revision it judged "
+    "the command at.",
+    responses=problem_responses(
+        {
+            403: [
+                _REFEREE_COMMAND,
+                "`referee_required`: A player set a non-`null` `source` on the command. Omit it.",
+            ],
+            404: [_NOT_FOUND],
+            409: [_BUSY],
+            422: [
+                VALIDATION_ERROR + " Missing or unknown `command_type` values return this code too.",
+                "`party_invalid`: The command is `add_member` and the party already has 20 members, the most the "
+                "server allows. `POST /v1/sessions/{session_id}/commands` returns the same problem for the command.",
+            ],
+            500: [INTERNAL_ERROR, _UNREADABLE],
+        }
+    ),
+)
+def preview_command(
+    request: Request, principal: CurrentPrincipal, session_id: SessionId, command: CommandBody
+) -> CommandPreview:
+    """Return the rejections that `POST /v1/sessions/{session_id}/commands` would return for a command now.
+
+    Send the command as you would send it to `POST /v1/sessions/{session_id}/commands`. An empty `rejections` means
+    the session would accept the command now. Use this operation for a command the player is about to send that no
+    narrower preview covers, such as a `move_combatant` with a path the player drew by hand. In a tactical battle,
+    `GET /v1/sessions/{session_id}/tactical-turns/{character_id}/preview` lists the accepted choices at a lower
+    cost, and in `battle` mode `POST /v1/sessions/{session_id}/battle-round/preview` judges a round's declarations.
+
+    osrlib runs the command on a copy of the session, which it makes with a save and a load, and discards the copy.
+    The session, its `revision`, and its event log stay as they are, and the response has no events. The copy runs
+    the whole command, including the monsters' turns that a tactical command sets off, so a preview takes as long as
+    the command itself, plus the save and the load, and holds the session lock for that time. Call it once for a
+    command, not on every cursor move.
+
+    The role checks are the ones `POST /v1/sessions/{session_id}/commands` makes: a player who previews a referee
+    command gets 403 `referee_command`, and a player who sets `source` gets 403 `referee_required`. The answer is
+    for the session at the response's `revision`. Pass that as `expected_revision` when you send the command, and
+    a 409 `revision_conflict` then means the session changed after the preview.
+
+    The request takes no `expected_revision`, `visibility`, or `include`, and needs no `Idempotency-Key`, because
+    it changes nothing.
+    """
+    _require_sender(command, principal)
+    previewed = _sessions(request).preview(principal.client, session_id, command)
+    return CommandPreview(rejections=list(previewed.rejections), revision=previewed.revision)
 
 
 @router.get(
@@ -1192,6 +1489,13 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       `exploration.lock.wizard_locked`.
       The codes also include `session.command.member_confused` for a confused member and
       `session.command.member_weakened` for a weakened thief's pick, inspection, or removal.
+    - `encounter.tactical`: osrlib's `TacticalView` of a battle on a grid, and `null` in every other mode. It has
+      the battlefield as the party knows it, each combatant the party sees with its `square` and `facing`,
+      `round_open`, the members who can act now in `acting`, and each member's `movement_left` in movement points.
+      A square is 5 feet across and is an `[x, y]` pair, where `x` grows to the east and `y` to the south. When the
+      session builds the field from the map, the squares are numbered on the dungeon level, two to a 10-foot cell,
+      `seen` lists the squares the party has seen, and `width`, `height`, and `origin` are `null`. When a referee
+      supplies the field with `set_battlefield`, the view shows it whole and `seen` is `null`.
     - `take_items_rejections`: the rejections a `take_items` would get now, keyed by the member whose goods are
       taken and then by the member who takes them. Offer a member's goods to another member when the list is
       empty. The taker has to be able to act, and the source has to be dead, paralysed, or asleep.

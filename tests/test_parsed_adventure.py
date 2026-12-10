@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from osrlib.core.character import party_to_document
 from osrlib.crawl.adventure import Adventure
 from osrlib.data import load_monsters
+from osrlib.versioning import SCHEMA_VERSION, engine_version
 
 from bxapi.adventures import adventure_document, builtin_adventures
 from bxapi.db import Database
@@ -21,8 +22,8 @@ from .test_sessions import BARROW_ID, SEED, ok, problem, roll_characters, start
 # A document with only the fields osrlib requires, so that every other field of the parsed adventure is a default.
 SPARSE: dict[str, Any] = {
     "kind": "adventure",
-    "schema_version": 4,
-    "engine_version": "2.4.0",
+    "schema_version": SCHEMA_VERSION,
+    "engine_version": engine_version(),
     "payload": {
         "name": "The Old Well",
         "town": {"name": "Millbrook"},

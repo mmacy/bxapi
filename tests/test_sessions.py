@@ -954,8 +954,9 @@ def test_a_preview_attributes_each_rejection_to_its_member(player: TestClient, r
 
 def test_a_preview_outside_a_battle_is_409(player: TestClient, referee: TestClient) -> None:
     session = start(referee)
-    found = problem(preview(player, session["id"], []), 409, "not_in_battle")
+    found = problem(preview(player, session["id"], []), 409, "wrong_mode")
     assert found["mode"] == "town"
+    assert found["required_mode"] == "battle"
 
 
 @pytest.mark.parametrize(
