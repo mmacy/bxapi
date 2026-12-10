@@ -70,6 +70,39 @@ function constToEnum(value) {
 constToEnum(document.paths);
 constToEnum(document.components?.schemas);
 
+// Docs MD 0.2.37 stops with a nil pointer panic on a tuple (`prefixItems`) that has an array in one
+// of its positions, like the pairs of squares in `TacticalTurnPreview.pass_through`. When every
+// position has the same schema, an array of that schema with the tuple's length means the same,
+// and Docs MD renders it. The script stops on a tuple it can't write that way, because the panic
+// doesn't say which schema caused it.
+function tupleOfArraysToArray(value, location) {
+  if (Array.isArray(value)) {
+    value.forEach((child, index) => tupleOfArraysToArray(child, `${location}/${index}`));
+    return;
+  }
+  if (value === null || typeof value !== "object" || JSON.isRawJSON(value)) {
+    return;
+  }
+  const positions = value.prefixItems;
+  if (Array.isArray(positions) && positions.some((position) => position.type === "array" || position.prefixItems)) {
+    const [first, ...rest] = positions.map((position) => JSON.stringify(position));
+    const closed = value.minItems === positions.length && value.maxItems === positions.length;
+    if (!closed || Object.hasOwn(value, "items") || rest.some((position) => position !== first)) {
+      throw new Error(`Docs MD can't read the tuple at ${location}, which has an array in one of its positions`);
+    }
+    value.items = positions[0];
+    delete value.prefixItems;
+  }
+  for (const [key, child] of Object.entries(value)) {
+    if (!DATA_KEYS.has(key)) {
+      tupleOfArraysToArray(child, `${location}/${key}`);
+    }
+  }
+}
+
+tupleOfArraysToArray(document.paths, "#/paths");
+tupleOfArraysToArray(document.components?.schemas, "#/components/schemas");
+
 function resolvePointer(root, pointer) {
   let target = root;
   for (const token of pointer.slice(2).split("/")) {
