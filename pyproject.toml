@@ -1,6 +1,6 @@
 [project]
 name = "bxapi"
-version = "0.13.0"
+version = "0.14.0"
 description = "HTTP API for the B/X rules, built with FastAPI on osrlib"
 readme = "README.md"
 # The wheel contains Open Game Content (the recorded responses in openapi_examples.json) beside MIT-licensed code,
