@@ -416,7 +416,7 @@ def list_commands(
         SessionMode | None,
         Query(
             description="Filter to commands legal in this session mode (`town`, `exploring`, `encounter`, `battle`, "
-            "`game_over`, or `victory`). Omit to return commands for all modes."
+            "`tactical`, `game_over`, or `victory`). Omit to return commands for all modes."
         ),
     ] = None,
 ) -> Page[CommandSummary]:

@@ -432,8 +432,11 @@ progress: a party of characters playing a copy of an adventure from `town` until
 
 - A *command* is one action sent to the session, such as
   `{"command_type": "move_party", "direction": "east"}`, which osrlib either accepts or refuses.
-- A *mode* is the current phase of play (`town`, `exploring`, `encounter`, `battle`, `game_over`,
-  or `victory`), which determines which commands are legal.
+- A *mode* is the current phase of play (`town`, `exploring`, `encounter`, `battle`, `tactical`,
+  `game_over`, or `victory`), which determines which commands are legal. A fight is in `battle`
+  mode, where the players declare a whole round at once and no map is needed. When the session's
+  ruleset has `combat_mode` set to `"tactical"`, a fight is in `tactical` mode instead, on a grid
+  of 5-foot squares where each member moves and acts in turn.
 - An *event* is one recorded occurrence from a command, trigger, or quest, marked visible to all
   players (`player`) or to the referee alone (`referee`). A player gets osrlib's player copy of
   each player event, which blanks each field that can contain an id the adventure's author wrote.
