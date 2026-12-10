@@ -14,6 +14,7 @@ from osrlib.core.character import CHARACTER_CREATION_STREAM, Character, create_c
 from osrlib.core.rng import RngStreams
 from osrlib.core.ruleset import Ruleset
 from osrlib.core.spells import MemorizedSpell
+from osrlib.core.tactical import distance_feet
 from osrlib.crawl import tactical
 from osrlib.crawl.adventure import Adventure, TownSpec
 from osrlib.crawl.commands import ALL_COMMAND_CLASSES, SessionMode, TacticalAction
@@ -54,6 +55,26 @@ def _lit_corridor() -> Adventure:
 
 
 CORRIDOR = _lit_corridor()
+
+
+def _dark_cave() -> Adventure:
+    """Return an adventure whose one level is dark: a corridor 20 cells long with open ground south of it.
+
+    One cell of the southern row, 40 feet east of the entrance, is solid rock: the squares `[8, 2]`, `[9, 2]`,
+    `[8, 3]`, and `[9, 3]`. A torch at the entrance doesn't reach it.
+    """
+    rock = 4
+    edges = {f"{x},0:west": Edge(kind=EdgeKind.OPEN) for x in range(1, 20)}
+    edges |= {f"{x},1:west": Edge(kind=EdgeKind.OPEN) for x in range(1, 20) if rock not in (x, x - 1)}
+    edges |= {f"{x},1:north": Edge(kind=EdgeKind.OPEN) for x in range(20) if x != rock}
+    cave = LevelSpec(number=1, width=20, height=2, entrance=(0, 0), edges=edges)
+    crypt = DungeonSpec(id="crypt", name="The Old Crypt", levels=(cave,))
+    return Adventure(name="A First Delve", town=TownSpec(name="Startingdale"), dungeons=(crypt,))
+
+
+CAVE = _dark_cave()
+ROCK = [8, 2]
+"""The first square of the cave's rock that a member who walks east along the row `y = 2` comes to."""
 
 
 def _party(*members: tuple[str, str]) -> list[Character]:
@@ -267,6 +288,31 @@ def test_the_player_view_has_the_battle_on_the_grid(player: TestClient, referee:
     assert field["width"] is None and field["height"] is None and field["origin"] is None
     assert all(combatant["square"] in field["seen"] for combatant in field["combatants"])
     assert set(field["movement_left"]) == set(scenario.members)
+
+
+def test_a_groups_distance_is_measured_on_the_grid(player: TestClient, referee: TestClient) -> None:
+    scenario = _in_battle(player, referee)
+
+    def distance() -> int | None:
+        """Return the goblins' `distance_feet`, after checking it against the squares the view shows."""
+        encounter = scenario.view()["encounter"]
+        sides: dict[str, list[tuple[int, int]]] = {"party": [], "monsters": []}
+        for combatant in encounter["tactical"]["combatants"]:
+            sides[combatant["side"]].append(tuple(combatant["square"]))
+        [group] = encounter["groups"]
+        assert group["distance_feet"] == min(distance_feet(a, b) for a in sides["party"] for b in sides["monsters"])
+        return group["distance_feet"]
+
+    opened = distance()
+    scenario.accept(DECLARE)
+    member_id = _tactical(scenario)["acting"][0]
+    preview = _turn_preview(scenario, member_id)
+    # A move that ends beside a goblin leaves the group 5 feet away, whatever distance the encounter opened at.
+    beside = next(move for move in preview["moves"] if move["ends_move"])
+    scenario.accept(
+        {"command_type": "move_combatant", "character_id": member_id, "path": _path(preview, beside["square"])}
+    )
+    assert opened is not None and distance() == 5 < opened
 
 
 def test_a_battle_without_the_ruleset_field_is_not_tactical(player: TestClient, referee: TestClient) -> None:
@@ -537,6 +583,8 @@ def test_a_player_reads_no_referee_data_of_a_tactical_battle(player: TestClient,
     field = _tactical(scenario)
     assert [combatant["id"] for combatant in field["combatants"]] == scenario.members
     assert field["width"] is None and field["height"] is None
+    # A group that no member sees has no distance on the grid.
+    assert [group["distance_feet"] for group in scenario.view()["encounter"]["groups"]] == [None]
 
     # The referee's log places each monster and gives the size of the field. The players' log has neither.
     def placed(log: list[dict[str, Any]]) -> list[str]:
@@ -588,6 +636,46 @@ def test_a_player_gets_the_player_copies_of_the_tactical_events(player: TestClie
     kept = scenario.log(referee=True)
     assert len(kept) > len(told)
     assert [event for event in kept if event["visibility"] == "player"] != []
+
+
+def test_a_move_over_unseen_ground_is_accepted_and_stops_at_the_rock(player: TestClient, referee: TestClient) -> None:
+    scenario = Scenario(
+        player, referee, _party(("Hild", "fighter"), ("Wat", "fighter")), adventure=CAVE, seed=SEED, ruleset=TACTICAL
+    )
+    bearer, walker = scenario.members
+    for item_id in ("torch", "tinder_box"):
+        scenario.accept({"command_type": "grant_item", "character_id": bearer, "item_id": item_id})
+    scenario.play(
+        {"command_type": "enter_dungeon", "dungeon_id": "crypt"}, {"command_type": "turn_party", "facing": "east"}
+    )
+    light = {"command_type": "light_source", "character_id": bearer, "item_id": "torch"}
+    while ("light", "exploration.light.lit") not in event_codes(scenario.accept(light)):
+        pass  # Lighting a torch takes a roll.
+    spawned = scenario.accept(SPAWN_GOBLINS | {"count_fixed": 1, "distance_feet": 60})
+    if spawned["mode"] == SessionMode.ENCOUNTER:
+        scenario.accept(ENGAGE)
+    scenario.accept(DECLARE)
+
+    field = _tactical(scenario)
+    assert walker in field["acting"] and field["blocked"] == [] and ROCK not in field["seen"]
+    start = next(combatant["square"] for combatant in field["combatants"] if combatant["id"] == walker)
+    budget = field["movement_left"][walker]
+    # South-east to the row of the rock, and then east into it. The row north of it is open the whole way.
+    into_rock = [start, [start[0] + 1, ROCK[1]], *([x, ROCK[1]] for x in range(start[0] + 2, ROCK[0] + 1))]
+    over_open_ground = [start, *([x, start[1]] for x in range(start[0] + 1, ROCK[0] + 1))]
+    move = {"command_type": "move_combatant", "character_id": walker}
+    # The session refuses neither path, so a preview tells a player nothing of the ground the party hasn't seen.
+    for path in (into_rock, over_open_ground):
+        assert _preview_command(player, scenario, move | {"path": path})["rejections"] == []
+
+    walked = scenario.accept(move | {"path": into_rock})
+    [moved] = [event for event in walked["events"] if event["event_type"] == "combatant_moved"]
+    [stopped] = [event for event in walked["events"] if event["event_type"] == "combatant_blocked"]
+    assert moved["path"] == into_rock[:-1]
+    assert (stopped["combatant_id"], stopped["square"], stopped["problem"]) == (walker, ROCK, "blocked")
+    assert stopped["visibility"] == "player" and stopped["cost"] > 0
+    # The member pays for the squares walked and for the step the rock refused.
+    assert _tactical(scenario)["movement_left"][walker] == budget - moved["cost"] - stopped["cost"]
 
 
 # Previewing a command
