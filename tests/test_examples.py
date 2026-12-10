@@ -38,6 +38,16 @@ def test_example_plays_to_the_end_of_the_first_battle(open_url: str) -> None:
     assert "The battle is over." in result.stdout
 
 
+def test_example_plays_a_battle_on_the_grid(open_url: str) -> None:
+    # Lighting the torch takes a roll each try, so the script needs more commands than the default limit allows.
+    result = _run(open_url, "--tactical", "--max-commands", "300")
+    assert result.returncode == 0, result.stderr
+    assert "> light_source" in result.stdout
+    assert "> declare_tactical_round" in result.stdout
+    assert "> resolve_battle_round" not in result.stdout
+    assert "The battle is over." in result.stdout
+
+
 def test_example_sends_the_api_key(keyed_url: str) -> None:
     result = _run(keyed_url, "--api-key", PLAYER_KEY)
     assert result.returncode == 0, result.stderr
