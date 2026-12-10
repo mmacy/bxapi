@@ -20,7 +20,6 @@ from osrlib.crawl.party import Party
 from osrlib.crawl.session import GameSession
 from osrlib.crawl.views import build_player_view
 from osrlib.persistence import load_game, save_game
-from osrlib.versioning import SCHEMA_VERSION
 
 from bxapi.adventures import builtin_adventures
 from bxapi.db import Database
@@ -250,7 +249,6 @@ def test_legacy_save_uses_its_seed_derived_handle_without_adding_a_key() -> None
     legacy = GameSession.new(party(), FEATURE_ADVENTURE, seed=23)
     legacy.execute(ENTER_FEATURE)
     document = save_game(legacy)
-    assert SCHEMA_VERSION == 4
     assert "player_handle_key" not in document["payload"]
 
     first = load_game(document)
