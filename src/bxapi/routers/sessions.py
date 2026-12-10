@@ -917,12 +917,14 @@ def send_command(
       `take_tactical_action`, and `GET /v1/sessions/{session_id}/tactical-turns/{character_id}/preview` lists the
       squares, targets, and magic the session accepts for a member now. A `move_combatant` `path` starts with the
       member's own square, and each later square is one of the eight squares next to the one before it. A straight
-      step costs 2 movement points and a diagonal step 3. `end_tactical_turn` ends the turn of the member in
-      `character_id`, or of every member who can act now when you leave it out. The monsters take their turns
-      inside these commands, and when every turn of the round is over, the next command is a new
-      `declare_tactical_round`. A referee's `set_battlefield` replaces the battlefield the session builds from the
-      map with one the referee supplies. Send it in `encounter` mode, or in `tactical` mode before the first round
-      is declared.
+      step costs 2 movement points and a diagonal step 3. On a battlefield the session builds from the map, a path
+      can cross ground the party hasn't seen: the member stops before the first step the terrain refuses and pays
+      for that step, and a `combatant_blocked` event has the `square`, the `problem`, and the `cost`.
+      `end_tactical_turn` ends the turn of the member in `character_id`, or of every member who can act now when
+      you leave it out. The monsters take their turns inside these commands, and when every turn of the round is
+      over, the next command is a new `declare_tactical_round`. A referee's `set_battlefield` replaces the
+      battlefield the session builds from the map with one the referee supplies. Send it in `encounter` mode, or in
+      `tactical` mode before the first round is declared.
     - **Treasure caches (`inspect_treasure`, `remove_treasure_trap`, `take_treasure`):** Pass a handle from the
       player view's `features_here` as `feature_id`. The list has the `explored[i].features[j].id` of each treasure
       cache the party can reach from where it stands. osrlib refuses a cache whose `guarded` is `true` with
@@ -1495,7 +1497,9 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       A square is 5 feet across and is an `[x, y]` pair, where `x` grows to the east and `y` to the south. When the
       session builds the field from the map, the squares are numbered on the dungeon level, two to a 10-foot cell,
       `seen` lists the squares the party has seen, and `width`, `height`, and `origin` are `null`. When a referee
-      supplies the field with `set_battlefield`, the view shows it whole and `seen` is `null`.
+      supplies the field with `set_battlefield`, the view shows it whole and `seen` is `null`. While it's set,
+      each group's `distance_feet` in `encounter.groups` is the distance on the grid from the nearest member to the
+      nearest monster of the group that a member sees, and `null` while no member sees one.
     - `take_items_rejections`: the rejections a `take_items` would get now, keyed by the member whose goods are
       taken and then by the member who takes them. Offer a member's goods to another member when the list is
       empty. The taker has to be able to act, and the source has to be dead, paralysed, or asleep.

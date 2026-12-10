@@ -19,8 +19,8 @@ Walk through a dungeon-crawl session (one game in progress) of `builtin-barrow`,
 
    ```json
    {
-     "api_version": "0.14.0",
-     "engine_version": "2.24.0",
+     "api_version": "0.15.0",
+     "engine_version": "2.25.0",
      "schema_version": 5,
      "auth_enabled": true,
      "client": "my-game",
@@ -138,7 +138,7 @@ The output blocks below format and abbreviate the server's compact JSON with `..
      "revision": 0,
      "clock": {"rounds": 0, "turns": 0, "days": 0},
      "schema_version": 5,
-     "engine_version": "2.24.0",
+     "engine_version": "2.25.0",
      "created_at": "2026-11-21T05:24:33Z",
      "updated_at": "2026-11-21T05:24:33Z"
    }
@@ -397,7 +397,7 @@ The battle above is an *abstract battle*, which a session fights when its rulese
      "revision": 5,
      "view": {
        "encounter": {
-         "groups": [{"id": "group-0001", "label": "goblin", "count": 2, "seen_by": ["character-0001", "character-0002", "character-0003"], ...}],
+         "groups": [{"id": "group-0001", "label": "goblin", "count": 2, "distance_feet": 10, "seen_by": ["character-0001", "character-0002", "character-0003"], ...}],
          "tactical": {
            "width": null,
            "height": null,
@@ -426,7 +426,7 @@ The battle above is an *abstract battle*, which a session fights when its rulese
    }
    ```
 
-   `view.encounter.tactical` is the battlefield as the players know it. A square is an `[x, y]` pair, where `x` grows to the east and `y` to the south. The session built this battlefield from the dungeon map, so the view gives the squares the party has seen in `seen` and no `width` or `height`, and it numbers the squares on the dungeon level, two to a 10-foot cell. `combatants` lists each member and each monster the party sees. Your squares and dice differ from these, so take every id and square below from your own responses. If the goblins attacked at once and the fight is over, read on without sending the commands.
+   `view.encounter.tactical` is the battlefield as the players know it. A square is an `[x, y]` pair, where `x` grows to the east and `y` to the south. The session built this battlefield from the dungeon map, so the view gives the squares the party has seen in `seen` and no `width` or `height`, and it numbers the squares on the dungeon level, two to a 10-foot cell. `combatants` lists each member and each monster the party sees. A group's `distance_feet` is the distance on the grid from the nearest member to the nearest goblin a member sees, here two squares, and it changes as the combatants move. Your squares and dice differ from these, so take every id and square below from your own responses. If the goblins attacked at once and the fight is over, read on without sending the commands.
 
 4. A round opens with `declare_tactical_round`. Read [`GET /v1/sessions/{session_id}/tactical-round/preview`](https://mmacy.github.io/bxapi/reference/endpoint/sessions#operation-preview_tactical_round) first to learn what each member can declare:
 
