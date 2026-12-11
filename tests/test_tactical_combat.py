@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from osrlib.core.alignment import Alignment
 from osrlib.core.character import CHARACTER_CREATION_STREAM, Character, create_character
+from osrlib.core.effects import Condition, grant_condition
 from osrlib.core.rng import RngStreams
 from osrlib.core.ruleset import Ruleset
 from osrlib.core.spells import MemorizedSpell
@@ -21,12 +22,13 @@ from osrlib.crawl.commands import ALL_COMMAND_CLASSES, SessionMode, TacticalActi
 from osrlib.crawl.dungeon import DungeonSpec, Edge, EdgeKind, LevelSpec
 from osrlib.crawl.session import GameSession
 from osrlib.errors import ContentValidationError
+from osrlib.persistence import save_game
 
 from bxapi.session_manager import MAX_PARTY_SIZE
 
 from .conftest import problem_without_id
 from .scenario import Scenario, event_codes, rejection_codes
-from .test_sessions import ENGAGE, ENTER, TO_BATTLE, ok, problem, roll_characters, start
+from .test_sessions import EAST, ENGAGE, ENTER, TO_BATTLE, Oracle, ok, opened_at, problem, roll_characters, start
 
 SEED = 9
 TACTICAL = Ruleset(combat_mode="tactical")
@@ -115,6 +117,7 @@ def _armed(player: TestClient, referee: TestClient, *, ruleset: Ruleset = TACTIC
 def _fight(scenario: Scenario) -> dict[str, Any]:
     """Spawn three goblins as the referee, open the battle if the goblins didn't, and return the last outcome."""
     outcome = scenario.accept(SPAWN_GOBLINS)
+    assert opened_at(outcome) == [SPAWN_GOBLINS["distance_feet"]]
     if outcome["mode"] == SessionMode.ENCOUNTER:
         outcome = scenario.accept(ENGAGE)
     assert outcome["mode"] == SessionMode.TACTICAL
@@ -318,6 +321,7 @@ def test_a_groups_distance_is_measured_on_the_grid(player: TestClient, referee: 
 def test_a_battle_without_the_ruleset_field_is_not_tactical(player: TestClient, referee: TestClient) -> None:
     scenario = _armed(player, referee, ruleset=Ruleset())
     outcome = scenario.accept(SPAWN_GOBLINS)
+    assert opened_at(outcome) == [SPAWN_GOBLINS["distance_feet"]]
     if outcome["mode"] == SessionMode.ENCOUNTER:
         outcome = scenario.accept(ENGAGE)
     assert outcome["mode"] == SessionMode.BATTLE
@@ -440,6 +444,7 @@ def test_the_area_preview_shows_where_a_fire_ball_falls(player: TestClient, refe
     fighter, mage = scenario.members
     scenario.accept({"command_type": "enter_dungeon", "dungeon_id": "crypt"})
     spawned = scenario.accept(SPAWN_GOBLINS | {"distance_feet": 10})
+    assert opened_at(spawned) == [10]
     hall = {"command_type": "set_battlefield", "battlefield": HALL, "party_anchor": [6, 1], "monster_anchor": [7, 1]}
     supplied = scenario.accept(hall)
     assert event_codes(supplied)[0][0] == "battlefield_set"
@@ -564,10 +569,57 @@ def test_only_a_referee_sets_the_battlefield(player: TestClient, referee: TestCl
     assert _tactical(scenario)["width"] == HALL["width"]
 
 
-def test_a_player_reads_no_referee_data_of_a_tactical_battle(player: TestClient, referee: TestClient) -> None:
-    # The barrow is dark, and this party has no light, so it fights goblins it can't see.
+def _placed(log: list[dict[str, Any]]) -> list[str]:
+    """Return the id of each combatant that a log's `combatant_placed` events put on the battlefield, sorted."""
+    return sorted(event["combatant_id"] for event in log if event["event_type"] == "combatant_placed")
+
+
+def test_a_party_without_light_sees_the_monsters_it_fights(player: TestClient, referee: TestClient) -> None:
+    # The barrow is dark, and this party has no light. On a battlefield, only invisibility hides a monster.
     scenario = Scenario(player, referee, roll_characters(), ruleset=TACTICAL)
     scenario.play(*TO_BATTLE)
+    grid = ok(referee.get(_url(scenario, "/referee-view")))["battle"]["grid"]
+    monsters = sorted(combatant for combatant in grid["positions"] if combatant.startswith("monster-"))
+    assert monsters
+
+    encounter = scenario.view()["encounter"]
+    field = encounter["tactical"]
+    squares = {combatant["id"]: combatant["square"] for combatant in field["combatants"]}
+    assert list(squares) == scenario.members + monsters
+    # The view adds each monster's square to the squares the party has seen.
+    assert all(square in field["seen"] for square in squares.values())
+    [group] = encounter["groups"]
+    assert group["distance_feet"] == min(
+        distance_feet(tuple(squares[member_id]), tuple(squares[monster_id]))
+        for member_id in scenario.members
+        for monster_id in monsters
+    )
+    assert _placed(scenario.log()) == sorted(scenario.members + monsters)
+
+
+def _met_unseen_goblins() -> dict[str, Any]:
+    """Return the save of a party that has met the barrow's goblins and hasn't engaged them, with each goblin invisible.
+
+    osrlib makes a monster invisible only by a spell cast in a battle, so a save is how a battle opens on monsters
+    that the party can't see.
+    """
+    oracle = Oracle(roll_characters(), ruleset=TACTICAL)
+    for command in (ENTER, EAST, EAST):
+        assert oracle.execute(command)["accepted"]
+    encounter = oracle.game.encounter
+    assert encounter is not None and oracle.game.mode is SessionMode.ENCOUNTER
+    for group in encounter.groups:
+        for monster_id in group.monster_ids:
+            monster = oracle.game.combatant(monster_id)
+            assert monster is not None
+            grant_condition(monster, Condition.INVISIBLE, None)
+    return save_game(oracle.game)
+
+
+def test_a_player_reads_no_referee_data_of_a_tactical_battle(player: TestClient, referee: TestClient) -> None:
+    # Every goblin is invisible, so the party fights monsters it can't see.
+    scenario = Scenario.restored(player, referee, _met_unseen_goblins())
+    scenario.accept(ENGAGE)
     assert ok(player.get(_url(scenario)))["mode"] == "tactical"
     problem(player.get(_url(scenario, "/referee-view")), 403, "referee_required")
     problem(player.get(_url(scenario, "/events"), params={"visibility": "referee"}), 403, "referee_required")
@@ -583,18 +635,15 @@ def test_a_player_reads_no_referee_data_of_a_tactical_battle(player: TestClient,
     field = _tactical(scenario)
     assert [combatant["id"] for combatant in field["combatants"]] == scenario.members
     assert field["width"] is None and field["height"] is None
-    # A group that no member sees has no distance on the grid.
+    # A group whose monsters are all invisible has no distance on the grid.
     assert [group["distance_feet"] for group in scenario.view()["encounter"]["groups"]] == [None]
 
     # The referee's log places each monster and gives the size of the field. The players' log has neither.
-    def placed(log: list[dict[str, Any]]) -> list[str]:
-        return sorted(event["combatant_id"] for event in log if event["event_type"] == "combatant_placed")
-
     def field_set(log: list[dict[str, Any]]) -> dict[str, Any]:
         return next(event for event in log if event["event_type"] == "battlefield_set")
 
     told, kept = scenario.log(), scenario.log(referee=True)
-    assert placed(kept) == sorted(scenario.members + monsters) and placed(told) == sorted(scenario.members)
+    assert _placed(kept) == sorted(scenario.members + monsters) and _placed(told) == sorted(scenario.members)
     assert (field_set(kept)["width"], field_set(kept)["height"]) == (
         grid["battlefield"]["width"],
         grid["battlefield"]["height"],
@@ -603,7 +652,9 @@ def test_a_player_reads_no_referee_data_of_a_tactical_battle(player: TestClient,
     assert told == [event.model_dump(mode="json") for event in scenario.oracle.log()]
 
     scenario.accept(DECLARE)
-    for member_id in _tactical(scenario)["acting"]:
+    field = _tactical(scenario)
+    assert field["acting"] and not [combatant for combatant in field["combatants"] if combatant["side"] == "monsters"]
+    for member_id in field["acting"]:
         preview = _turn_preview(scenario, member_id)
         assert preview["attacks"] == []
         assert all(move["square"] in field["seen"] for move in preview["moves"])
@@ -652,6 +703,7 @@ def test_a_move_over_unseen_ground_is_accepted_and_stops_at_the_rock(player: Tes
     while ("light", "exploration.light.lit") not in event_codes(scenario.accept(light)):
         pass  # Lighting a torch takes a roll.
     spawned = scenario.accept(SPAWN_GOBLINS | {"count_fixed": 1, "distance_feet": 60})
+    assert opened_at(spawned) == [60]
     if spawned["mode"] == SessionMode.ENCOUNTER:
         scenario.accept(ENGAGE)
     scenario.accept(DECLARE)

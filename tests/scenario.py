@@ -58,6 +58,18 @@ class Scenario:
         )["id"]
         self.members = [member.id for member in self.oracle.game.party.members if member.id is not None]
 
+    @classmethod
+    def restored(cls, player: TestClient, referee: TestClient, document: dict[str, Any]) -> Scenario:
+        """Return a scenario that continues from a save document, which the referee imports and restores."""
+        scenario = cls.__new__(cls)
+        scenario.player = player
+        scenario.referee = referee
+        scenario.oracle = Oracle.loaded(document)
+        imported = ok(referee.post("/v1/saves/import", json=document), 201)
+        scenario.id = ok(referee.post(f"/v1/saves/{imported['id']}/restore"), 201)["id"]
+        scenario.members = [member.id for member in scenario.oracle.game.party.members if member.id is not None]
+        return scenario
+
     def send(self, command: dict[str, Any], *, referee_events: bool = False, **params: Any) -> dict[str, Any]:
         """Play a command on the server and on the oracle, check that the outcomes are equal, and return the outcome.
 

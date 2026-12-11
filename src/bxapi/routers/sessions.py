@@ -1299,8 +1299,9 @@ def preview_tactical_turn(
     aimed area would cover, call `POST /v1/sessions/{session_id}/tactical-area/preview`.
 
     The preview is the players': it plans moves only over squares the party has seen, and lists attacks only at
-    monsters a member sees. A path the preview doesn't offer can still be legal, such as one across ground the
-    party hasn't seen. To judge a path the player draws, send its `move_combatant` to
+    monsters the party sees, which are the monsters on the field that aren't invisible. A path the preview doesn't
+    offer can still be legal, such as one across ground the party hasn't seen. To judge a path the player draws,
+    send its `move_combatant` to
     `POST /v1/sessions/{session_id}/commands/preview`.
 
     The preview takes the session lock, rolls no dice, and changes nothing, so `revision` stays the same.
@@ -1492,14 +1493,16 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       The codes also include `session.command.member_confused` for a confused member and
       `session.command.member_weakened` for a weakened thief's pick, inspection, or removal.
     - `encounter.tactical`: osrlib's `TacticalView` of a battle on a grid, and `null` in every other mode. It has
-      the battlefield as the party knows it, each combatant the party sees with its `square` and `facing`,
-      `round_open`, the members who can act now in `acting`, and each member's `movement_left` in movement points.
+      the battlefield as the party knows it, each member and each monster on the field that isn't invisible with
+      its `square` and `facing`, the `bodies` of the fallen, `round_open`, the members who can act now in `acting`,
+      and each member's `movement_left` in movement points.
       A square is 5 feet across and is an `[x, y]` pair, where `x` grows to the east and `y` to the south. When the
       session builds the field from the map, the squares are numbered on the dungeon level, two to a 10-foot cell,
       `seen` lists the squares the party has seen, and `width`, `height`, and `origin` are `null`. When a referee
       supplies the field with `set_battlefield`, the view shows it whole and `seen` is `null`. While it's set,
       each group's `distance_feet` in `encounter.groups` is the distance on the grid from the nearest member to the
-      nearest monster of the group that a member sees, and `null` while no member sees one.
+      nearest monster of the group that isn't invisible, and `null` while the group has no such monster on the
+      field. Light doesn't decide which monsters the view lists.
     - `take_items_rejections`: the rejections a `take_items` would get now, keyed by the member whose goods are
       taken and then by the member who takes them. Offer a member's goods to another member when the list is
       empty. The taker has to be able to act, and the source has to be dead, paralysed, or asleep.

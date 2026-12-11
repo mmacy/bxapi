@@ -45,7 +45,7 @@ uv run python examples/play_barrow.py --tactical --max-commands 300
 
 With the flag, the script also does the following:
 
-- Sends `light_source` until Wren's torch burns, because on a grid the party fights only the monsters its light shows. Lighting a torch takes a roll, so the script can spend more than the default 40 commands before the battle starts. Raise the cap with `--max-commands`.
+- Sends `light_source` until Wren's torch burns, because on a grid the turn preview offers moves only over the ground the party has seen. Lighting a torch takes a roll, so the script can spend more than the default 40 commands before the battle starts. Raise the cap with `--max-commands`.
 - Opens each round with `declare_tactical_round`.
 - Reads [`GET /v1/sessions/{session_id}/tactical-turns/{character_id}/preview`](https://mmacy.github.io/bxapi/reference/endpoint/sessions#operation-preview_tactical_turn) for each member in `encounter.tactical.acting` of the player view, and picks a move or an attack from the options the preview offers.
 - Builds the `path` of each `move_combatant` in `path_to`, by following each move's `via` back to the member's own square. The script plans no path of its own.
