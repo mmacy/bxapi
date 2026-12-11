@@ -31,8 +31,8 @@ RETRYABLE = {"session_busy", "database_busy", "request_timeout", "idempotency_ke
 DIRECTIONS = ("north", "east", "south", "west")
 
 # Each member wears and wields `kit` and carries `carried`. The purchases of one member cost at most 30 gp, and a
-# first-level character starts with at least 30 gp. On a grid the party fights only the monsters its light shows,
-# so Wren carries torches and a tinder box.
+# first-level character starts with at least 30 gp. On a grid the turn preview offers moves only over the
+# ground the party has seen, so Wren carries torches and a tinder box.
 PARTY = (
     {"name": "Brenna", "class_id": "fighter", "alignment": "lawful", "kit": ["leather", "sword"], "carried": []},
     {"name": "Tomas", "class_id": "cleric", "alignment": "lawful", "kit": ["leather", "mace"], "carried": []},

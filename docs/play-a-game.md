@@ -368,7 +368,7 @@ The battle above is an *abstract battle*, which a session fights when its rulese
    curl -sS -w '\n' -X POST "http://127.0.0.1:8640/v1/sessions/$GRID/commands" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"command_type": "light_source", "character_id": "character-0003", "item_id": "torch"}'
    ```
 
-   The barrow is dark, and on a battlefield the party sees only the monsters its light reaches. The player view lists no other monster, and the previews below offer no attack at one, so a party without light fights goblins it can't see. Lighting a torch takes a roll. When the second response's `messages` says `"character-0003 fumbles with the tinder box and gets no flame."`, send the command again until it says `"character-0003 lights a torch."`.
+   The barrow is dark. On a battlefield the party sees every monster that isn't invisible, in the light or not, but the player view shows only the squares of the cells the party has walked into or its light has shown it, and the previews below offer moves only over those squares. Lighting a torch takes a roll. When the second response's `messages` says `"character-0003 fumbles with the tinder box and gets no flame."`, send the command again until it says `"character-0003 lights a torch."`.
 
 3. Step `east` twice to meet the goblins in the guard room. If the second response's `mode` is `encounter`, send `engage_battle` too. Pass `include=view` on the last command:
 
@@ -426,7 +426,7 @@ The battle above is an *abstract battle*, which a session fights when its rulese
    }
    ```
 
-   `view.encounter.tactical` is the battlefield as the players know it. A square is an `[x, y]` pair, where `x` grows to the east and `y` to the south. The session built this battlefield from the dungeon map, so the view gives the squares the party has seen in `seen` and no `width` or `height`, and it numbers the squares on the dungeon level, two to a 10-foot cell. `combatants` lists each member and each monster the party sees. A group's `distance_feet` is the distance on the grid from the nearest member to the nearest goblin a member sees, here two squares, and it changes as the combatants move. Your squares and dice differ from these, so take every id and square below from your own responses. If the goblins attacked at once and the fight is over, read on without sending the commands.
+   `view.encounter.tactical` is the battlefield as the players know it. A square is an `[x, y]` pair, where `x` grows to the east and `y` to the south. The session built this battlefield from the dungeon map, so the view gives the squares the party has seen in `seen` and no `width` or `height`, and it numbers the squares on the dungeon level, two to a 10-foot cell. `combatants` lists each member and each monster on the field that isn't invisible. A group's `distance_feet` is the distance on the grid from the nearest member to the nearest of those goblins, here two squares, and it changes as the combatants move. Your squares and dice differ from these, so take every id and square below from your own responses. If the goblins attacked at once and the fight is over, read on without sending the commands.
 
 4. A round opens with `declare_tactical_round`. Read [`GET /v1/sessions/{session_id}/tactical-round/preview`](https://mmacy.github.io/bxapi/reference/endpoint/sessions#operation-preview_tactical_round) first to learn what each member can declare:
 

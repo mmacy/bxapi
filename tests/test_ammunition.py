@@ -6,7 +6,7 @@ from osrlib.crawl.battle import BattleCandidate, preview_battle_round
 from osrlib.crawl.commands import BattleDeclaration
 
 from .scenario import Scenario, event_codes
-from .test_sessions import EAST, ENGAGE, ENTER, character_at, ok
+from .test_sessions import EAST, ENGAGE, ENTER_HALL, HALL, character_at, ok, opened_at
 
 OGRES = {
     "command_type": "spawn_monsters",
@@ -17,6 +17,25 @@ OGRES = {
 }
 """Six hostile ogres 120 feet away. They need four rounds to close, and arrows won't rout them."""
 SHOT = {"action": "attack", "target_group_id": "group-0001"}
+
+
+def archers(player: TestClient, referee: TestClient) -> Scenario:
+    """Return a scenario of Hild and Bran one cell into the long hall, which has room for the tests' distances."""
+    play = Scenario(
+        player,
+        referee,
+        [character_at("Hild", "fighter", 3), character_at("Bran", "fighter", 3)],
+        adventure=HALL,
+        seed=13,
+    )
+    play.play(ENTER_HALL, EAST)
+    return play
+
+
+def meet(play: Scenario, spawn: dict[str, Any]) -> None:
+    """Spawn monsters, check that they appear at the distance the spawn asks, and open the battle."""
+    assert opened_at(play.accept(spawn)) == [spawn["distance_feet"]]
+    play.play(ENGAGE)
 
 
 def battle_round(*declarations: dict[str, Any]) -> dict[str, Any]:
@@ -40,15 +59,15 @@ def archers_in_battle(player: TestClient, referee: TestClient) -> tuple[Scenario
     Hild wields a short bow and carries three arrows, a silver tipped arrow, ten arrows +1, crossbow bolts, and a
     ration. Bran wields a short bow and carries no ammunition.
     """
-    play = Scenario(player, referee, [character_at("Hild", "fighter", 3), character_at("Bran", "fighter", 3)], seed=13)
+    play = archers(player, referee)
     hild, bran = play.members
-    play.play(ENTER, EAST)
     for member in (hild, bran):
         play.play({"command_type": "grant_item", "character_id": member, "item_id": "short_bow"})
         play.play({"command_type": "equip_item", "character_id": member, "item_id": "short_bow"})
     for item_id in ("arrows", "arrows", "arrows", "silver_tipped_arrow", "arrows_plus_1", "crossbow_bolts"):
         play.play({"command_type": "grant_item", "character_id": hild, "item_id": item_id})
-    play.play({"command_type": "grant_item", "character_id": hild, "item_id": "rations_standard"}, OGRES, ENGAGE)
+    play.play({"command_type": "grant_item", "character_id": hild, "item_id": "rations_standard"})
+    meet(play, OGRES)
     view = play.view()
     assert view["mode"] == "battle"
     [stack] = [item for item in view["party"][0]["inventory"]["items"] if item["instance_type"] == "magic_item"]
@@ -192,9 +211,8 @@ def test_a_shot_names_an_enchanted_stack(player: TestClient, referee: TestClient
 def test_a_shot_at_a_group_that_is_gone_by_the_time_it_flies_uses_no_ammunition(
     player: TestClient, referee: TestClient
 ) -> None:
-    play = Scenario(player, referee, [character_at("Hild", "fighter", 3), character_at("Bran", "fighter", 3)], seed=13)
+    play = archers(player, referee)
     hild, bran = play.members
-    play.play(ENTER, EAST)
     for member in (hild, bran):
         for command in (
             {"command_type": "grant_item", "character_id": member, "item_id": "short_bow"},
@@ -203,7 +221,7 @@ def test_a_shot_at_a_group_that_is_gone_by_the_time_it_flies_uses_no_ammunition(
         ):
             play.play(command)
     goblin = OGRES | {"template_id": "goblin", "count_fixed": 1, "distance_feet": 60}
-    play.play(goblin, ENGAGE)
+    meet(play, goblin)
 
     # Hild's arrow kills the only goblin, so Bran's shot, which flies after it, has no target and fizzles.
     outcome = play.accept(battle_round({"character_id": hild} | SHOT, {"character_id": bran} | SHOT))
@@ -218,15 +236,14 @@ def test_a_shot_at_a_group_that_is_gone_by_the_time_it_flies_uses_no_ammunition(
 def test_an_attack_that_names_no_weapon_passes_over_a_bow_with_no_arrows(
     player: TestClient, referee: TestClient
 ) -> None:
-    play = Scenario(player, referee, [character_at("Hild", "fighter", 3), character_at("Bran", "fighter", 3)], seed=13)
+    play = archers(player, referee)
     hild, bran = play.members
-    play.play(ENTER, EAST)
     for item_id in ("short_bow", "dagger"):
         play.play({"command_type": "grant_item", "character_id": hild, "item_id": item_id})
         play.play({"command_type": "equip_item", "character_id": hild, "item_id": item_id})
     play.play({"command_type": "grant_item", "character_id": bran, "item_id": "short_bow"})
     play.play({"command_type": "equip_item", "character_id": bran, "item_id": "short_bow"})
-    play.play(OGRES | {"template_id": "goblin", "count_fixed": 1, "distance_feet": 20}, ENGAGE)
+    meet(play, OGRES | {"template_id": "goblin", "count_fixed": 1, "distance_feet": 20})
 
     # Bran has only the bow, so the shot is refused. Hild has a dagger as well, so the attack uses it.
     play.refuse(
@@ -245,19 +262,15 @@ def test_a_silver_tipped_arrow_harms_a_werewolf_and_a_plain_arrow_does_not(
 ) -> None:
     results: dict[str, tuple[int, int]] = {}
     for ammunition in ("arrows", "silver_tipped_arrow"):
-        play = Scenario(
-            player, referee, [character_at("Hild", "fighter", 3), character_at("Bran", "fighter", 3)], seed=13
-        )
+        play = archers(player, referee)
         hild, bran = play.members
-        play.play(ENTER, EAST)
         for command in (
             {"command_type": "grant_item", "character_id": hild, "item_id": "short_bow"},
             {"command_type": "equip_item", "character_id": hild, "item_id": "short_bow"},
             *[{"command_type": "grant_item", "character_id": hild, "item_id": ammunition}] * 8,
-            OGRES | {"template_id": "werewolf", "count_fixed": 1, "distance_feet": 150},
-            ENGAGE,
         ):
             play.play(command)
+        meet(play, OGRES | {"template_id": "werewolf", "count_fixed": 1, "distance_feet": 150})
         hits = damage = 0
         for _ in range(6):
             shot = {"character_id": hild} | SHOT | {"ammunition_id": ammunition}

@@ -2078,6 +2078,38 @@ DOORED = barrow_with_door()
 """The barrow with a door that has no lock east of the entrance."""
 
 
+def hall(*, door: bool = False) -> Adventure:
+    """Return an adventure whose one level is a dark hall 45 cells long, entered at its west end.
+
+    In a dungeon, osrlib caps the distance of a spawn at the party's longest straight line of sight, which in the
+    barrow is a few cells. A test that needs monsters farther off plays here. With `door`, a door that has no lock
+    closes the east side of the entrance, and a party on the cell east of it sees 430 feet. The level has no
+    wandering monsters.
+    """
+    edges = {f"{x},0:west": Edge(kind=EdgeKind.OPEN) for x in range(1, 45)}
+    if door:
+        edges["1,0:west"] = Edge(kind=EdgeKind.DOOR, door=DoorSpec())
+    level = LevelSpec(
+        number=1, width=45, height=1, entrance=(0, 0), edges=edges, wandering=WanderingSpec(enabled=False)
+    )
+    dungeon = DungeonSpec(id="hall", name="The Long Hall", levels=(level,))
+    return Adventure(name="A Long Walk", town=TownSpec(name="Startingdale"), dungeons=(dungeon,))
+
+
+HALL = hall()
+DOORED_HALL = hall(door=True)
+ENTER_HALL = {"command_type": "enter_dungeon", "dungeon_id": "hall"}
+
+
+def opened_at(outcome: dict[str, Any]) -> list[int]:
+    """Return the distance in feet at which each encounter in a command outcome opened.
+
+    osrlib caps a spawn's `distance_feet` at the space around the party and accepts the spawn either way. A test
+    that depends on the distance checks it with this function, so a cap fails the test where the spawn is sent.
+    """
+    return [event["distance_feet"] for event in outcome["events"] if event["event_type"] == "encounter_started"]
+
+
 def test_a_pick_at_a_door_with_no_lock_finds_none(player: TestClient, referee: TestClient) -> None:
     stream = RngStreams(master_seed=8).get(CHARACTER_CREATION_STREAM)
     thief = create_character(
