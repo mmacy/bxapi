@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from osrlib.core.alignment import Alignment
 from osrlib.core.character import CHARACTER_CREATION_STREAM, Character, create_character
-from osrlib.core.effects import Condition, grant_condition
+from osrlib.core.effects import Condition, EffectDefinition
 from osrlib.core.rng import RngStreams
 from osrlib.core.ruleset import Ruleset
 from osrlib.core.spells import MemorizedSpell
@@ -601,19 +601,22 @@ def _met_unseen_goblins() -> dict[str, Any]:
     """Return the save of a party that has met the barrow's goblins and hasn't engaged them, with each goblin invisible.
 
     osrlib makes a monster invisible only by a spell cast in a battle, so a save is how a battle opens on monsters
-    that the party can't see.
+    that the party can't see. Each goblin has the effect a spell of *invisibility* leaves in the session's ledger,
+    which the goblin's first attack ends.
     """
     oracle = Oracle(roll_characters(), ruleset=TACTICAL)
     for command in (ENTER, EAST, EAST):
         assert oracle.execute(command)["accepted"]
-    encounter = oracle.game.encounter
-    assert encounter is not None and oracle.game.mode is SessionMode.ENCOUNTER
+    game = oracle.game
+    encounter = game.encounter
+    assert encounter is not None and game.mode is SessionMode.ENCOUNTER
+    invisibility = EffectDefinition(kind="invisibility", condition=Condition.INVISIBLE)
     for group in encounter.groups:
         for monster_id in group.monster_ids:
-            monster = oracle.game.combatant(monster_id)
-            assert monster is not None
-            grant_condition(monster, Condition.INVISIBLE, None)
-    return save_game(oracle.game)
+            game.ledger.attach(
+                invisibility, monster_id, clock=game.clock, allocator=game.allocator, registry=game.registry()
+            )
+    return save_game(game)
 
 
 def test_a_player_reads_no_referee_data_of_a_tactical_battle(player: TestClient, referee: TestClient) -> None:
@@ -651,12 +654,22 @@ def test_a_player_reads_no_referee_data_of_a_tactical_battle(player: TestClient,
     assert field_set(told)["width"] is None and field_set(told)["height"] is None
     assert told == [event.model_dump(mode="json") for event in scenario.oracle.log()]
 
-    scenario.accept(DECLARE)
+    # An attack ends the attacker's invisibility. The view lists a goblin from then on, and no goblin before that.
+    opened = scenario.accept(DECLARE)
+    revealed = {
+        event["target_id"]
+        for event in opened["events"]
+        if event["event_type"] == "condition_removed" and event["condition"] == "invisible"
+    }
+    assert revealed <= set(monsters)
     field = _tactical(scenario)
-    assert field["acting"] and not [combatant for combatant in field["combatants"] if combatant["side"] == "monsters"]
+    assert {combatant["id"] for combatant in field["combatants"] if combatant["side"] == "monsters"} == revealed
+    # The players read nothing of a goblin's walk while it's invisible.
+    walked = {event["combatant_id"] for event in opened["events"] if event["event_type"] == "combatant_moved"}
+    assert walked <= revealed | set(scenario.members)
     for member_id in field["acting"]:
         preview = _turn_preview(scenario, member_id)
-        assert preview["attacks"] == []
+        assert {attack["target_id"] for attack in preview["attacks"]} <= revealed
         assert all(move["square"] in field["seen"] for move in preview["moves"])
 
 
