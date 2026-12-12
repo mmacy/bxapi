@@ -919,7 +919,10 @@ def send_command(
       member's own square, and each later square is one of the eight squares next to the one before it. A straight
       step costs 2 movement points and a diagonal step 3. On a battlefield the session builds from the map, a path
       can cross ground the party hasn't seen: the member stops before the first step the terrain refuses and pays
-      for that step, and a `combatant_blocked` event has the `square`, the `problem`, and the `cost`.
+      for that step, and a `combatant_blocked` event has the `square`, the `problem`, and the `cost`. The session
+      refuses a path with a step the player view rules out, with `tactical.move.illegal_step`: a straight step
+      across a side the view lists in `walls` and not in `exits` has the problem `"wall"`, and a diagonal step past
+      such a wall or past a `blocked` square has `"cut_corner"`.
       `end_tactical_turn` ends the turn of the member in `character_id`, or of every member who can act now when
       you leave it out. The monsters take their turns inside these commands, and when every turn of the round is
       over, the next command is a new `declare_tactical_round`. A referee's `set_battlefield` replaces the
@@ -1498,11 +1501,15 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       and each member's `movement_left` in movement points.
       A square is 5 feet across and is an `[x, y]` pair, where `x` grows to the east and `y` to the south. When the
       session builds the field from the map, the squares are numbered on the dungeon level, two to a 10-foot cell,
-      `seen` lists the squares the party has seen, and `width`, `height`, and `origin` are `null`. When a referee
-      supplies the field with `set_battlefield`, the view shows it whole and `seen` is `null`. While it's set,
-      each group's `distance_feet` in `encounter.groups` is the distance on the grid from the nearest member to the
-      nearest monster of the group that isn't invisible, and `null` while the group has no such monster on the
-      field. Light doesn't decide which monsters the view lists.
+      `seen` lists the squares the party sees, and `width`, `height`, and `origin` are `null`. `seen` has the
+      squares of the cells in the party's map memory, the squares of the combatants and the bodies, and the squares
+      along each open line of sight from a member to a monster or a body, which leave `seen` when the line closes.
+      `walls` lists the walls beside a seen square and each side of a seen square where the ground ends in rock or
+      at the end of the battlefield. A side that is also in `exits` is an exit, so read `exits` first. When a
+      referee supplies the field with `set_battlefield`, the view shows it whole and `seen` is `null`. While
+      `encounter.tactical` is set, each group's `distance_feet` in `encounter.groups` is the distance on the grid
+      from the nearest member to the nearest monster of the group that isn't invisible, and `null` while the group
+      has no such monster on the field. Light doesn't decide which monsters the view lists.
     - `take_items_rejections`: the rejections a `take_items` would get now, keyed by the member whose goods are
       taken and then by the member who takes them. Offer a member's goods to another member when the list is
       empty. The taker has to be able to act, and the source has to be dead, paralysed, or asleep.
