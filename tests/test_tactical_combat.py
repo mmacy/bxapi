@@ -706,15 +706,11 @@ def test_a_move_over_unseen_ground_is_accepted_and_stops_at_the_rock(player: Tes
     scenario = Scenario(
         player, referee, _party(("Hild", "fighter"), ("Wat", "fighter")), adventure=CAVE, seed=SEED, ruleset=TACTICAL
     )
-    bearer, walker = scenario.members
-    for item_id in ("torch", "tinder_box"):
-        scenario.accept({"command_type": "grant_item", "character_id": bearer, "item_id": item_id})
+    walker = scenario.members[1]
     scenario.play(
         {"command_type": "enter_dungeon", "dungeon_id": "crypt"}, {"command_type": "turn_party", "facing": "east"}
     )
-    light = {"command_type": "light_source", "character_id": bearer, "item_id": "torch"}
-    while ("light", "exploration.light.lit") not in event_codes(scenario.accept(light)):
-        pass  # Lighting a torch takes a roll.
+    # The party has no light, so it has seen the cell it stands in and the squares between it and the goblin.
     spawned = scenario.accept(SPAWN_GOBLINS | {"count_fixed": 1, "distance_feet": 60})
     assert opened_at(spawned) == [60]
     if spawned["mode"] == SessionMode.ENCOUNTER:
@@ -722,16 +718,22 @@ def test_a_move_over_unseen_ground_is_accepted_and_stops_at_the_rock(player: Tes
     scenario.accept(DECLARE)
 
     field = _tactical(scenario)
-    assert walker in field["acting"] and field["blocked"] == [] and ROCK not in field["seen"]
+    assert walker in field["acting"] and field["blocked"] == []
     start = next(combatant["square"] for combatant in field["combatants"] if combatant["id"] == walker)
     budget = field["movement_left"][walker]
-    # South-east to the row of the rock, and then east into it. The row north of it is open the whole way.
+    # South-east to the row of the rock, and then east into it. The party has seen none of that ground.
     into_rock = [start, [start[0] + 1, ROCK[1]], *([x, ROCK[1]] for x in range(start[0] + 2, ROCK[0] + 1))]
-    over_open_ground = [start, *([x, start[1]] for x in range(start[0] + 1, ROCK[0] + 1))]
+    assert all(square not in field["seen"] for square in into_rock[1:])
     move = {"command_type": "move_combatant", "character_id": walker}
     # The session refuses neither path, so a preview tells a player nothing of the ground the party hasn't seen.
-    for path in (into_rock, over_open_ground):
+    for path in (into_rock, into_rock[:-1]):
         assert _preview_command(player, scenario, move | {"path": path})["rejections"] == []
+    # The view lists the wall west of the party's cell, and the session refuses a step across a wall it lists.
+    assert f"{start[0] - 1},{start[1]}:west" in field["walls"]
+    into_wall = [start, [start[0] - 1, start[1]], [start[0] - 2, start[1]]]
+    refusal = {"code": "tactical.move.illegal_step", "params": {"character": walker, "step": 2, "problem": "wall"}}
+    assert _preview_command(player, scenario, move | {"path": into_wall})["rejections"] == [refusal]
+    assert scenario.send(move | {"path": into_wall})["rejections"] == [refusal]
 
     walked = scenario.accept(move | {"path": into_rock})
     [moved] = [event for event in walked["events"] if event["event_type"] == "combatant_moved"]
@@ -740,7 +742,10 @@ def test_a_move_over_unseen_ground_is_accepted_and_stops_at_the_rock(player: Tes
     assert (stopped["combatant_id"], stopped["square"], stopped["problem"]) == (walker, ROCK, "blocked")
     assert stopped["visibility"] == "player" and stopped["cost"] > 0
     # The member pays for the squares walked and for the step the rock refused.
-    assert _tactical(scenario)["movement_left"][walker] == budget - moved["cost"] - stopped["cost"]
+    field = _tactical(scenario)
+    assert field["movement_left"][walker] == budget - moved["cost"] - stopped["cost"]
+    # The member now stands beside the rock, and the view lists the side of the square where the ground ends.
+    assert moved["path"][-1] in field["seen"] and f"{ROCK[0]},{ROCK[1]}:west" in field["walls"]
 
 
 # Previewing a command
