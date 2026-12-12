@@ -2409,7 +2409,13 @@ def test_the_referee_commands_of_osrlib_2_18(player: TestClient, referee: TestCl
     ]
     log = ok(player.get(f"/v1/sessions/{session_id}/events", params={"limit": 500}))["events"]
     assert [event["code"] for event in log] == [event.code for event in oracle.log()]
-    assert {"area_resolved", "flag_set", "hit_points_reported"}.isdisjoint(event["event_type"] for event in log)
+    assert {"area_resolved", "flag_set"}.isdisjoint(event["event_type"] for event in log)
+    # The player view states a member's hit points, so the report of each change to them is a player event.
+    reports = [event for event in log if event["event_type"] == "hit_points_reported"]
+    assert [(event["target_id"], event["visibility"]) for event in reports] == [("character-0001", "player")] * 3
+    member = ok(player.get(f"/v1/sessions/{session_id}/view"))["party"][0]
+    assert member["id"] == "character-0001"
+    assert (reports[-1]["current_hp"], reports[-1]["max_hp"]) == (member["current_hp"], member["max_hp"])
 
 
 STONE = FeatureSpec.model_validate(
