@@ -35,10 +35,17 @@ MIMIC = (
             "family_id": "mimic",
             "categories": ("enchanted",),
             "appears_as": "goblin",
+            "intro": "A mimic that wears a goblin's shape.",
         }
     )
 )
 """A bundled monster with a goblin's statistics that the players see as a goblin until it dies."""
+WARDEN = (
+    load_monsters()
+    .get("goblin")
+    .model_copy(update={"id": "barrow_warden", "name": "Warden", "intro": "A warden in grey mail bars the way."})
+)
+"""A bundled monster with no disguise and an `intro` that its author wrote."""
 DISGUISED = Adventure.model_validate(
     barrow_with_guard_room(
         encounter=GUARDS.model_copy(
@@ -49,6 +56,16 @@ DISGUISED = Adventure.model_validate(
     .model_dump(mode="json")
 )
 """The barrow with the mimic alone in its guard room."""
+WARDED = Adventure.model_validate(
+    barrow_with_guard_room(
+        encounter=GUARDS.model_copy(
+            update={"monsters": (GUARDS.monsters[0].model_copy(update={"template_id": WARDEN.id, "count_fixed": 1}),)}
+        )
+    )
+    .model_copy(update={"monsters": (WARDEN,)})
+    .model_dump(mode="json")
+)
+"""The barrow with the warden alone in its guard room."""
 TRUE_NAMES = ("mimic", "enchanted")
 """Strings in the mimic's template that a player must not read while it lives. Its id contains the first."""
 
@@ -80,6 +97,8 @@ def test_a_player_sees_a_disguise_until_the_creature_dies(player: TestClient, re
         goblin.family_id,
         list(goblin.categories),
     )
+    # The players read the description of the creature they see, and the mimic's own stays with the referee.
+    assert goblin.intro and group["intro"] == goblin.intro
     declarers = outcome["view"]["encounter"]["declarers"]
     declarations = [
         {"character_id": member, "action": "attack", "move": "close", "target_group_id": group["id"]}
@@ -119,6 +138,26 @@ def test_a_player_sees_a_disguise_until_the_creature_dies(player: TestClient, re
     assert revealed in log["events"]
     # The template's id stays with the referee after the death too.
     assert MIMIC.id not in "\n".join(player_bodies(player, session_id))
+
+
+def test_a_player_reads_the_intro_of_a_bundled_monster(player: TestClient, referee: TestClient) -> None:
+    # osrlib shows a template's `intro` to the players when the party meets the creature, so an author writes it for
+    # them. The server returns osrlib's view and events unchanged.
+    uploaded = ok(referee.post("/v1/adventures", json=adventure_document(WARDED)), 201)
+    session_id = start(referee, adventure_id=uploaded["id"])["id"]
+    oracle = Oracle(roll_characters(), adventure=WARDED)
+    # No player reads the text before the party meets the creature.
+    before = [player.get(f"/v1/adventures/{uploaded['id']}").text, *player_bodies(player, session_id)]
+    assert WARDEN.intro not in "\n".join(before)
+    started = []
+    for command in TO_BATTLE:
+        outcome = send(player, session_id, command, include="view")
+        assert unhandled(outcome) == unhandled(oracle.execute(command) | {"view": oracle.view()})
+        started += [event for event in outcome["events"] if event["event_type"] == "encounter_started"]
+    [opening] = started
+    assert opening["group_intros"] == [WARDEN.intro]
+    [group] = outcome["view"]["encounter"]["groups"]
+    assert group["intro"] == WARDEN.intro
 
 
 def test_a_leader_line_and_a_lair_reach_no_player(player: TestClient, referee: TestClient) -> None:
