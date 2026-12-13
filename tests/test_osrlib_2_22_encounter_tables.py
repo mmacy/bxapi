@@ -16,7 +16,7 @@ from osrlib.core.rng import RngStream
 from osrlib.core.tables import EncounterTable, EncounterTableRow, MonsterEncounterEntry
 from osrlib.core.treasure import StockingTable
 from osrlib.crawl.adventure import Adventure, TownSpec, find_unknown_fields
-from osrlib.crawl.dungeon import AreaSpec, DungeonSpec, Edge, EdgeKind, LevelSpec, WanderingSpec
+from osrlib.crawl.dungeon import AreaSpec, DungeonSpec, Edge, EdgeKind, LevelSpec, WanderingSpec, WanderingTable
 from osrlib.crawl.stocking import stock_level
 from osrlib.data import load_encounter_tables, load_monsters
 from osrlib.errors import ContentValidationError
@@ -75,7 +75,9 @@ def monster_ids(table: EncounterTable) -> set[str]:
 
 def the_crypt(table: EncounterTable | None, *, chance: int = 0) -> Adventure:
     """Return an adventure whose one level has `table` for its wandering monsters and checks them every turn."""
-    wandering = WanderingSpec(chance_in_six=chance, interval_turns=1, table=table, enabled=table is not None)
+    # A level's own table is a `WanderingTable`, whose rows can have a condition, so convert the plain table.
+    own = None if table is None else WanderingTable.model_validate(table.model_dump(serialize_as_any=True))
+    wandering = WanderingSpec(chance_in_six=chance, interval_turns=1, table=own, enabled=own is not None)
     level = LevelSpec(
         number=1,
         width=2,

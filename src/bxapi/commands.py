@@ -66,6 +66,7 @@ PLAY_COMMAND_TYPES: frozenset[str] = frozenset(
         "turn_party",
         "turn_undead",
         "unequip_item",
+        "use_feature",
         "use_item",
         "use_stairs",
         "wait",
