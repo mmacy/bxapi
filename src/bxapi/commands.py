@@ -52,6 +52,7 @@ PLAY_COMMAND_TYPES: frozenset[str] = frozenset(
         "prepare_spells",
         "purchase_equipment",
         "purchase_healing",
+        "ready_item",
         "remove_treasure_trap",
         "reorder_party",
         "resolve_battle_round",
