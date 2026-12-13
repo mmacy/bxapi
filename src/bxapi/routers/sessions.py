@@ -961,6 +961,13 @@ def send_command(
       `turn_undead`, and `wake_member`. A thief weakened by *raise dead* or a referee's `weakened` gets
       `session.command.member_weakened` from `pick_lock`, `inspect_treasure`, and `remove_treasure_trap`. The player
       view's rejection maps give the same answers.
+    - **Daily provisions:** Any command that passes time, such as `rest` or `advance_time`, feeds and waters the
+      party at the start of each new day, with a `provisions` event for each living member who isn't petrified, food
+      then water, in marching order. The party eats and drinks from what it carries together. A member who carries
+      no ration eats one from the companion who carries the most, and the food event's `from_id` is that
+      companion's `party[i].id`. It's `null` when the member ate their own ration, went short, or was fed in town,
+      and on every water event. When the rations don't cover every member, the members with the most days without
+      food eat first. One waterskin that any member carries waters every member.
     - **Referee dice (`grant_coins`, `damage_member`, `heal_member`):** Send a fixed `coins` or `amount`, or a dice
       expression in `coins_dice` (with a `denomination`) or `amount_dice`, and exactly one of the two. A command
       with both or neither gets 422 `validation_error`. The dice form's outcome starts with a `dice_rolled` event
@@ -1606,9 +1613,12 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       quest has a `speaker`, the attribution the author wrote, or `null`.
     - `supplies`: how long the party's light and food last, in rounds and days, so a client can show "light left"
       and "food left" without counting items. `light_reserve_usable` says whether the party has what a
-      `light_source` for a carried torch or lantern needs, and `food_days` is the fewest rations any living member
-      carries, with `food_short_first_ids` naming those members. `waterskins` counts the living members'
-      waterskins, and `water_short_ids` names the living members who carry none.
+      `light_source` for a carried torch or lantern needs. The party eats and drinks from what it carries together,
+      so `food_days` is the party's rations divided by the number of living members who aren't petrified, rounded
+      down, and `food_days_shared` is the same number. `food_short_first_ids` names the members who go short at the
+      first feeding the rations don't cover. `waterskins` counts the living members' waterskins. `water_short_ids`
+      names every living member who isn't petrified when none of them carries a waterskin, and it's empty when any
+      of them carries one.
     - `town_healing_prices`: gold-piece prices for temple services accepted by `purchase_healing`.
       `town_healing_funds_gp` is the whole gold pieces the party can pay toward a fee, so a service is affordable
       when its price is at most that number.
