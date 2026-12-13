@@ -955,10 +955,26 @@ def send_command(
       `target_id`. The player view's `wake_member_rejections`, keyed by the sleeper and then by the waker, gives the
       rejections each pair would get. Only a sleep from a *sleep* spell ends this way, and another sleep, such as a
       referee's `asleep`, gets `exploration.wake.not_enchanted`. The outcome has a `sleeper_woken` event.
+    - **Readying a weapon or shield (`ready_item`):** Once monsters are met, `equip_item` gets
+      `session.command.wrong_mode`, and a member readies a weapon, gear with a combat use such as a torch, or a
+      shield from their pack instead. In `encounter` mode, send `ready_item` with `character_id` and `item_id`. In
+      `battle` mode, declare `action` `"ready_item"` with `item_id`, and in `tactical` mode, send it as the `action`
+      of a `take_tactical_action`. Each takes the member's action for the round. Send an `item_id` from the player
+      view's `encounter.ready_items` in `encounter` and `battle` mode, or from a `"ready_item"` option in the tactical
+      turn preview's `magic`. The readying first puts back in the pack the worn shield for a two-handed weapon, or
+      the worn shield and every wielded two-handed weapon for a shield. The outcome has an `item_readied` event whose
+      `put_away_ids` lists those items. osrlib refuses an item that isn't in the member's pack with
+      `exploration.item.not_carried`, an item that can't be equipped with `items.equip.not_equippable`, armour, a
+      ring, or another item that isn't a weapon or a shield with `items.ready.not_weapon_or_shield`, an item the
+      member's class may not use with `items.equip.shield_forbidden`, `items.equip.weapon_not_allowed`, or
+      `items.equip.weapon_forbidden`, and a readying that has to put away an item whose curse is revealed with
+      `items.curse.stuck`. A battle readying resolves in the party's magic phase. When a monster's blow earlier in
+      the round reveals the curse of a shield it has to put away, it fizzles with a `declaration_fizzled` event at
+      `battle.ready.fizzled`, whose `reason` is `items.curse.stuck`, and nothing changes.
     - **Members who won't act:** Outside a battle, a confused member gets `session.command.member_confused` from a
       command in which they act, such as `give_items`, `light_source`, or `wake_member`. While an encounter is open,
       an afraid member gets `session.command.member_afraid` from `give_items`, `take_items`, `use_item`, `parley`,
-      `turn_undead`, and `wake_member`. A thief weakened by *raise dead* or a referee's `weakened` gets
+      `turn_undead`, `wake_member`, and `ready_item`. A thief weakened by *raise dead* or a referee's `weakened` gets
       `session.command.member_weakened` from `pick_lock`, `inspect_treasure`, and `remove_treasure_trap`. The player
       view's rejection maps give the same answers.
     - **Daily provisions:** Any command that passes time, such as `rest` or `advance_time`, feeds and waters the
@@ -1165,6 +1181,10 @@ def preview_battle_round(
       `item_id`, at member IDs in `targets`.
     - Handing over an item is a `give_item` with `item_id`, at member IDs in `targets`.
 
+    A `ready_item`, which readies a weapon or a shield from the member's pack, takes no target. Judge it in
+    `declarations`, or read the player view's `encounter.ready_items`, which has the round's answer for each weapon
+    and shield in each declarer's pack and the items each readying would put away.
+
     Name `weapon_id` in every `attack` candidate. When you leave it out, the session picks the weapon at the member's
     projected distance to each group, and the answer doesn't say which weapon it judged. A `move` with
     `fighting_withdrawal` or `retreat` can't be a candidate, because it takes no target and can turn the plan into a
@@ -1319,10 +1339,13 @@ def preview_tactical_turn(
     **Other actions.** `can_hide` says whether the session accepts a `hide`. `doors` lists the doors the member
     can open or close, each with the `action` and `door_side` to send. `magic` has one `TacticalMagicOption` for
     each magic action the member has the means for: the declared cast, each item, the turning, each item to hand
-    over, and the wake. Send its `action`, `spell_id`, `spell_mode`, `reversed`, and `item_id`, and then nothing
-    more when `accepted_untargeted` is `true`, one ID from its `targets`, or an `aim` that meets the rule in its
-    `aim`. An option whose `rejection` is set is refused whatever it names. To show the squares and creatures an
-    aimed area would cover, call `POST /v1/sessions/{session_id}/tactical-area/preview`.
+    over, the wake, and each weapon, piece of gear with a combat use such as a torch, or shield in the member's pack
+    to ready. Send its `action`, `spell_id`, `spell_mode`, `reversed`, and `item_id`, and then nothing more when
+    `accepted_untargeted` is `true`, one ID from its `targets`, or an `aim` that meets the rule in its `aim`. An
+    option whose `rejection` is set is refused whatever it names. A `"ready_item"` option's `puts_away` lists the
+    items the readying would put back in the pack first, such as the shield for a two-handed sword, so warn the
+    player before they choose it. A readying ends the member's turn. To show the squares and creatures an aimed area
+    would cover, call `POST /v1/sessions/{session_id}/tactical-area/preview`.
 
     The preview is the players': it plans moves only over squares the party has seen, and lists attacks only at
     monsters the party sees, which are the monsters on the field that aren't invisible. A path the preview doesn't
@@ -1589,8 +1612,14 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       `visible_conditions` and `condition_counts`. Use an `"alive"` member's `id` in `targets` for a `single` or
       `up_to_n` spell or scroll, or for an `attack`. `turn_undead_rejections` gives, for each member, the
       rejections a turning by that member would get now. `engage_rejections` gives the rejections an
-      `engage_battle` would get now, such as `encounter.engage.nobody_able_to_act`. A group of a disguised creature
-      shows the `label`, `family_id`, and `categories` of the template it appears as until the creature dies.
+      `engage_battle` would get now, such as `encounter.engage.nobody_able_to_act`. `ready_items` lists, for each
+      member, each weapon, piece of gear with a combat use such as a torch, and shield in their pack as osrlib's
+      `ReadyItemOption`: the `item_id` to send in `ready_item` or a `ready_item` declaration, the `rejections` the
+      session would give the readying now, and `puts_away`, the equipped items it would put back in the pack first.
+      It has an entry for every member in `encounter` mode and for each declarer in `battle` mode, and it's empty in
+      every other mode, including `tactical`, where the turn preview's `magic` lists the readyings. A group of a
+      disguised creature shows the `label`, `family_id`, and `categories` of the template it appears as until the
+      creature dies.
       A group's `intro` is the description of the creature the players are shown, or `""` when it has none.
       `ranks` lists every row of living members toward the nearest group, nearest row first, each row in marching
       order, and its first row is `front_rank`. To find catalog templates matching a group's `family_id`, search
