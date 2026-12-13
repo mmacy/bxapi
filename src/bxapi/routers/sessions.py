@@ -935,6 +935,22 @@ def send_command(
       tool reads the same handle from `feature_handles` in the referee view. osrlib also accepts the feature's
       authored ID from the adventure document, a legacy form, and resolves either form only among the features at
       the party's location.
+    - **Working a feature (`use_feature`):** A feature in the player view's `explored[i].features` whose `use_label`
+      isn't empty is one the party can work, such as a lever. Show `use_label` on the control and pass the
+      feature's `id` as `feature_id`. The command names no member, because the party acts together. The feature's
+      `use_rejections` has the rejections the command would get now, and in `exploring` mode an empty list means
+      the session accepts it. osrlib refuses a feature the party can't reach from where it stands with
+      `exploration.feature.unknown`, a cache or another feature with no use with `exploration.feature.not_usable`,
+      a party in which no living member can act with `exploration.feature.nobody_able_to_act`, and a use whose
+      gate the party doesn't meet with `exploration.feature.gate_refused`, whose `refusal` param has the author's
+      text when the author wrote one. The outcome has a `feature_used` event with the feature's handle in
+      `feature_handle`, then the events of the turns the use takes. The adventure's triggers decide what the
+      feature does, and their events follow.
+    - **Talking to monsters (`parley`):** A `parley` that rolls a reaction has a `parley_answered` event with the
+      `stance` after the roll and whether it `changed`, and a `stance_changed` event follows when it did. An
+      adventure's triggers can react to the answer, such as by ending the encounter when the monsters are
+      friendly, so read `mode` in the returned view. A `parley` in an encounter whose stance the author fixed has
+      a `parley_unanswered` event instead.
     - **Waking a sleeper (`wake_member`):** Pass the member who acts as `character_id` and the sleeper as
       `target_id`. The player view's `wake_member_rejections`, keyed by the sleeper and then by the waker, gives the
       rejections each pair would get. Only a sleep from a *sleep* spell ends this way, and another sleep, such as a
@@ -1470,7 +1486,12 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       `door_held` and `door_wizard_locked` are `true` while a *hold portal* or a *wizard lock* that the party knows
       of is on it. A cache's `guarded` is `true` while monsters that the party has met in its area guard it.
       Feature cache contents, hidden caches and transitions that the party hasn't found, and destinations that the
-      party hasn't learned stay omitted.
+      party hasn't learned stay omitted. A feature's `use_label` is the text for the control that works it, such
+      as `"Pull the lever"`, and it's empty for a feature the party can't work. Its `use_rejections` has the
+      rejections a `use_feature` with the feature's `id` would get now, and is empty outside `exploring` mode. An
+      area's and a feature's `description` and the view's `town_description` have the text that is current when
+      the server builds the view. An adventure can give each one other text for a state of the game, and a cache
+      other text once the party has emptied it, so show the text of the latest view.
     - `features_here`: the feature IDs that `inspect_treasure`, `remove_treasure_trap`, and `take_treasure` accept as
       `feature_id` from where the party stands. It's empty outside `exploring` mode. It lists a guarded cache, which
       the three commands refuse with `exploration.feature.guarded`. A cache in a room whose monsters the party
@@ -1551,7 +1572,8 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       in the `contents` of a pile in `piles`. `valuable_names` has the own name of each gem or piece of jewellery
       that has one, keyed by its instance ID, to show in a list. `valuable_phrases` has what to call each of those
       pieces in the middle of a sentence, with its article and its case, such as `"a silver altar candlestick"` or
-      `"Ossor's Eye"`.
+      `"Ossor's Eye"`. A gem or piece of jewellery in a member's `inventory` has `authored_id`, the ID the
+      adventure's author gave the piece, or `""` when the author gave it none.
     - `encounter`: active encounter state, or `null`. Pass `declarers` to build `resolve_battle_round`, and pass a
       group's `id` as `target_group_id` for attacks, `close`, thrown splash items, and spells whose usage names a
       group (such as `fire_ball` and `sleep`). Each group also has `members` with individual `"monster-NNNN"` or
@@ -1562,6 +1584,7 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       rejections a turning by that member would get now. `engage_rejections` gives the rejections an
       `engage_battle` would get now, such as `encounter.engage.nobody_able_to_act`. A group of a disguised creature
       shows the `label`, `family_id`, and `categories` of the template it appears as until the creature dies.
+      A group's `intro` is the description of the creature the players are shown, or `""` when it has none.
       `ranks` lists every row of living members toward the nearest group, nearest row first, each row in marching
       order, and its first row is `front_rank`. To find catalog templates matching a group's `family_id`, search
       `GET /v1/rules/monsters` with `q` and check `family_id` on `GET /v1/rules/monsters/{monster_id}`. In
@@ -1729,6 +1752,8 @@ def get_referee_view(request: Request, principal: RefereePrincipal, session_id: 
     Acquires the session lock to return a consistent snapshot containing the full embedded adventure (`adventure`,
     with the `referee_notes`, `referee_sections`, and `roster` that the player view leaves out), all spawned
     monsters with hit points and group `monster_ids`, active effects, trigger flags, `command_log`, and `event_log`.
+    `flag_rounds` has the round of each flag's most recent write, from which an adventure's `time_elapsed` trigger
+    that names the flag counts its turns.
     The view omits the master seed, RNG state, and secret feature-handle key. `feature_handles` maps each feature to
     the `feature:` ID the player view shows for it, keyed `"{dungeon}:{level}:{feature id}"` for an authored feature
     and by cache ID for a generated cache. Use the view to power a referee dashboard or choose referee commands for
