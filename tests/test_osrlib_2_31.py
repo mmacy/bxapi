@@ -18,7 +18,7 @@ from osrlib.crawl.commands import BattleDeclaration
 from .scenario import Scenario, event_codes
 from .test_ammunition import battle_round
 from .test_sessions import ENGAGE, ENTER, character_at, ok, opened_at
-from .test_tactical_combat import DECLARE, _armed, _fight, _tactical, _turn_preview, _url
+from .test_tactical_combat import DECLARE, armed_party, session_url, start_fight, tactical_view, turn_preview
 
 SHIELD_ID = "magic-item-0001"
 """The instance id of the first magic item the referee grants in a session."""
@@ -106,7 +106,7 @@ def test_a_player_readies_a_weapon_in_an_encounter(player: TestClient, referee: 
 
     outcome = play.accept(goblins(40))
     assert outcome["mode"] == "encounter" and opened_at(outcome) == [40]
-    listed = ok(player.get(_url(play, "/commands")))["commands"]
+    listed = ok(player.get(session_url(play, "/commands")))["commands"]
     assert {"command_type": "ready_item", "kind": "play"} in listed
     assert {"command_type": "equip_item", "kind": "play"} not in listed
     detail = ok(player.get("/v1/rules/commands/ready_item"))
@@ -206,7 +206,7 @@ def test_a_battle_round_preview_judges_a_readying(player: TestClient, referee: T
         }
     ]
     body = {"declarations": declarations, "candidates": candidates}
-    found = ok(player.post(_url(play, "/battle-round/preview"), json=body))
+    found = ok(player.post(session_url(play, "/battle-round/preview"), json=body))
     expected = preview_battle_round(
         play.oracle.game,
         [BattleDeclaration.model_validate(entry) for entry in declarations],
@@ -274,18 +274,18 @@ def test_a_readying_fizzles_when_a_blow_reveals_the_curse_of_the_shield_it_puts_
 
 
 def test_a_member_readies_a_weapon_on_the_grid(player: TestClient, referee: TestClient) -> None:
-    scenario = _armed(player, referee)
+    scenario = armed_party(player, referee)
     hild, wat = scenario.members
     scenario.play(grant(hild, "two_handed_sword"), grant(wat, "shield"))
-    _fight(scenario)
+    start_fight(scenario)
     scenario.accept(DECLARE)
-    field = _tactical(scenario)
+    field = tactical_view(scenario)
     assert hild in field["acting"] and wat in field["acting"]
     # On a grid, the view's map is empty, and the turn preview lists the readyings.
     assert scenario.view()["encounter"]["ready_items"] == {}
 
     def readyings(member: str) -> list[dict[str, Any]]:
-        return [option for option in _turn_preview(scenario, member)["magic"] if option["action"] == "ready_item"]
+        return [option for option in turn_preview(scenario, member)["magic"] if option["action"] == "ready_item"]
 
     [shield] = readyings(wat)
     assert (shield["item_id"], shield["accepted_untargeted"], shield["puts_away"]) == ("shield", False, [])
@@ -309,7 +309,7 @@ def test_a_member_readies_a_weapon_on_the_grid(player: TestClient, referee: Test
     assert event["put_away_ids"] == great_sword["puts_away"]
     assert gear(scenario.view(), 0) == (["sword", "two_handed_sword"], None)
     # The readying takes the member's turn.
-    assert _turn_preview(scenario, hild)["rejection"]["code"] == "tactical.turn.finished"
+    assert turn_preview(scenario, hild)["rejection"]["code"] == "tactical.turn.finished"
 
 
 def test_a_two_handed_weapon_puts_away_a_magic_shield_and_a_player_reads_the_referees_event(
@@ -333,5 +333,5 @@ def test_a_two_handed_weapon_puts_away_a_magic_shield_and_a_player_reads_the_ref
     # The event has player visibility and hides nothing, so the player's copy is the referee's.
     as_player = [event for event in play.log() if event["event_type"] == "item_readied"]
     assert as_player == [event] == [event for event in play.log(referee=True) if event["event_type"] == "item_readied"]
-    page = ok(player.get(_url(play, "/events"), params={"limit": 500}))
+    page = ok(player.get(session_url(play, "/events"), params={"limit": 500}))
     assert f"{hild} readies the two-handed sword and puts away the shield with a faint aura." in page["messages"]

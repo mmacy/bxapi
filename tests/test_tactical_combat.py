@@ -98,7 +98,7 @@ def _party(*members: tuple[str, str]) -> list[Character]:
     return party
 
 
-def _armed(player: TestClient, referee: TestClient, *, ruleset: Ruleset = TACTICAL) -> Scenario:
+def armed_party(player: TestClient, referee: TestClient, *, ruleset: Ruleset = TACTICAL) -> Scenario:
     """Return a session of a fighter and a thief, armed, standing in the lit corridor and facing east."""
     scenario = Scenario(
         player, referee, _party(("Hild", "fighter"), ("Wat", "thief")), adventure=CORRIDOR, seed=SEED, ruleset=ruleset
@@ -114,7 +114,7 @@ def _armed(player: TestClient, referee: TestClient, *, ruleset: Ruleset = TACTIC
     return scenario
 
 
-def _fight(scenario: Scenario) -> dict[str, Any]:
+def start_fight(scenario: Scenario) -> dict[str, Any]:
     """Spawn three goblins as the referee, open the battle if the goblins didn't, and return the last outcome."""
     outcome = scenario.accept(SPAWN_GOBLINS)
     assert opened_at(outcome) == [SPAWN_GOBLINS["distance_feet"]]
@@ -125,37 +125,37 @@ def _fight(scenario: Scenario) -> dict[str, Any]:
 
 
 def _in_battle(player: TestClient, referee: TestClient, *, ruleset: Ruleset = TACTICAL) -> Scenario:
-    scenario = _armed(player, referee, ruleset=ruleset)
-    _fight(scenario)
+    scenario = armed_party(player, referee, ruleset=ruleset)
+    start_fight(scenario)
     return scenario
 
 
-def _url(scenario: Scenario, path: str = "") -> str:
+def session_url(scenario: Scenario, path: str = "") -> str:
     return f"/v1/sessions/{scenario.id}{path}"
 
 
-def _tactical(scenario: Scenario) -> dict[str, Any]:
+def tactical_view(scenario: Scenario) -> dict[str, Any]:
     """Return the player view's `encounter.tactical`, after checking the view against the oracle's."""
     return scenario.view()["encounter"]["tactical"]
 
 
 def _round_preview(scenario: Scenario) -> dict[str, Any]:
     """Return the declaration preview, after checking it against osrlib's for the oracle."""
-    preview = ok(scenario.player.get(_url(scenario, "/tactical-round/preview")))
+    preview = ok(scenario.player.get(session_url(scenario, "/tactical-round/preview")))
     assert preview == tactical.preview_tactical_declaration(scenario.oracle.game).model_dump(mode="json")
     return preview
 
 
-def _turn_preview(scenario: Scenario, member_id: str) -> dict[str, Any]:
+def turn_preview(scenario: Scenario, member_id: str) -> dict[str, Any]:
     """Return a member's turn preview, after checking it against osrlib's for the oracle."""
-    preview = ok(scenario.player.get(_url(scenario, f"/tactical-turns/{member_id}/preview")))
+    preview = ok(scenario.player.get(session_url(scenario, f"/tactical-turns/{member_id}/preview")))
     assert preview == tactical.preview_tactical_turn(scenario.oracle.game, member_id).model_dump(mode="json")
     return preview
 
 
 def _area_preview(scenario: Scenario, action: dict[str, Any]) -> dict[str, Any]:
     """Return an action's area preview, after checking it against osrlib's for the oracle."""
-    preview = ok(scenario.player.post(_url(scenario, "/tactical-area/preview"), json=action))
+    preview = ok(scenario.player.post(session_url(scenario, "/tactical-area/preview"), json=action))
     expected = tactical.preview_tactical_area(scenario.oracle.game, TacticalAction.model_validate(action))
     assert preview == expected.model_dump(mode="json")
     return preview
@@ -193,12 +193,12 @@ def _next_command(scenario: Scenario) -> dict[str, Any]:
     Between rounds, the party declares nothing. In a round, each member with nobody to attack moves to the offered
     square nearest a monster, then each member attacks, and then the party ends its turns.
     """
-    field = _tactical(scenario)
+    field = tactical_view(scenario)
     if not field["round_open"]:
         _round_preview(scenario)
         return DECLARE
     monsters = [combatant["square"] for combatant in field["combatants"] if combatant["side"] == "monsters"]
-    previews = [_turn_preview(scenario, member_id) for member_id in field["acting"]]
+    previews = [turn_preview(scenario, member_id) for member_id in field["acting"]]
     for preview in previews:
         if not preview["attacks"] and preview["moves"] and monsters:
             nearest = min(
@@ -222,7 +222,7 @@ def _oracle_path(scenario: Scenario, member_id: str, move: dict[str, Any]) -> tu
 
 
 def _preview_command(client: TestClient, scenario: Scenario, command: dict[str, Any]) -> dict[str, Any]:
-    return ok(client.post(_url(scenario, "/commands/preview"), json=command))
+    return ok(client.post(session_url(scenario, "/commands/preview"), json=command))
 
 
 # Starting a session, and the operations that already existed
@@ -254,7 +254,7 @@ def test_an_unknown_combat_mode_is_a_validation_error(player: TestClient, refere
 
 def test_session_info_and_the_commands_list_follow_a_tactical_battle(player: TestClient, referee: TestClient) -> None:
     scenario = _in_battle(player, referee)
-    info = ok(player.get(_url(scenario)))
+    info = ok(player.get(session_url(scenario)))
     assert info["mode"] == "tactical" and not info["ended"]
     listed = ok(player.get("/v1/sessions", params={"mode": "tactical"}))
     assert [item["id"] for item in listed["items"]] == [scenario.id]
@@ -265,11 +265,12 @@ def test_session_info_and_the_commands_list_follow_a_tactical_battle(player: Tes
         for command_class in ALL_COMMAND_CLASSES
         if SessionMode.TACTICAL in command_class.allowed_modes
     }
-    for_player = ok(player.get(_url(scenario, "/commands")))
+    for_player = ok(player.get(session_url(scenario, "/commands")))
     assert for_player["mode"] == "tactical"
     assert [choice["command_type"] for choice in for_player["commands"]] == TACTICAL_PLAY_COMMANDS
     for_referee = {
-        choice["command_type"]: choice["kind"] for choice in ok(referee.get(_url(scenario, "/commands")))["commands"]
+        choice["command_type"]: choice["kind"]
+        for choice in ok(referee.get(session_url(scenario, "/commands")))["commands"]
     }
     assert set(for_referee) == legal
     assert for_referee["set_battlefield"] == "referee"
@@ -308,8 +309,8 @@ def test_a_groups_distance_is_measured_on_the_grid(player: TestClient, referee: 
 
     opened = distance()
     scenario.accept(DECLARE)
-    member_id = _tactical(scenario)["acting"][0]
-    preview = _turn_preview(scenario, member_id)
+    member_id = tactical_view(scenario)["acting"][0]
+    preview = turn_preview(scenario, member_id)
     # A move that ends beside a goblin leaves the group 5 feet away, whatever distance the encounter opened at.
     beside = next(move for move in preview["moves"] if move["ends_move"])
     scenario.accept(
@@ -319,7 +320,7 @@ def test_a_groups_distance_is_measured_on_the_grid(player: TestClient, referee: 
 
 
 def test_a_battle_without_the_ruleset_field_is_not_tactical(player: TestClient, referee: TestClient) -> None:
-    scenario = _armed(player, referee, ruleset=Ruleset())
+    scenario = armed_party(player, referee, ruleset=Ruleset())
     outcome = scenario.accept(SPAWN_GOBLINS)
     assert opened_at(outcome) == [SPAWN_GOBLINS["distance_feet"]]
     if outcome["mode"] == SessionMode.ENCOUNTER:
@@ -335,17 +336,17 @@ def test_a_battle_without_the_ruleset_field_is_not_tactical(player: TestClient, 
 def test_a_seeded_tactical_battle_plays_from_the_first_round_to_its_end(
     player: TestClient, referee: TestClient
 ) -> None:
-    scenario = _armed(player, referee)
-    opened = _fight(scenario)
+    scenario = armed_party(player, referee)
+    opened = start_fight(scenario)
     assert ("battlefield_set", "tactical.field.derived") in event_codes(opened)
     assert event_codes(opened).count(("combatant_placed", "tactical.combatant.placed")) == 5
 
     sent: list[str] = []
     for _ in range(100):
-        if ok(player.get(_url(scenario)))["mode"] != SessionMode.TACTICAL:
+        if ok(player.get(session_url(scenario)))["mode"] != SessionMode.TACTICAL:
             break
         command = _next_command(scenario)
-        revision = ok(player.get(_url(scenario)))["revision"]
+        revision = ok(player.get(session_url(scenario)))["revision"]
         # The preview says the session accepts the command, and the session then does.
         assert _preview_command(player, scenario, command) == {"rejections": [], "revision": revision}
         outcome = scenario.accept(command, expected_revision=revision)
@@ -355,7 +356,7 @@ def test_a_seeded_tactical_battle_plays_from_the_first_round_to_its_end(
         pytest.fail("the battle didn't end in 100 commands")
 
     assert set(sent) == set(TACTICAL_PLAY_COMMANDS)
-    final = ok(player.get(_url(scenario)))
+    final = ok(player.get(session_url(scenario)))
     # With this seed, the party kills one goblin and the other two fail their morale and run.
     assert final["mode"] == scenario.oracle.game.mode.value == SessionMode.EXPLORING
     assert scenario.view()["encounter"] is None
@@ -396,14 +397,14 @@ def test_the_declaration_preview_lists_each_members_choices(player: TestClient, 
 def test_the_turn_preview_offers_what_the_session_accepts(player: TestClient, referee: TestClient) -> None:
     scenario = _in_battle(player, referee)
     fighter = scenario.members[0]
-    between = _turn_preview(scenario, fighter)
+    between = turn_preview(scenario, fighter)
     assert between["rejection"] == {"code": "tactical.round.not_open", "params": {}}
     assert between["moves"] == [] and between["attacks"] == []
 
     scenario.accept(DECLARE)
-    field = _tactical(scenario)
+    field = tactical_view(scenario)
     assert fighter in field["acting"]
-    preview = _turn_preview(scenario, fighter)
+    preview = turn_preview(scenario, fighter)
     assert preview["rejection"] is None and preview["moves"]
     start_square = next(combatant["square"] for combatant in field["combatants"] if combatant["id"] == fighter)
     for move in preview["moves"]:
@@ -421,12 +422,12 @@ def test_the_turn_preview_offers_what_the_session_accepts(player: TestClient, re
         {"command_type": "move_combatant", "character_id": fighter, "path": _path(preview, stopping["square"])}
     )
     assert ("combatant_moved", "tactical.combatant.moved") in event_codes(moved)
-    after = _turn_preview(scenario, fighter)
+    after = turn_preview(scenario, fighter)
     assert after["move_rejection"]["code"] == "tactical.move.in_melee" and after["moves"] == []
     assert after["attacks"] and {option["kind"] for option in after["attacks"]} == {"melee"}
     struck = scenario.accept(_attack(fighter, after["attacks"][0]))
     assert "attack_rolled" in [event_type for event_type, _ in event_codes(struck)]
-    assert _turn_preview(scenario, fighter)["rejection"]["code"] == "tactical.turn.finished"
+    assert turn_preview(scenario, fighter)["rejection"]["code"] == "tactical.turn.finished"
 
 
 def test_the_turn_preview_answers_404_for_an_id_that_is_no_member(player: TestClient, referee: TestClient) -> None:
@@ -434,7 +435,7 @@ def test_the_turn_preview_answers_404_for_an_id_that_is_no_member(player: TestCl
     scenario.accept(DECLARE)
     # A monster's id and an id of nothing get the same answer, so the response says nothing about the monsters.
     for unknown in ("monster-0001", "character-0099"):
-        found = problem(player.get(_url(scenario, f"/tactical-turns/{unknown}/preview")), 404, "not_found")
+        found = problem(player.get(session_url(scenario, f"/tactical-turns/{unknown}/preview")), 404, "not_found")
         assert (found["resource"], found["id"]) == ("member", unknown)
 
 
@@ -450,14 +451,14 @@ def test_the_area_preview_shows_where_a_fire_ball_falls(player: TestClient, refe
     assert event_codes(supplied)[0][0] == "battlefield_set"
     if spawned["mode"] == SessionMode.ENCOUNTER:
         scenario.accept(ENGAGE)
-    field = _tactical(scenario)
+    field = tactical_view(scenario)
     # A battlefield the referee supplies is shown whole, with its size.
     assert (field["width"], field["height"], field["seen"]) == (HALL["width"], HALL["height"], None)
 
     assert {"spell_id": "fire_ball", "reversed": False} in _round_preview(scenario)["members"][1]["spells"]
     scenario.accept(DECLARE | {"declarations": [{"character_id": mage, "spell_id": "fire_ball"}]})
-    assert _tactical(scenario)["casting"] == [mage]
-    option = next(option for option in _turn_preview(scenario, mage)["magic"] if option["action"] == "cast")
+    assert tactical_view(scenario)["casting"] == [mage]
+    option = next(option for option in turn_preview(scenario, mage)["magic"] if option["action"] == "cast")
     assert option["aim"]["kind"] == "point" and option["rejection"] is None
     cast = {name: option[name] for name in ("action", "spell_id", "spell_mode", "reversed")} | {"character_id": mage}
 
@@ -509,7 +510,7 @@ def test_each_kind_of_battle_refuses_the_previews_of_the_other(player: TestClien
 
     scenario = _in_battle(player, referee)
     refused = problem(
-        player.post(_url(scenario, "/battle-round/preview"), json={"declarations": []}), 409, "wrong_mode"
+        player.post(session_url(scenario, "/battle-round/preview"), json={"declarations": []}), 409, "wrong_mode"
     )
     assert (refused["mode"], refused["required_mode"]) == ("tactical", "battle")
     assert refused["detail"] == "The session is in 'tactical' mode, not 'battle'."
@@ -522,10 +523,10 @@ def test_the_previews_of_another_clients_session_are_404(
     scenario = _in_battle(player, referee)
     action = {"character_id": scenario.members[0], "action": "hide"}
     requests = [
-        other.get(_url(scenario, "/tactical-round/preview")),
-        other.get(_url(scenario, f"/tactical-turns/{scenario.members[0]}/preview")),
-        other.post(_url(scenario, "/tactical-area/preview"), json=action),
-        other.post(_url(scenario, "/commands/preview"), json=DECLARE),
+        other.get(session_url(scenario, "/tactical-round/preview")),
+        other.get(session_url(scenario, f"/tactical-turns/{scenario.members[0]}/preview")),
+        other.post(session_url(scenario, "/tactical-area/preview"), json=action),
+        other.post(session_url(scenario, "/commands/preview"), json=DECLARE),
     ]
     for response in requests:
         assert problem(response, 404, "not_found")["resource"] == "session"
@@ -537,10 +538,10 @@ def test_the_previews_add_no_license_link_and_change_no_revision(player: TestCli
     before = scenario.snapshot()
     action = {"character_id": scenario.members[0], "action": "hide"}
     responses = [
-        player.get(_url(scenario, "/tactical-round/preview")),
-        player.get(_url(scenario, f"/tactical-turns/{scenario.members[0]}/preview")),
-        player.post(_url(scenario, "/tactical-area/preview"), json=action),
-        player.post(_url(scenario, "/commands/preview"), json=END_TURNS),
+        player.get(session_url(scenario, "/tactical-round/preview")),
+        player.get(session_url(scenario, f"/tactical-turns/{scenario.members[0]}/preview")),
+        player.post(session_url(scenario, "/tactical-area/preview"), json=action),
+        player.post(session_url(scenario, "/commands/preview"), json=END_TURNS),
     ]
     for response in responses:
         ok(response)
@@ -552,21 +553,21 @@ def test_the_previews_add_no_license_link_and_change_no_revision(player: TestCli
 
 
 def test_only_a_referee_sets_the_battlefield(player: TestClient, referee: TestClient) -> None:
-    scenario = _armed(player, referee)
+    scenario = armed_party(player, referee)
     command = {"command_type": "set_battlefield", "battlefield": HALL, "party_anchor": [1, 1], "monster_anchor": [9, 1]}
     for path in ("/commands", "/commands/preview"):
-        refused = problem(player.post(_url(scenario, path), json=command), 403, "referee_command")
+        refused = problem(player.post(session_url(scenario, path), json=command), 403, "referee_command")
         assert refused["command_type"] == "set_battlefield"
     # Outside an encounter, osrlib refuses the command, and the preview gives the referee the same rejection.
     previewed = _preview_command(referee, scenario, command)
     assert rejection_codes(previewed) == ["session.command.wrong_mode"]
     scenario.refuse(command, "session.command.wrong_mode")
 
-    _fight(scenario)
+    start_fight(scenario)
     assert _preview_command(referee, scenario, command)["rejections"] == []
     replaced = scenario.accept(command)
     assert ("battlefield_set", "tactical.field.supplied") in event_codes(replaced)
-    assert _tactical(scenario)["width"] == HALL["width"]
+    assert tactical_view(scenario)["width"] == HALL["width"]
 
 
 def _placed(log: list[dict[str, Any]]) -> list[str]:
@@ -578,7 +579,7 @@ def test_a_party_without_light_sees_the_monsters_it_fights(player: TestClient, r
     # The barrow is dark, and this party has no light. On a battlefield, only invisibility hides a monster.
     scenario = Scenario(player, referee, roll_characters(), ruleset=TACTICAL)
     scenario.play(*TO_BATTLE)
-    grid = ok(referee.get(_url(scenario, "/referee-view")))["battle"]["grid"]
+    grid = ok(referee.get(session_url(scenario, "/referee-view")))["battle"]["grid"]
     monsters = sorted(combatant for combatant in grid["positions"] if combatant.startswith("monster-"))
     assert monsters
 
@@ -623,19 +624,19 @@ def test_a_player_reads_no_referee_data_of_a_tactical_battle(player: TestClient,
     # Every goblin is invisible, so the party fights monsters it can't see.
     scenario = Scenario.restored(player, referee, _met_unseen_goblins())
     scenario.accept(ENGAGE)
-    assert ok(player.get(_url(scenario)))["mode"] == "tactical"
-    problem(player.get(_url(scenario, "/referee-view")), 403, "referee_required")
-    problem(player.get(_url(scenario, "/events"), params={"visibility": "referee"}), 403, "referee_required")
+    assert ok(player.get(session_url(scenario)))["mode"] == "tactical"
+    problem(player.get(session_url(scenario, "/referee-view")), 403, "referee_required")
+    problem(player.get(session_url(scenario, "/events"), params={"visibility": "referee"}), 403, "referee_required")
     problem(
-        player.post(_url(scenario, "/commands"), json=DECLARE, params={"visibility": "referee"}),
+        player.post(session_url(scenario, "/commands"), json=DECLARE, params={"visibility": "referee"}),
         403,
         "referee_required",
     )
 
-    grid = ok(referee.get(_url(scenario, "/referee-view")))["battle"]["grid"]
+    grid = ok(referee.get(session_url(scenario, "/referee-view")))["battle"]["grid"]
     monsters = sorted(combatant for combatant in grid["positions"] if combatant.startswith("monster-"))
     assert monsters
-    field = _tactical(scenario)
+    field = tactical_view(scenario)
     assert [combatant["id"] for combatant in field["combatants"]] == scenario.members
     assert field["width"] is None and field["height"] is None
     # A group whose monsters are all invisible has no distance on the grid.
@@ -662,13 +663,13 @@ def test_a_player_reads_no_referee_data_of_a_tactical_battle(player: TestClient,
         if event["event_type"] == "condition_removed" and event["condition"] == "invisible"
     }
     assert revealed <= set(monsters)
-    field = _tactical(scenario)
+    field = tactical_view(scenario)
     assert {combatant["id"] for combatant in field["combatants"] if combatant["side"] == "monsters"} == revealed
     # The players read nothing of a goblin's walk while it's invisible.
     walked = {event["combatant_id"] for event in opened["events"] if event["event_type"] == "combatant_moved"}
     assert walked <= revealed | set(scenario.members)
     for member_id in field["acting"]:
-        preview = _turn_preview(scenario, member_id)
+        preview = turn_preview(scenario, member_id)
         assert {attack["target_id"] for attack in preview["attacks"]} <= revealed
         assert all(move["square"] in field["seen"] for move in preview["moves"])
 
@@ -676,7 +677,7 @@ def test_a_player_reads_no_referee_data_of_a_tactical_battle(player: TestClient,
 def test_a_player_gets_the_player_copies_of_the_tactical_events(player: TestClient, referee: TestClient) -> None:
     scenario = _in_battle(player, referee)
     scenario.accept(DECLARE)
-    preview = _turn_preview(scenario, scenario.members[0])
+    preview = turn_preview(scenario, scenario.members[0])
     stopping = next(move for move in preview["moves"] if move["ends_move"])
     scenario.accept(
         {
@@ -690,7 +691,7 @@ def test_a_player_gets_the_player_copies_of_the_tactical_events(player: TestClie
     told = scenario.log()
     expected = [event.model_dump(mode="json") for event in scenario.oracle.log()]
     assert told == expected
-    page = ok(player.get(_url(scenario, "/events"), params={"limit": 500}))
+    page = ok(player.get(session_url(scenario, "/events"), params={"limit": 500}))
     assert page["total"] == page["next_after"] == len(expected)
     assert {event["visibility"] for event in told} == {"player"}
     assert all(event["unseen"] == [] for event in told if event["event_type"] == "tactical_initiative_rolled")
@@ -717,7 +718,7 @@ def test_a_move_over_unseen_ground_is_accepted_and_stops_at_the_rock(player: Tes
         scenario.accept(ENGAGE)
     scenario.accept(DECLARE)
 
-    field = _tactical(scenario)
+    field = tactical_view(scenario)
     assert walker in field["acting"] and field["blocked"] == []
     start = next(combatant["square"] for combatant in field["combatants"] if combatant["id"] == walker)
     budget = field["movement_left"][walker]
@@ -742,7 +743,7 @@ def test_a_move_over_unseen_ground_is_accepted_and_stops_at_the_rock(player: Tes
     assert (stopped["combatant_id"], stopped["square"], stopped["problem"]) == (walker, ROCK, "blocked")
     assert stopped["visibility"] == "player" and stopped["cost"] > 0
     # The member pays for the squares walked and for the step the rock refused.
-    field = _tactical(scenario)
+    field = tactical_view(scenario)
     assert field["movement_left"][walker] == budget - moved["cost"] - stopped["cost"]
     # The member now stands beside the rock, and the view lists the side of the square where the ground ends.
     assert moved["path"][-1] in field["seen"] and f"{ROCK[0]},{ROCK[1]}:west" in field["walls"]
@@ -756,12 +757,12 @@ def test_a_command_preview_changes_nothing(player: TestClient, referee: TestClie
     scenario.accept(DECLARE)
 
     def state() -> dict[str, Any]:
-        save = ok(player.post(_url(scenario, "/saves")), 201)
+        save = ok(player.post(session_url(scenario, "/saves")), 201)
         return {
-            "info": ok(player.get(_url(scenario))),
-            "view": ok(player.get(_url(scenario, "/view"))),
-            "referee_view": ok(referee.get(_url(scenario, "/referee-view"))),
-            "events": ok(referee.get(_url(scenario, "/events"), params={"visibility": "referee", "limit": 500})),
+            "info": ok(player.get(session_url(scenario))),
+            "view": ok(player.get(session_url(scenario, "/view"))),
+            "referee_view": ok(referee.get(session_url(scenario, "/referee-view"))),
+            "events": ok(referee.get(session_url(scenario, "/events"), params={"visibility": "referee", "limit": 500})),
             "document": ok(referee.get(f"/v1/saves/{save['id']}/document")),
         }
 
@@ -781,23 +782,23 @@ def test_a_command_preview_changes_nothing(player: TestClient, referee: TestClie
 
 
 def test_a_command_preview_makes_the_role_checks_of_a_command(player: TestClient, referee: TestClient) -> None:
-    scenario = _armed(player, referee)
-    url = _url(scenario, "/commands/preview")
+    scenario = armed_party(player, referee)
+    url = session_url(scenario, "/commands/preview")
     grant = {"command_type": "grant_item", "character_id": scenario.members[0], "item_id": "torch"}
-    sent = problem_without_id(player.post(_url(scenario, "/commands"), json=grant))
+    sent = problem_without_id(player.post(session_url(scenario, "/commands"), json=grant))
     assert problem_without_id(player.post(url, json=grant)) == sent
     assert sent["code"] == "referee_command"
     assert _preview_command(referee, scenario, grant)["rejections"] == []
 
     sourced = {"command_type": "move_party", "direction": "east", "source": "trigger:door"}
-    sent = problem_without_id(player.post(_url(scenario, "/commands"), json=sourced))
+    sent = problem_without_id(player.post(session_url(scenario, "/commands"), json=sourced))
     assert problem_without_id(player.post(url, json=sourced)) == sent
     assert sent["code"] == "referee_required"
 
     problem(player.post(url, json={"command_type": "teleport"}), 422, "validation_error")
     problem(player.post(url, json={"command_type": "move_party", "direction": "up"}), 422, "validation_error")
     # The preview stored nothing and ran nothing.
-    assert "torch" not in str(ok(player.get(_url(scenario, "/view")))["party"][0]["inventory"])
+    assert "torch" not in str(ok(player.get(session_url(scenario, "/view")))["party"][0]["inventory"])
 
 
 def test_a_command_preview_refuses_a_member_for_a_full_party(referee: TestClient) -> None:
@@ -805,8 +806,8 @@ def test_a_command_preview_refuses_a_member_for_a_full_party(referee: TestClient
     crowd = [members[0].model_copy(deep=True) for _ in range(MAX_PARTY_SIZE)]
     scenario = Scenario(referee, referee, crowd)
     command = {"command_type": "add_member", "character": members[1].model_dump(mode="json")}
-    sent = problem_without_id(referee.post(_url(scenario, "/commands"), json=command))
-    assert problem_without_id(referee.post(_url(scenario, "/commands/preview"), json=command)) == sent
+    sent = problem_without_id(referee.post(session_url(scenario, "/commands"), json=command))
+    assert problem_without_id(referee.post(session_url(scenario, "/commands/preview"), json=command)) == sent
     assert sent["code"] == "party_invalid"
 
 
@@ -834,25 +835,25 @@ def test_a_save_in_the_middle_of_a_round_restores_the_round(player: TestClient, 
     scenario = _in_battle(player, referee)
     fighter, thief = scenario.members
     scenario.accept(DECLARE)
-    preview = _turn_preview(scenario, fighter)
+    preview = turn_preview(scenario, fighter)
     stopping = next(move for move in preview["moves"] if move["ends_move"])
     scenario.accept(
         {"command_type": "move_combatant", "character_id": fighter, "path": _path(preview, stopping["square"])}
     )
-    field = _tactical(scenario)
+    field = tactical_view(scenario)
     assert field["round_open"] and field["movement_left"][fighter] < field["movement_left"][thief]
 
-    save = ok(player.post(_url(scenario, "/saves"), json={"label": "Mid-round"}), 201)
+    save = ok(player.post(session_url(scenario, "/saves"), json={"label": "Mid-round"}), 201)
     assert save["mode"] == "tactical"
     restored = ok(player.post(f"/v1/saves/{save['id']}/restore"), 201)
     assert restored["mode"] == "tactical" and restored["revision"] == 0
     copy = f"/v1/sessions/{restored['id']}"
     assert ok(player.get(f"{copy}/view")) == scenario.view()
-    assert ok(player.get(f"{copy}/tactical-turns/{fighter}/preview")) == _turn_preview(scenario, fighter)
-    assert ok(player.get(f"{copy}/tactical-turns/{thief}/preview")) == _turn_preview(scenario, thief)
+    assert ok(player.get(f"{copy}/tactical-turns/{fighter}/preview")) == turn_preview(scenario, fighter)
+    assert ok(player.get(f"{copy}/tactical-turns/{thief}/preview")) == turn_preview(scenario, thief)
 
     # Both sessions play on with the same dice, so the same commands get the same outcomes.
-    attack = _attack(fighter, _turn_preview(scenario, fighter)["attacks"][0])
+    attack = _attack(fighter, turn_preview(scenario, fighter)["attacks"][0])
     for command in (attack, END_TURNS):
         original = scenario.accept(command)
         replayed = ok(player.post(f"{copy}/commands", json=command))

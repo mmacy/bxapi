@@ -1339,13 +1339,13 @@ def preview_tactical_turn(
     **Other actions.** `can_hide` says whether the session accepts a `hide`. `doors` lists the doors the member
     can open or close, each with the `action` and `door_side` to send. `magic` has one `TacticalMagicOption` for
     each magic action the member has the means for: the declared cast, each item, the turning, each item to hand
-    over, the wake, and each weapon or shield in the member's pack to ready. Send its `action`, `spell_id`,
-    `spell_mode`, `reversed`, and `item_id`, and then nothing more when `accepted_untargeted` is `true`, one ID from
-    its `targets`, or an `aim` that meets the rule in its `aim`. An option whose `rejection` is set is refused
-    whatever it names. A `"ready_item"` option's `puts_away` lists the items the readying would put back in the
-    pack first, such as the shield for a two-handed sword, so warn the player before they choose it. A readying ends
-    the member's turn. To show the squares and creatures an aimed area would cover, call
-    `POST /v1/sessions/{session_id}/tactical-area/preview`.
+    over, the wake, and each weapon, piece of gear with a combat use such as a torch, or shield in the member's pack
+    to ready. Send its `action`, `spell_id`, `spell_mode`, `reversed`, and `item_id`, and then nothing more when
+    `accepted_untargeted` is `true`, one ID from its `targets`, or an `aim` that meets the rule in its `aim`. An
+    option whose `rejection` is set is refused whatever it names. A `"ready_item"` option's `puts_away` lists the
+    items the readying would put back in the pack first, such as the shield for a two-handed sword, so warn the
+    player before they choose it. A readying ends the member's turn. To show the squares and creatures an aimed area
+    would cover, call `POST /v1/sessions/{session_id}/tactical-area/preview`.
 
     The preview is the players': it plans moves only over squares the party has seen, and lists attacks only at
     monsters the party sees, which are the monsters on the field that aren't invisible. A path the preview doesn't
@@ -1613,12 +1613,13 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       `up_to_n` spell or scroll, or for an `attack`. `turn_undead_rejections` gives, for each member, the
       rejections a turning by that member would get now. `engage_rejections` gives the rejections an
       `engage_battle` would get now, such as `encounter.engage.nobody_able_to_act`. `ready_items` lists, for each
-      member, each weapon and shield in their pack as osrlib's `ReadyItemOption`: the `item_id` to send in
-      `ready_item` or a `ready_item` declaration, the `rejections` the session would give the readying now, and
-      `puts_away`, the equipped items it would put back in the pack first. It has an entry for every member in
-      `encounter` mode and for each declarer in `battle` mode, and it's empty in every other mode, including
-      `tactical`, where the turn preview's `magic` lists the readyings. A group of a disguised creature
-      shows the `label`, `family_id`, and `categories` of the template it appears as until the creature dies.
+      member, each weapon, piece of gear with a combat use such as a torch, and shield in their pack as osrlib's
+      `ReadyItemOption`: the `item_id` to send in `ready_item` or a `ready_item` declaration, the `rejections` the
+      session would give the readying now, and `puts_away`, the equipped items it would put back in the pack first.
+      It has an entry for every member in `encounter` mode and for each declarer in `battle` mode, and it's empty in
+      every other mode, including `tactical`, where the turn preview's `magic` lists the readyings. A group of a
+      disguised creature shows the `label`, `family_id`, and `categories` of the template it appears as until the
+      creature dies.
       A group's `intro` is the description of the creature the players are shown, or `""` when it has none.
       `ranks` lists every row of living members toward the nearest group, nearest row first, each row in marching
       order, and its first row is `front_rank`. To find catalog templates matching a group's `family_id`, search
