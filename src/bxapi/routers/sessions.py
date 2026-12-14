@@ -966,11 +966,20 @@ def send_command(
       referee's `asleep`, gets `exploration.wake.not_enchanted`. The outcome has a `sleeper_woken` event.
     - **Readying a weapon or shield (`ready_item`):** Once monsters are met, `equip_item` gets
       `session.command.wrong_mode`, and a member readies a weapon, gear with a combat use such as a torch, or a
-      shield from their pack instead. In `encounter` mode, send `ready_item` with `character_id` and `item_id`. In
-      `battle` mode, declare `action` `"ready_item"` with `item_id`, and in `tactical` mode, send it as the `action`
-      of a `take_tactical_action`. Each takes the member's action for the round. Send an `item_id` from the player
-      view's `encounter.ready_items` in `encounter` and `battle` mode, or from a `"ready_item"` option in the tactical
-      turn preview's `magic`. The readying first puts back in the pack the worn shield for a two-handed weapon, or
+      shield from their pack instead. The player view's `encounter.readying_takes_action` says how. When it's `true`,
+      the default, a readying takes the member's action for the round: send `ready_item` with `character_id` and
+      `item_id` in `encounter` mode, declare `action` `"ready_item"` with `item_id` in `battle` mode, and in
+      `tactical` mode send it as the `action` of a `take_tactical_action`. The session refuses the `ready_item`
+      command in `battle` and `tactical` mode with `session.command.wrong_mode`. When it's `false`, a readying is
+      free: send the `ready_item` command in `encounter`, `battle`, or `tactical` mode, and it passes no time. A
+      declarer sends it between battle rounds and then declares any action for the round, and on a grid a member in
+      `encounter.tactical.acting` sends it before their action and keeps their action and their movement. The
+      declaration and the tactical action stay legal and still take the member's action. A free readying on a grid
+      gets the turn's rejections, such as `tactical.turn.not_yours`, and a confused member's free readying in a
+      battle gets `session.command.member_confused`. Take the `item_id` from the player view's
+      `encounter.ready_items`, which judges the form to send now, or for a tactical action from a `"ready_item"`
+      option in the tactical turn preview's `magic`. The readying first puts back in the pack the worn shield for a
+      two-handed weapon, or
       the worn shield and every wielded two-handed weapon for a shield. The outcome has an `item_readied` event whose
       `put_away_ids` lists those items. osrlib refuses an item that isn't in the member's pack with
       `exploration.item.not_carried`, an item that can't be equipped with `items.equip.not_equippable`, armour, a
@@ -1191,8 +1200,11 @@ def preview_battle_round(
     - Handing over an item is a `give_item` with `item_id`, at member IDs in `targets`.
 
     A `ready_item`, which readies a weapon or a shield from the member's pack, takes no target. Judge it in
-    `declarations`, or read the player view's `encounter.ready_items`, which has the round's answer for each weapon
-    and shield in each declarer's pack and the items each readying would put away.
+    `declarations`. While the player view's `encounter.readying_takes_action` is `true`, its `encounter.ready_items`
+    has the round's answer for each weapon and shield in each declarer's pack and the items each readying would put
+    away. While it's `false`, a declarer can ready for free with the `ready_item` command between rounds and then
+    declare any action, and `encounter.ready_items` judges that command. The declaration stays legal and still takes
+    the member's action.
 
     Name `weapon_id` in every `attack` candidate. When you leave it out, the session picks the weapon at the member's
     projected distance to each group, and the answer doesn't say which weapon it judged. A `move` with
@@ -1353,8 +1365,11 @@ def preview_tactical_turn(
     `accepted_untargeted` is `true`, one ID from its `targets`, or an `aim` that meets the rule in its `aim`. An
     option whose `rejection` is set is refused whatever it names. A `"ready_item"` option's `puts_away` lists the
     items the readying would put back in the pack first, such as the shield for a two-handed sword, so warn the
-    player before they choose it. A readying ends the member's turn. To show the squares and creatures an aimed area
-    would cover, call `POST /v1/sessions/{session_id}/tactical-area/preview`.
+    player before they choose it. A `"ready_item"` action ends the member's turn. While the player view's
+    `encounter.readying_takes_action` is `false`, the member can instead ready for free with the `ready_item` command
+    before their action and keep their action and their movement, and the view's `encounter.ready_items` judges that
+    command. To show the squares and creatures an aimed area would cover, call
+    `POST /v1/sessions/{session_id}/tactical-area/preview`.
 
     The preview is the players': it plans moves only over squares the party has seen, and lists attacks only at
     monsters the party sees, which are the monsters on the field that aren't invisible. A path the preview doesn't
@@ -1623,10 +1638,14 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       rejections a turning by that member would get now. `engage_rejections` gives the rejections an
       `engage_battle` would get now, such as `encounter.engage.nobody_able_to_act`. `ready_items` lists, for each
       member, each weapon, piece of gear with a combat use such as a torch, and shield in their pack as osrlib's
-      `ReadyItemOption`: the `item_id` to send in `ready_item` or a `ready_item` declaration, the `rejections` the
-      session would give the readying now, and `puts_away`, the equipped items it would put back in the pack first.
-      It has an entry for every member in `encounter` mode and for each declarer in `battle` mode, and it's empty in
-      every other mode, including `tactical`, where the turn preview's `magic` lists the readyings. A group of a
+      `ReadyItemOption`: the `item_id` to send, the `rejections` the session would give the readying now, and
+      `puts_away`, the equipped items it would put back in the pack first. `readying_takes_action` says how to send a
+      readying. When it's `true`, the default, a readying takes the member's action: the `ready_item` command in
+      `encounter` mode, and a `ready_item` declaration in `battle` mode. When it's `false`, a readying is free: the
+      `ready_item` command in `encounter`, `battle`, or `tactical` mode. `ready_items` judges the form to send now,
+      with an entry for every member in `encounter` mode, for each declarer in `battle` mode, and while readying is
+      free for each member in `encounter.tactical.acting` in `tactical` mode. It's empty in every other case, and on
+      a grid the turn preview's `magic` lists the `ready_item` actions. A group of a
       disguised creature shows the `label`, `family_id`, and `categories` of the template it appears as until the
       creature dies.
       A group's `intro` is the description of the creature the players are shown, or `""` when it has none.
