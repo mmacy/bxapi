@@ -168,7 +168,9 @@ class CommandSummary(ApiModel):
     kind: CommandKind
     """Who may send the command: `"play"` (any caller) or `"referee"` (`referee` role only)."""
     allowed_modes: list[SessionMode]
-    """Session modes in which the command is legal, sorted alphabetically."""
+    """Session modes in which the command is legal under every ruleset, sorted alphabetically. A session's ruleset
+    can make the command legal in more modes, and `GET /v1/sessions/{session_id}/commands` lists the commands legal
+    in a session now."""
     summary: str
     """One-line description from the opening paragraph of osrlib's command documentation."""
 
@@ -354,7 +356,7 @@ def command_summaries(kind: CommandKind | None, mode: SessionMode | None) -> lis
 
     Args:
         kind: Keep only play commands or only referee commands.
-        mode: Keep only the commands that are legal in this session mode.
+        mode: Keep only the commands that are legal in this session mode under every ruleset.
     """
     summaries = [_command_summary(command_class) for command_class in ALL_COMMAND_CLASSES]
     return [

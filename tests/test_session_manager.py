@@ -13,7 +13,15 @@ from osrlib.core.items import Coins
 from osrlib.core.rng import RngStreams
 from osrlib.core.ruleset import Ruleset
 from osrlib.crawl.adventure import Adventure, TownSpec
-from osrlib.crawl.commands import AddJournalEntry, Command, CommandResult, EnterDungeon, MoveParty, TakeTreasure
+from osrlib.crawl.commands import (
+    AddJournalEntry,
+    Command,
+    CommandResult,
+    EnterDungeon,
+    MoveParty,
+    SessionMode,
+    TakeTreasure,
+)
 from osrlib.crawl.dungeon import Direction, DungeonSpec, FeatureSpec, LevelSpec
 from osrlib.crawl.interpreter import Interpreter
 from osrlib.crawl.party import Party
@@ -400,6 +408,16 @@ def test_a_change_from_another_process_is_loaded_before_use(databases: Callable[
         assert executed.revision == index + 1
     for manager in (here, there):
         assert manager.read(CLIENT, session_id, save_game) == save_game(expected)
+
+
+def test_a_snapshot_has_the_revision_of_the_state_it_read(databases: Callable[[], Database]) -> None:
+    here, there = SessionManager(databases(), cache_size=4), SessionManager(databases(), cache_size=4)
+    session_id = start(here, 22)
+    first = here.snapshot(CLIENT, session_id, lambda game: game.mode)
+    assert (first.value, first.revision) == (SessionMode.TOWN, 0)
+    there.execute(CLIENT, session_id, ENTER)
+    entered = here.snapshot(CLIENT, session_id, lambda game: game.mode)
+    assert (entered.value, entered.revision) == (SessionMode.EXPLORING, 1)
 
 
 class _RacingDatabase(Database):

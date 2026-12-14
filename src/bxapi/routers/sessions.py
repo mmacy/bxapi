@@ -372,8 +372,8 @@ class SessionCommands(ApiModel):
     """Current session revision. Pass as `expected_revision` on
     `POST /v1/sessions/{session_id}/commands` to guard against concurrent moves."""
     commands: list[CommandChoice]
-    """Commands legal in `mode` for your API key's role, in osrlib's catalog order (`player` keys
-    receive only `play` commands). Execution can still return `accepted: false` when an in-world
+    """Commands legal in `mode` under the session's ruleset for your API key's role, in osrlib's catalog
+    order (`player` keys receive only `play` commands). Execution can still return `accepted: false` when an in-world
     condition blocks the move."""
 
 
@@ -766,7 +766,7 @@ def delete_session(request: Request, principal: CurrentPrincipal, session_id: Se
     "/{session_id}/commands",
     summary="List the commands that are legal in a session now",
     response_description="Current `mode`, `revision`, and legal commands for your role.",
-    responses=problem_responses({404: [_NOT_FOUND]}),
+    responses=problem_responses({404: [_NOT_FOUND], 409: [_BUSY], 500: [INTERNAL_ERROR, _UNREADABLE]}),
 )
 def list_session_commands(request: Request, principal: CurrentPrincipal, session_id: SessionId) -> SessionCommands:
     """Return the session's current `mode`, `revision`, and the commands legal in that mode for your API key's role.
@@ -775,21 +775,30 @@ def list_session_commands(request: Request, principal: CurrentPrincipal, session
     fields, then submit the command to `POST /v1/sessions/{session_id}/commands`. `player` keys receive only `play`
     commands, whereas `referee` keys receive both `play` and `referee` commands.
 
-    Reads the `sessions` table without taking the session lock. A listed command can still return `accepted: false`
-    when executed if an in-world check fails (such as walking into a wall with `move_party`). Pass the returned
-    `revision` as `expected_revision` when sending the command to prevent acting on stale state.
+    The list is for the session's own ruleset, which can make a command legal in more modes than its `allowed_modes`
+    in `GET /v1/rules/commands` lists. With the ruleset option `readying_takes_action` off, `ready_item` is legal in
+    `battle` and `tactical` mode as well as `encounter` mode, and this list has it there. A command that the list
+    leaves out gets `session.command.wrong_mode` if you send it.
+
+    The server reads the session under the session lock, so `mode`, `revision`, and `commands` describe the same
+    state. A listed command can still return `accepted: false` when executed if an in-world check fails (such as
+    walking into a wall with `move_party`). Pass the returned `revision` as `expected_revision` when sending the
+    command to prevent acting on stale state.
     """
-    row = _db(request).get_session(principal.client, session_id)
-    if row is None:
-        raise not_found("session", session_id)
-    mode = SessionMode(row.mode)
-    choices = []
-    for command_class in ALL_COMMAND_CLASSES:
-        command_type = command_class.model_fields["command_type"].default
-        kind = command_kind(command_type)
-        if mode in command_class.allowed_modes and (principal.is_referee or kind is CommandKind.PLAY):
-            choices.append(CommandChoice(command_type=command_type, kind=kind))
-    return SessionCommands(mode=mode, revision=row.revision, commands=choices)
+
+    def legal(game: GameSession) -> tuple[SessionMode, list[CommandChoice]]:
+        choices = []
+        for command_class in ALL_COMMAND_CLASSES:
+            command_type = command_class.model_fields["command_type"].default
+            kind = command_kind(command_type)
+            in_mode = game.mode in command_class.allowed_modes_under(game.ruleset)
+            if in_mode and (principal.is_referee or kind is CommandKind.PLAY):
+                choices.append(CommandChoice(command_type=command_type, kind=kind))
+        return game.mode, choices
+
+    read = _sessions(request).snapshot(principal.client, session_id, legal)
+    mode, choices = read.value
+    return SessionCommands(mode=mode, revision=read.revision, commands=choices)
 
 
 @router.post(

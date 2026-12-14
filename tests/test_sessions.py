@@ -417,7 +417,7 @@ def test_the_commands_endpoint_lists_by_mode_and_role(player: TestClient, refere
         for command_class in ALL_COMMAND_CLASSES:
             command_type = command_class.model_fields["command_type"].default
             kind = command_kind(command_type).value
-            if mode in command_class.allowed_modes and (kind == "play" or not play_only):
+            if mode in command_class.allowed_modes_under(Ruleset()) and (kind == "play" or not play_only):
                 listed.append({"command_type": command_type, "kind": kind})
         return listed
 
@@ -1680,6 +1680,7 @@ def test_a_stored_session_osrlib_cannot_load_is_unreadable_without_details(
         responses = [
             player.get(f"/v1/sessions/{session_id}/view"),
             player.get(f"/v1/sessions/{session_id}/events"),
+            player.get(f"/v1/sessions/{session_id}/commands"),
             player.post(f"/v1/sessions/{session_id}/commands", json=EAST),
             referee.get(f"/v1/sessions/{session_id}/referee-view"),
         ]
@@ -1713,6 +1714,7 @@ def test_session_busy_has_the_revision_when_a_request_waits_too_long(
         assert busy.pop("request_id").startswith("req_")
         assert busy == session_busy(1, waited_seconds=0.05).problem().model_dump(mode="json")
         problem(client.get(f"/v1/sessions/{session['id']}/view"), 409, "session_busy")
+        problem(client.get(f"/v1/sessions/{session['id']}/commands"), 409, "session_busy")
     finally:
         release.set()
         holder.join(5)
