@@ -372,8 +372,8 @@ class SessionCommands(ApiModel):
     """Current session revision. Pass as `expected_revision` on
     `POST /v1/sessions/{session_id}/commands` to guard against concurrent moves."""
     commands: list[CommandChoice]
-    """Commands legal in `mode` under the session's ruleset for your API key's role, in osrlib's catalog
-    order (`player` keys receive only `play` commands). Execution can still return `accepted: false` when an in-world
+    """Commands legal in `mode` under the session's ruleset for your API key's role, in osrlib's catalog order
+    (`player` keys receive only `play` commands). Execution can still return `accepted: false` when an in-world
     condition blocks the move."""
 
 
@@ -979,15 +979,14 @@ def send_command(
       battle gets `session.command.member_confused`. Take the `item_id` from the player view's
       `encounter.ready_items`, which judges the form to send now, or for a tactical action from a `"ready_item"`
       option in the tactical turn preview's `magic`. The readying first puts back in the pack the worn shield for a
-      two-handed weapon, or
-      the worn shield and every wielded two-handed weapon for a shield. The outcome has an `item_readied` event whose
-      `put_away_ids` lists those items. osrlib refuses an item that isn't in the member's pack with
-      `exploration.item.not_carried`, an item that can't be equipped with `items.equip.not_equippable`, armour, a
-      ring, or another item that isn't a weapon or a shield with `items.ready.not_weapon_or_shield`, an item the
-      member's class may not use with `items.equip.shield_forbidden`, `items.equip.weapon_not_allowed`, or
+      two-handed weapon, or the worn shield and every wielded two-handed weapon for a shield. The outcome has an
+      `item_readied` event whose `put_away_ids` lists those items. osrlib refuses an item that isn't in the member's
+      pack with `exploration.item.not_carried`, an item that can't be equipped with `items.equip.not_equippable`,
+      armour, a ring, or another item that isn't a weapon or a shield with `items.ready.not_weapon_or_shield`, an item
+      the member's class may not use with `items.equip.shield_forbidden`, `items.equip.weapon_not_allowed`, or
       `items.equip.weapon_forbidden`, and a readying that has to put away an item whose curse is revealed with
-      `items.curse.stuck`. A battle readying resolves in the party's magic phase. When a monster's blow earlier in
-      the round reveals the curse of a shield it has to put away, it fizzles with a `declaration_fizzled` event at
+      `items.curse.stuck`. A battle readying resolves in the party's magic phase. When a monster's blow earlier in the
+      round reveals the curse of a shield it has to put away, it fizzles with a `declaration_fizzled` event at
       `battle.ready.fizzled`, whose `reason` is `items.curse.stuck`, and nothing changes.
     - **Members who won't act:** Outside a battle, a confused member gets `session.command.member_confused` from a
       command in which they act, such as `give_items`, `light_source`, or `wake_member`. While an encounter is open,
@@ -1645,9 +1644,8 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       `ready_item` command in `encounter`, `battle`, or `tactical` mode. `ready_items` judges the form to send now,
       with an entry for every member in `encounter` mode, for each declarer in `battle` mode, and while readying is
       free for each member in `encounter.tactical.acting` in `tactical` mode. It's empty in every other case, and on
-      a grid the turn preview's `magic` lists the `ready_item` actions. A group of a
-      disguised creature shows the `label`, `family_id`, and `categories` of the template it appears as until the
-      creature dies.
+      a grid the turn preview's `magic` lists the `ready_item` actions. A group of a disguised creature shows the
+      `label`, `family_id`, and `categories` of the template it appears as until the creature dies.
       A group's `intro` is the description of the creature the players are shown, or `""` when it has none.
       `ranks` lists every row of living members toward the nearest group, nearest row first, each row in marching
       order, and its first row is `front_rank`. To find catalog templates matching a group's `family_id`, search

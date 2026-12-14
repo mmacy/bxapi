@@ -542,9 +542,7 @@ class SessionManager:
                 session's lock for longer than the lock timeout. With status 500 and the code
                 `session_unreadable`, if osrlib can't load the stored session.
         """
-        key = (client, session_id)
-        with self._locked(key) as slot:
-            return reader(self._current(key, slot).game)
+        return self.snapshot(client, session_id, reader).value
 
     def snapshot[T](self, client: str, session_id: str, reader: Callable[[GameSession], T]) -> Snapshot[T]:
         """Call a function on a session while no command can run on it, and return its result with the revision.
