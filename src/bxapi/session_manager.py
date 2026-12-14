@@ -2,9 +2,8 @@
 
 [`create_app`][bxapi.app.create_app] makes one [`SessionManager`][bxapi.session_manager.SessionManager]
 and puts it at `app.state.sessions`. The session routers call it for everything that runs a game
-or reads a running one. Session info, the list of sessions, the commands endpoint, renaming,
-deleting, and saving use the database directly, because the `sessions` table has the columns they
-need.
+or reads a running one. Session info, the list of sessions, renaming, deleting, and saving use the
+database directly, because the `sessions` table has the columns they need.
 
 The database is the record of every session. The manager keeps a bounded cache of loaded
 sessions so that a command doesn't have to load the save document each time. A loaded session is
@@ -60,6 +59,7 @@ __all__ = [
     "Executed",
     "Previewed",
     "SessionManager",
+    "Snapshot",
     "load_stored_save",
     "party_too_large",
     "session_busy",
@@ -108,6 +108,17 @@ class Previewed:
     """osrlib's rejections, in the order `execute` returns them. Empty when the session would accept the command."""
     revision: int
     """The session's revision, which the preview leaves unchanged."""
+
+
+@dataclass(frozen=True, slots=True)
+class Snapshot[T]:
+    """What a reader returned from a session, with the revision the session was at when it read."""
+
+    value: T
+    """What the reader returned."""
+    revision: int
+    """The session's revision while the reader ran. No command can run on the session between the read and this
+    revision."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -531,9 +542,33 @@ class SessionManager:
                 session's lock for longer than the lock timeout. With status 500 and the code
                 `session_unreadable`, if osrlib can't load the stored session.
         """
+        return self.snapshot(client, session_id, reader).value
+
+    def snapshot[T](self, client: str, session_id: str, reader: Callable[[GameSession], T]) -> Snapshot[T]:
+        """Call a function on a session while no command can run on it, and return its result with the revision.
+
+        It works as [`read`][bxapi.session_manager.SessionManager.read] does. Use it when a response reports the
+        revision beside what it read from the session, so the two describe the same state. The function must not
+        change the session.
+
+        Args:
+            client: The caller's client.
+            session_id: The session's id.
+            reader: The function to call with the loaded session.
+
+        Returns:
+            What `reader` returned, and the revision of the session it read.
+
+        Raises:
+            ApiError: With status 404 and the code `not_found`, if the client has no session with
+                that id. With status 409 and the code `session_busy`, if another request held the
+                session's lock for longer than the lock timeout. With status 500 and the code
+                `session_unreadable`, if osrlib can't load the stored session.
+        """
         key = (client, session_id)
         with self._locked(key) as slot:
-            return reader(self._current(key, slot).game)
+            loaded = self._current(key, slot)
+            return Snapshot(value=reader(loaded.game), revision=loaded.revision)
 
     def forget(self, client: str, session_id: str) -> None:
         """Drop a session's loaded copy, if the cache has one. Call it after you delete the session.

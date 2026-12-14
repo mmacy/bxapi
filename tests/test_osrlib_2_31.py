@@ -12,6 +12,7 @@ compares each preview with what osrlib returns for that session.
 from typing import Any
 
 from fastapi.testclient import TestClient
+from osrlib.core.ruleset import Ruleset
 from osrlib.crawl.battle import BattleCandidate, preview_battle_round
 from osrlib.crawl.commands import BattleDeclaration
 
@@ -45,13 +46,17 @@ def goblins(distance_feet: int, **fields: Any) -> dict[str, Any]:
     } | fields
 
 
-def a_party(player: TestClient, referee: TestClient, *, shield: str = "shield") -> Scenario:
+def a_party(
+    player: TestClient, referee: TestClient, *, shield: str = "shield", ruleset: Ruleset | None = None
+) -> Scenario:
     """Return a session in the barrow whose fighter Hild wields a sword and wears `shield`, beside the cleric Bree.
 
     Hild's pack holds a two-handed sword. Bree's pack holds a mace, a sword, which a cleric may not use, leather armour,
-    and a ration. With the catalog id of a magic shield, the referee grants it as `SHIELD_ID`.
+    and a ration. With the catalog id of a magic shield, the referee grants it as `SHIELD_ID`. The session plays under
+    `ruleset`, or under the rules as written when it's `None`.
     """
-    play = Scenario(player, referee, [character_at("Hild", "fighter", 1), character_at("Bree", "cleric", 1)])
+    party = [character_at("Hild", "fighter", 1), character_at("Bree", "cleric", 1)]
+    play = Scenario(player, referee, party, ruleset=ruleset)
     hild, bree = play.members
     worn = "shield" if shield == "shield" else SHIELD_ID
     play.play(
@@ -69,9 +74,11 @@ def a_party(player: TestClient, referee: TestClient, *, shield: str = "shield") 
     return play
 
 
-def in_battle(player: TestClient, referee: TestClient, *, shield: str = "shield") -> Scenario:
+def in_battle(
+    player: TestClient, referee: TestClient, *, shield: str = "shield", ruleset: Ruleset | None = None
+) -> Scenario:
     """Return `a_party` in a battle with two hostile goblins 5' away."""
-    play = a_party(player, referee, shield=shield)
+    play = a_party(player, referee, shield=shield, ruleset=ruleset)
     spawn = goblins(5, stance="hostile")
     outcome = play.accept(spawn)
     assert opened_at(outcome) == [spawn["distance_feet"]]

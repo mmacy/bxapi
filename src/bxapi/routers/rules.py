@@ -416,7 +416,9 @@ def list_commands(
         SessionMode | None,
         Query(
             description="Filter to commands legal in this session mode (`town`, `exploring`, `encounter`, `battle`, "
-            "`tactical`, `game_over`, or `victory`). Omit to return commands for all modes."
+            "`tactical`, `game_over`, or `victory`) under every ruleset. A session's ruleset can make a command legal "
+            "in more modes, and `GET /v1/sessions/{session_id}/commands` lists the commands legal in a session now. "
+            "Omit to return commands for all modes."
         ),
     ] = None,
 ) -> Page[CommandSummary]:
@@ -425,8 +427,10 @@ def list_commands(
     osrlib defines more than 50 commands, so pass `limit=200` to fetch the entire catalog in one request. Pass any
     `command_type` to `GET /v1/rules/commands/{command_type}` for its request body JSON Schema.
 
-    To list only the commands legal right now in a specific running session for your API key's role, call
-    `GET /v1/sessions/{session_id}/commands` instead.
+    A command's `allowed_modes` are the modes it's legal in under every ruleset. A session's ruleset can make a
+    command legal in more modes, such as `ready_item` in `battle` and `tactical` mode when the ruleset option
+    `readying_takes_action` is off. To list the commands legal right now in a running session for your API key's
+    role, call `GET /v1/sessions/{session_id}/commands` instead.
     """
     return paginate(command_summaries(kind, mode), page)
 
@@ -450,6 +454,9 @@ def get_command(
     the request body even though osrlib's raw Pydantic schema lists `command_type` with a default rather than inside
     `required`. Only a caller with the `referee` role may send commands whose `kind` is `referee` or set a non-`null`
     `source` field.
+
+    `allowed_modes` are the modes the command is legal in under every ruleset. A session's ruleset can add modes,
+    and `GET /v1/sessions/{session_id}/commands` lists the commands legal in a session now.
     """
     return command_detail(command_type)
 
