@@ -11,7 +11,7 @@ const sidebars = {
     { type: "doc", id: "examples/README", label: "Example client" },
     { type: "doc", id: "LICENSE-OGL", label: "Open Game License" },
   ],
-  // The pages Docs MD generates from the OpenAPI document, in the workflow order `_TAGS` defines.
+  // List the reference pages in the workflow order from bxapi.openapi_schema.TAGS.
   reference: [
     "reference/index",
     "reference/endpoint/meta",
