@@ -2,11 +2,11 @@
 
 `src/bxapi/openapi_examples.json` lists example exchanges with request templates. A template can refer to a value
 from an earlier exchange's response as `{name.field}`, like `{create_session.id}`, or to a whole response as `{name}`.
-The tests send each request to a new server, in order, and compare each response with the recorded one. Ids and
-timestamps differ from run to run, so the comparison replaces them with placeholders. The server draws every seed
-from `SEED` and every new session key from `_PLAYER_HANDLE_KEY`, so the dice and opaque feature handles are the same
-on every run. Each request has the API key of the client `my-game` with the role the example names in `role`, or the
-player role when it names none.
+The tests send all requests to one fresh server in order and compare each response with the recorded one.
+Each example gets request and resource ids based on its name. A fixed clock makes the timestamps repeatable.
+The server uses `SEED` for random seeds and `_PLAYER_HANDLE_KEY` for session keys so rolls and feature handles
+repeat across runs. Each request uses the API key for client `my-game` and the specified role, which defaults to
+`player`.
 
 Run this module to send the requests and record the responses again:
 
@@ -15,11 +15,15 @@ uv run python -m tests.test_openapi_examples
 ```
 """
 
+import base64
+import hashlib
 import json
 import re
 import secrets
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
 from importlib import resources
+from itertools import count
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -47,8 +51,6 @@ _REAL_TOKEN_BYTES = secrets.token_bytes
 _KEYS = {Role.PLAYER: "my-game-player-key-0123", Role.REFEREE: "my-game-referee-key-0123"}
 
 _TEMPLATE = re.compile(r"\{([a-z0-9_]+)((?:\.[A-Za-z0-9_]+)*)\}")
-_ID = re.compile(r"\b(rol|chr|adv|ses|sav|req)_[A-Za-z0-9_-]{22}\b")
-_TIME = re.compile(r"\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\b")
 
 
 def _lookup(responses: dict[str, Any], name: str, fields: str) -> Any:
@@ -72,10 +74,16 @@ def _resolve(template: Any, responses: dict[str, Any]) -> Any:
     return template
 
 
-def _normalized(value: Any) -> Any:
-    """Return a JSON value with every id and timestamp replaced by a placeholder."""
-    text = _TIME.sub("<time>", _ID.sub(lambda match: f"<{match.group(1)}>", json.dumps(value, sort_keys=True)))
-    return json.loads(text)
+def _example_ids(name: str) -> Callable[[str], str]:
+    """Generate repeatable ids for one exchange, in the same format as bxapi.ids.new_id."""
+    sequence = count()
+
+    def new_id(prefix: str) -> str:
+        key = f"{name}.{prefix}.{next(sequence)}".encode()
+        token = base64.urlsafe_b64encode(hashlib.sha256(key).digest()[:16]).decode().rstrip("=")
+        return f"{prefix}_{token}"
+
+    return new_id
 
 
 def _settings() -> _FixedSettings:
@@ -95,8 +103,10 @@ def _replay() -> Iterator[tuple[dict[str, Any], dict[str, Any]]]:
     with (
         mock.patch("bxapi.seeds.draw_seed", return_value=SEED),
         mock.patch("bxapi.session_manager.secrets.token_bytes", side_effect=_example_token_bytes),
+        mock.patch("bxapi.db.datetime") as clock,
         TestClient(create_app(settings)) as client,
     ):
+        clock.now.return_value = datetime(2026, 1, 1, tzinfo=UTC)
         for exchange in load_examples():
             request = exchange["request"]
             sent: dict[str, Any] = {"method": request["method"], "path": _resolve(request["path"], responses)}
@@ -105,13 +115,15 @@ def _replay() -> Iterator[tuple[dict[str, Any], dict[str, Any]]]:
             if "body" in request:
                 sent["body"] = _resolve(request["body"], responses)
             key = _KEYS[Role(exchange.get("role", Role.PLAYER))]
-            response = client.request(
-                sent["method"],
-                sent["path"],
-                params=sent.get("query"),
-                json=sent.get("body"),
-                headers={"Authorization": f"Bearer {key}"},
-            )
+            new_id = _example_ids(exchange["name"])
+            with mock.patch("bxapi.db.new_id", new_id), mock.patch("bxapi.request_ids.new_id", new_id):
+                response = client.request(
+                    sent["method"],
+                    sent["path"],
+                    params=sent.get("query"),
+                    json=sent.get("body"),
+                    headers={"Authorization": f"Bearer {key}"},
+                )
             body = response.json() if response.content else None
             responses[exchange["name"]] = body
             shown = trim(body, exchange["trim"]) if "trim" in exchange else body
@@ -122,7 +134,7 @@ def test_every_example_is_what_the_server_returns() -> None:
     checked = 0
     for exchange, live in _replay():
         recorded = exchange["recorded"]
-        assert _normalized(live) == _normalized(recorded), (
+        assert live == recorded, (
             f"{exchange['name']}: the server's response differs from the recorded one. Record the examples again "
             "with `uv run python -m tests.test_openapi_examples`, and check the difference."
         )
