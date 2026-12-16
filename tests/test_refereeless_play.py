@@ -1,14 +1,4 @@
-"""Play with no referee, which osrlib 2.29.0 adds, through HTTP.
-
-osrlib 2.29.0 lets an adventure do what a referee did by hand. A `custom` feature can have a `use`, which the players
-work with the `use_feature` command. A trigger can react to an encounter opening, to the monsters' answer to a parley,
-to a change of their stance, to the encounter ending, to a number of turns passing, and to a feature being used. An
-area, a feature, and the town can have a `description_when`, and a treasure cache a `description_emptied`, so the text
-the players read follows the adventure's state. A valuable can have an id that a trigger, a condition, and a removal
-name. A row of a level's own wandering table can have a `requires` condition. The server adds no logic for any of
-this, so each test plays one adventure that uses every new field, beside an osrlib session that plays the same
-commands, and reads what each role gets.
-"""
+"""Check how triggers, conditions, and feature use let a party play without a referee."""
 
 import copy
 import json
@@ -53,8 +43,11 @@ from osrlib.data import load_monsters
 
 from bxapi.adventures import adventure_document
 
-from .scenario import Scenario, rejection_codes
-from .test_sessions import EAST, WEST, ok, problem, roll_characters, split_handles, unhandled
+from .support.characters import roll_characters
+from .support.scenario import Scenario, rejection_codes
+from .support.sessions import EAST, WEST, ok, problem, split_handles, unhandled
+
+__all__ = []
 
 ENTER = {"command_type": "enter_dungeon", "dungeon_id": "mill"}
 TO_TOWN = {"command_type": "travel_to_town"}

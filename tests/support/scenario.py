@@ -1,7 +1,7 @@
 """A session on the server beside an osrlib oracle, for tests that play a scenario through HTTP.
 
 Every command goes to the server and to the oracle, and the test fails when the two outcomes differ, so each test
-that plays through [`Scenario`][tests.scenario.Scenario] has checked the server against osrlib at each step.
+that plays through [`Scenario`][tests.support.scenario.Scenario] has checked the server against osrlib at each step.
 """
 
 from typing import Any
@@ -14,8 +14,8 @@ from osrlib.crawl.adventure import Adventure
 
 from bxapi.adventures import adventure_document
 from bxapi.commands import CommandKind, command_kind
-
-from .test_sessions import BARROW, BARROW_ID, SEED, Oracle, ok, start, unhandled
+from tests.support.adventures import BARROW, BARROW_ID
+from tests.support.sessions import SEED, Oracle, ok, start, unhandled
 
 __all__ = ["Scenario", "rejection_codes", "event_codes"]
 

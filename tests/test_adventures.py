@@ -1,4 +1,3 @@
-import copy
 from typing import Any
 
 import pytest
@@ -7,30 +6,15 @@ from osrlib.crawl.adventure import PartySpec, UnknownField, find_unknown_fields
 from osrlib.data import load_monsters
 from osrlib.versioning import SCHEMA_VERSION
 
-from bxapi.adventures import (
-    MAX_UNKNOWN_FIELDS,
-    adventure_document,
-    builtin_adventures,
-    find_adventure,
-    parse_adventure,
-)
+from bxapi.adventures import MAX_UNKNOWN_FIELDS, builtin_adventures, find_adventure, parse_adventure
 from bxapi.db import Database
 from bxapi.settings import Settings
 
-BARROW_ID = "builtin-barrow"
+from .support.adventures import BARROW, BARROW_ID, a_document
+
 INFO_KEYS = {"id", "name", "builtin", "created_at", "description", "hooks", "party", "town", "dungeons"}
 WARNING_KEYS = {"unknown_fields", "unknown_field_count"}
 NO_WARNINGS = {"unknown_fields": [], "unknown_field_count": 0}
-
-
-def barrow() -> Any:
-    return builtin_adventures()[BARROW_ID].adventure
-
-
-def a_document(name: str = "Second Barrow", **changes: Any) -> dict[str, Any]:
-    """Return a valid adventure document, the built-in barrow under another name."""
-    adventure = barrow().model_copy(update={"name": name, **changes})
-    return copy.deepcopy(adventure_document(adventure))
 
 
 def expected_info(adventure: Any) -> dict[str, Any]:
@@ -59,7 +43,7 @@ def test_upload_stores_the_document_as_uploaded(player: TestClient, keyed_settin
     info = response.json()
     assert set(info) == INFO_KEYS | WARNING_KEYS
     assert info["id"].startswith("adv_") and info["builtin"] is False and info["created_at"]
-    assert {key: info[key] for key in expected_info(barrow())} == expected_info(parse_adventure(document))
+    assert {key: info[key] for key in expected_info(BARROW)} == expected_info(parse_adventure(document))
     assert info["party"] == {"min_level": 1, "max_level": 3, "min_size": 4, "max_size": 6}
 
     db = Database(keyed_settings.database)
@@ -124,7 +108,7 @@ def test_the_list_pages_across_built_in_and_stored_adventures(player: TestClient
 
 def test_get_and_document_for_a_built_in(player: TestClient, referee: TestClient) -> None:
     info = player.get(f"/v1/adventures/{BARROW_ID}").json()
-    assert info == expected_info(barrow()) | {"id": BARROW_ID, "builtin": True, "created_at": None}
+    assert info == expected_info(BARROW) | {"id": BARROW_ID, "builtin": True, "created_at": None}
     problem(player.get(f"/v1/adventures/{BARROW_ID}/document"), 403, "referee_required")
     document = referee.get(f"/v1/adventures/{BARROW_ID}/document")
     assert document.status_code == 200

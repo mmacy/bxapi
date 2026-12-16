@@ -1,11 +1,4 @@
-"""Referee text and player text for places, which osrlib 2.22.0 adds, through HTTP.
-
-osrlib 2.22.0 adds `referee_notes` to a town, a dungeon, a level, and an area, plus an adventure's `referee_sections`
-and `roster`. osrlib never reads them, and no player view or event includes them. It also adds a dungeon's `description`
-and a level's `name` and `description`, which the player view shows once the party reaches the place. The server adds
-no logic for either, so the tests plant a distinct sentinel string in each field and search everything a player can
-read.
-"""
+"""Check which descriptions players see and which notes stay private to the referee."""
 
 import copy
 import json
@@ -27,9 +20,13 @@ from osrlib.crawl.dungeon import (
 
 from bxapi.adventures import MAX_UNKNOWN_FIELDS, adventure_document, builtin_adventures
 
-from .scenario import Scenario
-from .test_sessions import BARROW_ID, EAST, WEST, ok, problem, roll_characters, start
-from .test_sessions import ENTER as ENTER_BARROW
+from .support.adventures import BARROW_ID
+from .support.characters import roll_characters
+from .support.scenario import Scenario
+from .support.sessions import EAST, WEST, ok, problem, start
+from .support.sessions import ENTER as ENTER_BARROW
+
+__all__ = []
 
 ENTER = {"command_type": "enter_dungeon", "dungeon_id": "annals"}
 USE_STAIRS = {"command_type": "use_stairs"}

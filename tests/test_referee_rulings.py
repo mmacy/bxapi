@@ -8,20 +8,10 @@ from osrlib.crawl.commands import REFEREE_CONDITIONS
 
 from bxapi.adventures import adventure_document
 
-from .test_sessions import (
-    EAST,
-    ENTER,
-    TRAPPED,
-    Oracle,
-    ok,
-    problem,
-    roll_characters,
-    send,
-    start,
-    state,
-    unhandled,
-)
-from .test_waking import ASH, BREE, SLEEP, attach, codes, restored
+from .support.adventures import TRAPPED
+from .support.characters import roll_characters
+from .support.effects import ASH, BREE, SLEEP, attach, codes, restored
+from .support.sessions import EAST, ENTER, Oracle, ok, player_bodies, problem, send, start, state, unhandled
 
 GEM = {
     "command_type": "grant_valuable",
@@ -38,12 +28,6 @@ DICE_RULINGS = [
     {"command_type": "heal_member", "character_id": ASH, "amount_dice": "1d2", "healing_source": "natural"},
 ]
 """One referee command in each dice form that osrlib 2.19.0 adds."""
-
-
-def player_bodies(player: TestClient, session_id: str) -> list[str]:
-    """Return what a player reads of a session: its info, its player view, its commands, and its events."""
-    paths = ("", "/view", "/commands", "/events?limit=500")
-    return [player.get(f"/v1/sessions/{session_id}{path}").text for path in paths]
 
 
 def test_a_granted_valuable_reaches_the_pack_with_its_name(player: TestClient, referee: TestClient) -> None:

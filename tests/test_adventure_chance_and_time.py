@@ -4,8 +4,9 @@ from osrlib.crawl.dungeon import AreaSpec, DungeonSpec, Edge, EdgeKind, LevelSpe
 from osrlib.crawl.narrative import NarrativeBlock
 from osrlib.crawl.triggers import AreaEnteredPattern, DawnDuskPattern, TriggerSpec
 
-from .scenario import Scenario
-from .test_sessions import EAST, WEST, ok, problem, roll_characters
+from .support.characters import roll_characters
+from .support.scenario import Scenario
+from .support.sessions import EAST, WEST, ok, problem
 
 CHANCE = 3
 DRAUGHT = TriggerSpec(

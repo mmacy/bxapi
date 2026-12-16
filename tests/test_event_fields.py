@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
-from .test_sessions import TO_BATTLE, Oracle, ok, roll_characters, send, start, unhandled
+from .support.characters import roll_characters
+from .support.sessions import TO_BATTLE, Oracle, ok, send, start, unhandled
 
 
 def test_a_group_event_names_the_group_as_the_view_does(player: TestClient, referee: TestClient) -> None:

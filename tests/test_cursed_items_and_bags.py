@@ -5,9 +5,10 @@ from osrlib.core.items import CoinPurse, MagicItemInstance
 from osrlib.core.spells import MemorizedSpell, memorize_spells
 from osrlib.data import load_classes, load_spells
 
-from .scenario import Scenario, rejection_codes
-from .test_ammunition import SHOT, battle_round
-from .test_sessions import EAST, ENGAGE, ENTER, character_at, roll_characters
+from .support.characters import character_at, roll_characters
+from .support.combat import SHOT, battle_round
+from .support.scenario import Scenario, rejection_codes
+from .support.sessions import EAST, ENGAGE, ENTER
 
 SWORD_ID = "magic-item-0001"
 

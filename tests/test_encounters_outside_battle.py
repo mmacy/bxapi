@@ -2,8 +2,9 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
-from .scenario import Scenario
-from .test_sessions import EAST, ENTER, character_at, ok
+from .support.characters import character_at
+from .support.scenario import Scenario
+from .support.sessions import EAST, ENTER, ok
 
 GOBLINS = {
     "command_type": "spawn_monsters",

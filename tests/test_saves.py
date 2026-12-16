@@ -20,33 +20,24 @@ from bxapi.session_manager import MAX_PARTY_SIZE, session_unreadable
 from bxapi.settings import Settings
 
 from .conftest import REFEREE_KEY, problem_without_id
-from .test_sessions import (
-    BARROW,
-    BARROW_ID,
+from .support.adventures import BARROW, BARROW_ID
+from .support.characters import roll_characters
+from .support.sessions import (
     EAST,
     ENTER,
     SEED,
     WEST,
     Oracle,
+    entered,
+    in_the_barrow,
     ok,
     problem,
-    roll_characters,
+    save,
     send,
     start,
 )
 
 SAVE_KEYS = {"id", "session_id", "adventure_id", "adventure_name", "label", "mode", "clock", "created_at"}
-
-
-def save(client: TestClient, session_id: str, **body: Any) -> dict[str, Any]:
-    return ok(client.post(f"/v1/sessions/{session_id}/saves", json=body), 201)
-
-
-def entered(client: TestClient, **fields: Any) -> str:
-    """Start a barrow session, enter the dungeon, and return the session's id."""
-    session = start(client, **fields)
-    assert send(client, session["id"], ENTER)["accepted"]
-    return session["id"]
 
 
 def loaded_oracle(document: dict[str, Any]) -> Oracle:
@@ -269,13 +260,6 @@ def test_import_refuses_an_adventure_osrlib_refuses(referee: TestClient) -> None
     found = problem(referee.post("/v1/saves/import", json=broken), 422, "content_invalid")
     assert "no_such_monster" in found["detail"]
     assert ok(referee.get("/v1/saves"))["total"] == 0
-
-
-def in_the_barrow() -> dict[str, Any]:
-    """Return the save document of a game whose party stands at the barrow's entrance."""
-    oracle = Oracle(roll_characters())
-    assert oracle.execute(ENTER)["accepted"]
-    return save_game(oracle.game)
 
 
 def nowhere(payload: dict[str, Any]) -> None:

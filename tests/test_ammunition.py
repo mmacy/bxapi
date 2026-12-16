@@ -5,8 +5,11 @@ from fastapi.testclient import TestClient
 from osrlib.crawl.battle import BattleCandidate, preview_battle_round
 from osrlib.crawl.commands import BattleDeclaration
 
-from .scenario import Scenario, event_codes
-from .test_sessions import EAST, ENGAGE, ENTER_HALL, HALL, character_at, ok, opened_at
+from .support.adventures import ENTER_HALL, HALL
+from .support.characters import character_at
+from .support.combat import SHOT, battle_round
+from .support.scenario import Scenario, event_codes
+from .support.sessions import EAST, ENGAGE, ok, opened_at
 
 OGRES = {
     "command_type": "spawn_monsters",
@@ -16,7 +19,6 @@ OGRES = {
     "stance": "hostile",
 }
 """Six hostile ogres 120 feet away. They need four rounds to close, and arrows won't rout them."""
-SHOT = {"action": "attack", "target_group_id": "group-0001"}
 
 
 def archers(player: TestClient, referee: TestClient) -> Scenario:
@@ -36,10 +38,6 @@ def meet(play: Scenario, spawn: dict[str, Any]) -> None:
     """Spawn monsters, check that they appear at the distance the spawn asks, and open the battle."""
     assert opened_at(play.accept(spawn)) == [spawn["distance_feet"]]
     play.play(ENGAGE)
-
-
-def battle_round(*declarations: dict[str, Any]) -> dict[str, Any]:
-    return {"command_type": "resolve_battle_round", "declarations": list(declarations)}
 
 
 def units(view: dict[str, Any], member: int) -> dict[str, int]:
