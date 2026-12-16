@@ -4,9 +4,10 @@ from fastapi.testclient import TestClient
 from osrlib.core.spells import MemorizedSpell, memorize_spells
 from osrlib.data import load_classes, load_spells
 
-from .scenario import Scenario
-from .test_ammunition import battle_round
-from .test_sessions import EAST, ENGAGE, ENTER, character_at
+from .support.characters import character_at
+from .support.combat import battle_round
+from .support.scenario import Scenario
+from .support.sessions import EAST, ENGAGE, ENTER
 
 GOBLINS = {
     "command_type": "spawn_monsters",

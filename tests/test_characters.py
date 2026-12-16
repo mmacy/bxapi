@@ -14,13 +14,10 @@ from osrlib.core.abilities import (
     apply_adjustment,
     validate_adjustment,
 )
-from osrlib.core.alignment import Alignment
 from osrlib.core.character import (
     CHARACTER_CREATION_STREAM,
     AbilityScoreRolls,
     Character,
-    CharacterCreationResult,
-    create_character,
     roll_ability_scores,
     scores_are_sub_par,
     validate_class_choice,
@@ -38,8 +35,8 @@ from bxapi.db import CharacterDocumentRow, Database
 from bxapi.settings import Settings
 
 from .conftest import problem_without_id
+from .support.characters import FIGHTER, osrlib_character, two_list_caster
 
-FIGHTER = {"name": "Hild", "class_id": "fighter", "alignment": "lawful"}
 CLASS_IDS = [definition.id for definition in load_classes().classes]
 MAX_OFFSET = 2**53 - 1
 GEAR = {"purchases": [{"item_id": "leather", "quantity": 1}, {"item_id": "dagger"}], "equip_item_ids": ["leather"]}
@@ -93,19 +90,6 @@ def expected_derived(character: Character) -> dict[str, Any]:
         "alignment_tongue": character.alignment_tongue,
         "languages": list(character.languages),
     }
-
-
-def osrlib_character(
-    seed: int, class_id: str = "fighter", *, ruleset: Ruleset | None = None, **choices: Any
-) -> CharacterCreationResult:
-    return create_character(
-        name="Hild",
-        class_id=class_id,
-        alignment=Alignment.LAWFUL,
-        ruleset=ruleset or Ruleset(),
-        stream=RngStreams(master_seed=seed).get(CHARACTER_CREATION_STREAM),
-        **choices,
-    )
 
 
 def osrlib_eligible(scores: dict[str, int]) -> list[str]:
@@ -1116,26 +1100,6 @@ def test_an_import_accepts_what_osrlibs_model_accepts(referee: TestClient) -> No
     assert response.status_code == 201, response.text
     assert response.json()["level"] == 14
     assert response.json()["character"]["conditions"] == [{"condition": "dead", "effect_id": None}]
-
-
-def two_list_caster() -> dict[str, Any]:
-    """Return the document of a character whose custom class casts from both spell lists, which osrlib refuses."""
-    witch = load_classes().get("magic_user").model_copy(update={"id": "witch", "name": "Witch"})
-    hex_the_witch = create_character(
-        name="Hex",
-        class_id=witch.id,
-        custom_class=witch,
-        alignment=Alignment.NEUTRAL,
-        ruleset=Ruleset(),
-        stream=RngStreams(master_seed=8).get(CHARACTER_CREATION_STREAM),
-        starting_spell_ids=["sleep"],
-    ).character
-    document: dict[str, Any] = hex_the_witch.to_document()
-    divine = next(ability for ability in load_classes().get("cleric").abilities if ability.tag == "divine_magic")
-    document["payload"]["custom_class"]["abilities"].append(divine.model_dump(mode="json"))
-    with pytest.raises(ContentValidationError, match="at most one divine_magic or arcane_magic"):
-        Character.from_document(document)
-    return document
 
 
 def test_an_import_whose_class_casts_from_two_lists_is_refused(referee: TestClient) -> None:

@@ -15,8 +15,10 @@ from osrlib.crawl.narrative import NarrativeBlock
 
 from bxapi.adventures import adventure_document
 
-from .test_sessions import BARROW, EAST, ENGAGE, ENTER, Oracle, ok, roll_characters, send, start, unhandled
-from .test_waking import ASH, BREE, attach, codes, restored
+from .support.adventures import BARROW
+from .support.characters import roll_characters
+from .support.effects import ASH, BREE, attach, codes, restored
+from .support.sessions import EAST, ENGAGE, ENTER, Oracle, ok, send, start, unhandled
 
 CONFUSION = EffectDefinition(
     kind="confusion", duration_unit=TimeUnit.ROUND, duration_amount=12, condition=Condition.CONFUSED

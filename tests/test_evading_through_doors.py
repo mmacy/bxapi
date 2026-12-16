@@ -2,8 +2,10 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
-from .scenario import Scenario, event_codes
-from .test_sessions import DOORED_HALL, EAST, ENTER_HALL, caster_with_door_spells, character_at, ok, opened_at, problem
+from .support.adventures import DOORED_HALL, ENTER_HALL
+from .support.characters import caster_with_door_spells, character_at
+from .support.scenario import Scenario, event_codes
+from .support.sessions import EAST, ok, opened_at, problem
 
 OPEN_EAST = {"command_type": "open_door", "direction": "east"}
 WOLVES = {

@@ -4,9 +4,9 @@ import pytest
 from fastapi.testclient import TestClient
 from osrlib.persistence import save_game
 
-from .test_adventures import a_document
-from .test_characters import FIGHTER, osrlib_character
-from .test_sessions import Oracle, roll_characters, start
+from .support.adventures import a_document
+from .support.characters import FIGHTER, osrlib_character, roll_characters
+from .support.sessions import Oracle, start
 
 CONTROL_CHARACTERS = ["\x00", "\t", "\n", "\x1b[2J", "\x7f", "\x85", "\x9f"]
 

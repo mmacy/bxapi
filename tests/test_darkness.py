@@ -4,8 +4,9 @@ from fastapi.testclient import TestClient
 from osrlib.core.spells import MemorizedSpell, memorize_spells
 from osrlib.data import load_classes, load_spells
 
-from .scenario import Scenario
-from .test_sessions import ENTER, character_at
+from .support.characters import character_at
+from .support.scenario import Scenario
+from .support.sessions import ENTER
 
 CELL = "cell:barrow:1:{x},0"
 

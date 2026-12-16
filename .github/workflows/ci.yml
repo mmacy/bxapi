@@ -24,6 +24,18 @@ jobs:
       - run: uv run pyright
       - run: uv run pytest
 
+  compatibility:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v10.4.0
+      - name: Compare the API with the latest release on the base branch
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash scripts/check-api-compatibility.sh "$BASE_SHA"
+
   # Builds the documentation site in website/: the hand-written pages, and the API reference that
   # Speakeasy's Docs MD generates from the OpenAPI document. The build fails on a broken link. On
   # a push to main, the deploy-docs job publishes the build.
@@ -53,7 +65,7 @@ jobs:
   # gh-pages branch.
   deploy-docs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [gate, docs]
+    needs: [gate, compatibility, docs]
     runs-on: ubuntu-latest
     permissions:
       pages: write

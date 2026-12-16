@@ -1,7 +1,8 @@
 from fastapi.testclient import TestClient
 
-from .test_sessions import ENTER, Oracle, ok, roll_characters, send, start
-from .test_waking import ASH, BREE, codes
+from .support.characters import roll_characters
+from .support.effects import ASH, BREE, codes
+from .support.sessions import ENTER, Oracle, ok, send, start
 
 
 def test_the_view_names_each_light_and_who_holds_it(player: TestClient, referee: TestClient) -> None:

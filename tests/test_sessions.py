@@ -1,30 +1,26 @@
-import copy
 import json
 import logging
-import re
 import sqlite3
 import threading
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import httpx2
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from osrlib.core.abilities import AbilityScore
 from osrlib.core.alignment import Alignment
-from osrlib.core.character import CHARACTER_CREATION_STREAM, Character, create_character, party_to_document
-from osrlib.core.classes import ClassDefinition
+from osrlib.core.character import CHARACTER_CREATION_STREAM, create_character, party_to_document
 from osrlib.core.clock import GameClock
 from osrlib.core.effects import kill
-from osrlib.core.events import Event, Visibility
+from osrlib.core.events import Visibility
 from osrlib.core.items import MagicItemInstance
 from osrlib.core.rng import RngStreams
 from osrlib.core.ruleset import Ruleset
-from osrlib.core.spells import MemorizedSpell, SpellTemplate, memorize_spells
+from osrlib.core.spells import MemorizedSpell, memorize_spells
 from osrlib.crawl.adventure import Adventure, TownSpec
 from osrlib.crawl.battle import BattleCandidate, preview_battle_round
-from osrlib.crawl.commands import ALL_COMMAND_CLASSES, BattleDeclaration, SessionMode, SetFlag, parse_command
+from osrlib.crawl.commands import ALL_COMMAND_CLASSES, BattleDeclaration, SessionMode, SetFlag
 from osrlib.crawl.dungeon import (
     AreaSpec,
     DoorSpec,
@@ -34,48 +30,51 @@ from osrlib.crawl.dungeon import (
     FeatureSpec,
     KeyedMonster,
     LevelSpec,
-    TrapEffect,
-    TrapSpec,
     WanderingSpec,
 )
-from osrlib.crawl.events import player_copy
-from osrlib.crawl.interpreter import Interpreter
 from osrlib.crawl.narrative import NarrativeBlock
-from osrlib.crawl.party import Party
 from osrlib.crawl.session import GameSession
 from osrlib.crawl.triggers import AreaEnteredPattern, FlagSetPattern, TriggerSpec
 from osrlib.crawl.views import build_player_view
-from osrlib.data import load_classes, load_monsters, load_spells
-from osrlib.messages import format_message
-from osrlib.persistence import load_game, save_game
+from osrlib.data import load_classes, load_spells
+from osrlib.persistence import save_game
 from osrlib.versioning import SCHEMA_VERSION, engine_version
 
-from bxapi.adventures import adventure_document, builtin_adventures
+from bxapi.adventures import adventure_document
 from bxapi.app import create_app
 from bxapi.commands import command_kind
-from bxapi.db import Database
-from bxapi.routers.sessions import MAX_PREVIEW_CANDIDATE_TARGETS, MAX_PREVIEW_CANDIDATES
 from bxapi.session_manager import MAX_PARTY_SIZE, SessionManager, session_busy, session_unreadable
 from bxapi.settings import Settings
 
 from .conftest import REFEREE_KEY, bearer, problem_without_id, serve
-from .test_characters import two_list_caster
+from .support.adventures import BARROW, BARROW_ID, TRAPPED, barrow_with_guard_room
+from .support.characters import caster_with_door_spells, character_at, roll_characters, two_list_caster
+from .support.sessions import (
+    EAST,
+    ENGAGE,
+    ENTER,
+    NOTE,
+    ROUTE,
+    SEED,
+    TO_BATTLE,
+    WEST,
+    Oracle,
+    database,
+    ok,
+    problem,
+    send,
+    split_handles,
+    start,
+    state,
+    store_characters,
+    unhandled,
+)
 
-BARROW_ID = "builtin-barrow"
-BARROW = builtin_adventures()[BARROW_ID].adventure
-SEED = 4242
-BIG_SEED = 6_118_204_771_930_557
-ENTER = {"command_type": "enter_dungeon", "dungeon_id": "barrow"}
-EAST = {"command_type": "move_party", "direction": "east"}
-WEST = {"command_type": "move_party", "direction": "west"}
 NORTH = {"command_type": "move_party", "direction": "north"}
-ROUTE = [ENTER, EAST, WEST, EAST, WEST]
-NOTE = {"command_type": "record_note", "text": "The referee notes a draught."}
+
+
 JOURNAL = {"command_type": "add_journal_entry", "text": "A line from the referee."}
-ENGAGE = {"command_type": "engage_battle"}
-TO_BATTLE = [ENTER, EAST, EAST, ENGAGE]
-"""Commands that take the test party into a battle with the barrow's goblins, with the test seed."""
-FIGHTING_WITHDRAWAL = {"character_id": "character-0001", "action": "move", "move": "fighting_withdrawal"}
+
 INFO_KEYS = {
     "id",
     "name",
@@ -92,137 +91,16 @@ INFO_KEYS = {
 }
 
 
-def roll_characters() -> list[Character]:
-    stream = RngStreams(master_seed=8).get(CHARACTER_CREATION_STREAM)
-    return [
-        create_character(
-            name=name, class_id=class_id, alignment=Alignment.LAWFUL, ruleset=Ruleset(), stream=stream
-        ).character
-        for name, class_id in (("Ash", "fighter"), ("Bree", "cleric"))
-    ]
-
-
-def database(client: TestClient) -> Database:
-    """Return the database of a test client's application."""
-    assert isinstance(client.app, FastAPI)
-    return client.app.state.db
-
-
 def manager(client: TestClient) -> SessionManager:
     """Return the session manager of a test client's application."""
     assert isinstance(client.app, FastAPI)
     return client.app.state.sessions
 
 
-def store_characters(referee: TestClient) -> list[str]:
-    """Import the test characters through the API with a referee key, and return their ids, Ash first."""
-    imported = [ok(referee.post("/v1/characters/import", json=made.to_document()), 201) for made in roll_characters()]
-    return [character["id"] for character in imported]
-
-
 def create_characters(client: TestClient) -> list[str]:
     """Create two characters through the API, with dice the server rolls, and return their ids."""
     body = {"class_id": "fighter", "alignment": "lawful"}
     return [ok(client.post("/v1/characters", json=body | {"name": name}), 201)["id"] for name in ("Cato", "Dara")]
-
-
-class Oracle:
-    """An osrlib session that plays the game the server plays, with the outcomes the API returns."""
-
-    def __init__(
-        self,
-        members: list[Character],
-        *,
-        seed: int = SEED,
-        ruleset: Ruleset | None = None,
-        adventure: Adventure = BARROW,
-    ) -> None:
-        self.game = GameSession.new(Party(members=members), adventure, seed=seed, ruleset=ruleset)
-        self.game.register_listener(Interpreter(self.game))
-        self.revision = 0
-
-    @classmethod
-    def loaded(cls, document: dict[str, Any]) -> Oracle:
-        """Return an oracle that continues from a save document with one `Interpreter`, as a restored session does."""
-        oracle = cls(roll_characters())
-        oracle.game = load_game(copy.deepcopy(document))
-        oracle.game.register_listener(Interpreter(oracle.game))
-        return oracle
-
-    def execute(self, command: dict[str, Any], visibility: Visibility = Visibility.PLAYER) -> dict[str, Any]:
-        parsed = parse_command(command)
-        assert parsed is not None
-        result = self.game.execute(parsed)
-        self.revision += result.accepted
-        shown = visible(result.events, visibility)
-        return {
-            "accepted": result.accepted,
-            "rejections": [rejection.model_dump(mode="json") for rejection in result.rejections],
-            "events": [event.model_dump(mode="json") for event in shown],
-            "messages": [format_message(event) for event in shown],
-            "mode": self.game.mode.value,
-            "ended": self.game.mode.terminal,
-            "revision": self.revision,
-        }
-
-    def view(self, visibility: Visibility = Visibility.PLAYER) -> dict[str, Any]:
-        return self.game.view(visibility).model_dump(mode="json")
-
-    def log(self, visibility: Visibility = Visibility.PLAYER) -> list[Event]:
-        return visible([event for event in self.game.event_log if isinstance(event, Event)], visibility)
-
-
-def visible(events: Iterable[Event], visibility: Visibility) -> list[Event]:
-    """Return the events a caller with `visibility` gets: every event for a referee, and osrlib's player copy of each
-    player event for a player."""
-    if visibility is Visibility.REFEREE:
-        return list(events)
-    return [copy for event in events if (copy := player_copy(event)) is not None]
-
-
-def ok(response: Any, status: int = 200) -> Any:
-    assert response.status_code == status, response.text
-    return None if status == 204 else response.json()
-
-
-def problem(response: Any, status: int, code: str) -> dict[str, Any]:
-    assert response.status_code == status, response.text
-    assert response.headers["content-type"] == "application/problem+json"
-    body = response.json()
-    assert body["code"] == code
-    return body
-
-
-def start(client: TestClient, **fields: Any) -> dict[str, Any]:
-    """Start a barrow session from a party document with the test seed."""
-    body = {"adventure_id": BARROW_ID, "party_document": party_to_document(roll_characters()), "seed": SEED} | fields
-    return ok(client.post("/v1/sessions", json={key: value for key, value in body.items() if value is not None}), 201)
-
-
-def send(client: TestClient, session_id: str, command: dict[str, Any], **params: Any) -> dict[str, Any]:
-    return ok(client.post(f"/v1/sessions/{session_id}/commands", json=command, params=params))
-
-
-def split_handles(referee: dict[str, Any]) -> tuple[dict[str, Any], set[str]]:
-    """Return a referee view without `feature_handles`, and the feature references that have a handle.
-
-    The server gives each session a random handle key, so its handles differ from the handles of an
-    oracle that starts with the same seed. Everything else in the two views is equal.
-    """
-    rest = {key: value for key, value in referee.items() if key != "feature_handles"}
-    handles = referee["feature_handles"]
-    assert all(handle.startswith("feature:") for handle in handles.values())
-    assert len(set(handles.values())) == len(handles)
-    return rest, set(handles)
-
-
-def state(client: TestClient, session_id: str) -> dict[str, Any]:
-    """Return what a refused request must leave as it was."""
-    return {
-        "info": ok(client.get(f"/v1/sessions/{session_id}")),
-        "view": ok(client.get(f"/v1/sessions/{session_id}/view")),
-        "events": ok(client.get(f"/v1/sessions/{session_id}/events", params={"limit": 500}))["total"],
-    }
 
 
 # Starting sessions
@@ -498,20 +376,6 @@ def test_a_referee_sets_whether_a_member_carries_treasure(player: TestClient, re
     assert [rejection["code"] for rejection in refused["rejections"]] == ["session.command.unknown_member"]
 
 
-def barrow_with_guard_room(**changes: Any) -> Adventure:
-    """Return the barrow with fields of its guard room, the area two steps east of the entrance, changed."""
-    dungeon = BARROW.dungeons[0]
-    level = dungeon.levels[0]
-    guard_room, *others = level.areas
-    areas = (guard_room.model_copy(update=changes), *others)
-    levels = (level.model_copy(update={"areas": areas}), *dungeon.levels[1:])
-    return BARROW.model_copy(update={"dungeons": (dungeon.model_copy(update={"levels": levels}),)})
-
-
-TRAPPED = barrow_with_guard_room(
-    encounter=None, trap=TrapSpec(kind="room", trigger="enter", effect=TrapEffect(damage_dice="1d2"))
-)
-"""The barrow with a room trap and no goblins in its guard room."""
 DISARM = {
     "command_type": "set_trap_state",
     "dungeon_id": "barrow",
@@ -673,7 +537,7 @@ SET_GROUP_MORALE = {"command_type": "set_group_morale", "group_id": "group-0001"
 
 
 @pytest.mark.parametrize("command", [GRANT_VALUABLE, SET_GROUP_MORALE])
-def test_a_player_cannot_send_the_referee_commands_of_osrlib_2_19(
+def test_a_player_cannot_grant_valuables_or_set_group_morale(
     player: TestClient, referee: TestClient, command: Any
 ) -> None:
     session_id = start(referee)["id"]
@@ -738,823 +602,6 @@ def test_the_openapi_document_describes_every_command_and_event(client: TestClie
     events = schemas["CommandOutcome"]["properties"]["events"]["items"]
     assert len(events["oneOf"]) > 50 and events["discriminator"]["propertyName"] == "event_type"
     assert operation["operationId"] == "send_command"
-
-
-# Adding members
-
-
-def add_member(client: TestClient, session_id: str, character_id: str, **params: Any) -> Any:
-    return client.post(f"/v1/sessions/{session_id}/members", json={"character_id": character_id}, params=params)
-
-
-def stored_character(client: TestClient, character_id: str) -> Character:
-    """Return the character that the database of a test client's application stores for the client `game`."""
-    row = database(client).get_character("game", character_id)
-    assert row is not None
-    return Character.from_document(row.document)
-
-
-def test_a_stored_character_joins_the_party_as_osrlibs_add_member_does(player: TestClient, referee: TestClient) -> None:
-    ash, bree = store_characters(referee)
-    session = ok(player.post("/v1/sessions", json={"adventure_id": BARROW_ID, "character_ids": [ash]}), 201)
-    stored = ok(referee.get(f"/v1/characters/{bree}"))
-    oracle = Oracle([stored_character(referee, ash)])
-    expected = oracle.execute(
-        {"command_type": "add_member", "character": stored_character(referee, bree).model_dump(mode="json")}
-    )
-
-    outcome = ok(add_member(referee, session["id"], bree, expected_revision=0))
-
-    assert outcome == expected
-    assert outcome["accepted"] and outcome["revision"] == 1
-    joined = outcome["events"][0]
-    assert (joined["event_type"], joined["character_id"], joined["name"]) == ("member_added", "character-0002", "Bree")
-    party = ok(player.get(f"/v1/sessions/{session['id']}/view"))["party"]
-    assert [(member["id"], member["name"]) for member in party] == [
-        ("character-0001", "Ash"),
-        ("character-0002", "Bree"),
-    ]
-    assert ok(player.get(f"/v1/sessions/{session['id']}"))["revision"] == 1
-    assert ok(referee.get(f"/v1/characters/{bree}")) == stored
-
-    # The stored character stays stored, so a second request adds a second copy with its own id.
-    again = ok(add_member(referee, session["id"], bree, include="view", visibility="referee"))
-    assert (again["events"][0]["character_id"], again["revision"]) == ("character-0003", 2)
-    assert [member["id"] for member in again["view"]["party"]] == ["character-0001", "character-0002", "character-0003"]
-
-
-def test_a_player_cant_add_a_member(player: TestClient, referee: TestClient) -> None:
-    ash, bree = store_characters(referee)
-    session = ok(player.post("/v1/sessions", json={"adventure_id": BARROW_ID, "character_ids": [ash]}), 201)
-    before = state(player, session["id"])
-    problem(add_member(player, session["id"], bree), 403, "referee_required")
-    assert state(player, session["id"]) == before
-
-
-@pytest.mark.parametrize("whose", ["unknown", "other"])
-def test_a_character_the_client_doesnt_store_is_not_found(referee: TestClient, other: TestClient, whose: str) -> None:
-    session = start(referee)
-    if whose == "other":
-        character_id = store_characters(other)[0]
-    else:
-        character_id = "chr_5mJq0nY2bXr8TzW4cH1eKd"
-    before = state(referee, session["id"])
-    refused = problem(add_member(referee, session["id"], character_id), 404, "not_found")
-    assert (refused["resource"], refused["id"]) == ("character", character_id)
-    assert state(referee, session["id"]) == before
-
-
-def test_adding_a_member_to_an_unknown_session_is_not_found(referee: TestClient, other: TestClient) -> None:
-    ash, _ = store_characters(referee)
-    session = start(other)
-    refused = problem(add_member(referee, session["id"], ash), 404, "not_found")
-    assert (refused["resource"], refused["id"]) == ("session", session["id"])
-
-
-def test_adding_a_member_at_a_stale_revision_is_a_conflict(referee: TestClient) -> None:
-    ash, _ = store_characters(referee)
-    session = start(referee)
-    send(referee, session["id"], ENTER)
-    before = state(referee, session["id"])
-    refused = problem(add_member(referee, session["id"], ash, expected_revision=0), 409, "revision_conflict")
-    assert refused["revision"] == 1
-    assert state(referee, session["id"]) == before
-
-
-def test_adding_a_member_again_with_the_same_idempotency_key_replays_the_outcome(referee: TestClient) -> None:
-    ash, _ = store_characters(referee)
-    session = start(referee)
-    path = f"/v1/sessions/{session['id']}/members"
-    key = {"Idempotency-Key": "add-ash-1"}
-    first = referee.post(path, json={"character_id": ash}, headers=key)
-    again = referee.post(path, json={"character_id": ash}, headers=key)
-    assert first.status_code == again.status_code == 200
-    assert again.json() == first.json()
-    assert again.headers["idempotent-replayed"] == "true"
-    party = ok(referee.get(f"/v1/sessions/{session['id']}/view"))["party"]
-    assert len(party) == 3
-    assert ok(referee.get(f"/v1/sessions/{session['id']}"))["revision"] == 1
-
-
-def test_a_character_osrlib_refuses_to_add_is_a_rejection(referee: TestClient) -> None:
-    dead: dict[str, Any] = roll_characters()[0].to_document()
-    dead["payload"]["conditions"] = [{"condition": "dead", "effect_id": None}]
-    ghost = ok(referee.post("/v1/characters/import", json=dead), 201)["id"]
-    ash, _ = store_characters(referee)
-    session = start(referee)
-    before = state(referee, session["id"])
-
-    refused = ok(add_member(referee, session["id"], ghost))
-    assert (refused["accepted"], refused["revision"], refused["events"]) == (False, 0, [])
-    assert refused["rejections"] == [{"code": "party.add.under_effects", "params": {"name": "Ash"}}]
-    assert state(referee, session["id"]) == before
-
-    for command in TO_BATTLE:
-        send(referee, session["id"], command)
-    in_battle = ok(add_member(referee, session["id"], ash))
-    assert (in_battle["accepted"], in_battle["mode"]) == (False, "battle")
-    assert [rejection["code"] for rejection in in_battle["rejections"]] == ["session.command.wrong_mode"]
-
-
-def test_a_stored_character_osrlib_refuses_to_load_is_content_invalid(
-    referee: TestClient, keyed_settings: Settings
-) -> None:
-    ash, _ = store_characters(referee)
-    session = start(referee)
-    # An earlier osrlib accepted a class that casts from two lists, so a database can have such a character.
-    with sqlite3.connect(keyed_settings.database) as connection:
-        connection.execute("UPDATE characters SET document = ? WHERE id = ?", (json.dumps(two_list_caster()), ash))
-    before = state(referee, session["id"])
-    refused = problem(add_member(referee, session["id"], ash), 422, "content_invalid")
-    assert "at most one divine_magic or arcane_magic" in refused["detail"]
-    assert state(referee, session["id"]) == before
-
-
-@pytest.mark.parametrize("route", ["members", "commands"])
-def test_a_full_party_refuses_another_member(referee: TestClient, route: str) -> None:
-    ash, bree = store_characters(referee)
-    body = {"adventure_id": BARROW_ID, "character_ids": [ash] * (MAX_PARTY_SIZE - 1)}
-    session_id = ok(referee.post("/v1/sessions", json=body), 201)["id"]
-
-    def join() -> Any:
-        if route == "members":
-            return add_member(referee, session_id, bree)
-        character = stored_character(referee, bree).model_dump(mode="json")
-        return referee.post(
-            f"/v1/sessions/{session_id}/commands", json={"command_type": "add_member", "character": character}
-        )
-
-    assert ok(join())["accepted"]
-    assert len(ok(referee.get(f"/v1/sessions/{session_id}/view"))["party"]) == MAX_PARTY_SIZE
-    before = state(referee, session_id)
-    refused = problem(join(), 422, "party_invalid")
-    assert str(MAX_PARTY_SIZE) in refused["detail"]
-    assert state(referee, session_id) == before
-
-
-def test_the_party_size_check_comes_before_osrlibs_mode_check(referee: TestClient) -> None:
-    ash, _ = store_characters(referee)
-    body = {"adventure_id": BARROW_ID, "character_ids": [ash] * MAX_PARTY_SIZE, "seed": SEED}
-    session_id = ok(referee.post("/v1/sessions", json=body), 201)["id"]
-    for command in TO_BATTLE:
-        send(referee, session_id, command)
-    assert ok(referee.get(f"/v1/sessions/{session_id}"))["mode"] == "battle"
-    before = state(referee, session_id)
-    problem(add_member(referee, session_id, ash), 422, "party_invalid")
-    assert state(referee, session_id) == before
-
-
-def preview(client: TestClient, session_id: str, declarations: list[dict[str, Any]]) -> Any:
-    return client.post(f"/v1/sessions/{session_id}/battle-round/preview", json={"declarations": declarations})
-
-
-def test_a_preview_is_osrlibs_and_changes_nothing(player: TestClient, referee: TestClient) -> None:
-    session = start(referee)
-    oracle = Oracle(roll_characters())
-    for command in TO_BATTLE:
-        send(player, session["id"], command)
-        oracle.execute(command)
-    declarers = ok(player.get(f"/v1/sessions/{session['id']}/view"))["encounter"]["declarers"]
-    before = state(player, session["id"])
-    plans = [
-        [],
-        [{"character_id": declarers[0], "action": "attack", "target_group_id": "group-0001"}],
-        [
-            {"character_id": member, "action": "attack", "move": "close", "target_group_id": "group-0001"}
-            for member in declarers
-        ],
-    ]
-    for plan in plans:
-        expected = preview_battle_round(oracle.game, [BattleDeclaration.model_validate(entry) for entry in plan])
-        assert ok(preview(player, session["id"], plan)) == expected.model_dump(mode="json")
-    assert state(player, session["id"]) == before
-    # The preview takes no random number, so the round plays as it does in a session that never previewed.
-    attack = {"command_type": "resolve_battle_round", "declarations": plans[2]}
-    assert send(player, session["id"], attack) == oracle.execute(attack)
-
-
-def test_a_preview_attributes_each_rejection_to_its_member(player: TestClient, referee: TestClient) -> None:
-    session = start(referee)
-    for command in TO_BATTLE:
-        send(player, session["id"], command)
-    first, second = ok(player.get(f"/v1/sessions/{session['id']}/view"))["encounter"]["declarers"]
-    plan = [
-        {"character_id": first, "action": "hold"},
-        {"character_id": second, "action": "attack", "target_group_id": "group-0001"},
-    ]
-    rejections = ok(preview(player, session["id"], plan))["rejections"]
-    assert rejections[first] == []
-    assert [rejection["code"] for rejection in rejections[second]] == ["combat.attack.out_of_reach"]
-    assert rejections[second][0]["params"]["character"] == second
-    # The refused round names the member too, so a client can attribute it without a preview.
-    refused = send(player, session["id"], {"command_type": "resolve_battle_round", "declarations": plan})
-    assert refused["accepted"] is False
-    assert [rejection["params"]["character"] for rejection in refused["rejections"]] == [second]
-
-
-def test_a_preview_outside_a_battle_is_409(player: TestClient, referee: TestClient) -> None:
-    session = start(referee)
-    found = problem(preview(player, session["id"], []), 409, "wrong_mode")
-    assert found["mode"] == "town"
-    assert found["required_mode"] == "battle"
-
-
-@pytest.mark.parametrize(
-    "plan",
-    [
-        [{"character_id": "character-0099", "action": "hold"}],
-        [{"character_id": "character-0001", "action": "hold"}, {"character_id": "character-0001", "action": "hold"}],
-    ],
-)
-def test_a_preview_of_a_member_who_cannot_declare_is_422(
-    player: TestClient, referee: TestClient, plan: list[dict[str, Any]]
-) -> None:
-    session = start(referee)
-    for command in TO_BATTLE:
-        send(player, session["id"], command)
-    problem(preview(player, session["id"], plan), 422, "declaration_invalid")
-
-
-def candidate(member: str, target_ids: list[str], **declaration: Any) -> dict[str, Any]:
-    """Return a `BattleCandidate` body that judges an `attack` by a member at group ids."""
-    return {
-        "declaration": {"character_id": member, "action": "attack"} | declaration,
-        "target_field": "target_group_id",
-        "target_ids": target_ids,
-    }
-
-
-def test_a_preview_judges_each_candidate_at_each_target(player: TestClient, referee: TestClient) -> None:
-    session = start(referee)
-    oracle = Oracle(roll_characters())
-    for command in TO_BATTLE:
-        send(player, session["id"], command)
-        oracle.execute(command)
-    first, second = ok(player.get(f"/v1/sessions/{session['id']}/view"))["encounter"]["declarers"]
-    plan = [{"character_id": second, "action": "hold"}]
-    candidates = [
-        candidate(first, ["group-0001", "group-0009"], move="close"),
-        candidate(second, ["group-0001"]),
-    ]
-    body = {"declarations": plan, "candidates": candidates}
-    found = ok(player.post(f"/v1/sessions/{session['id']}/battle-round/preview", json=body))
-    expected = preview_battle_round(
-        oracle.game,
-        [BattleDeclaration.model_validate(entry) for entry in plan],
-        [BattleCandidate.model_validate(entry) for entry in candidates],
-    )
-    assert found == expected.model_dump(mode="json")
-    closing, standing = found["candidates"]
-    assert closing["rejections"]["group-0001"] == []
-    assert [rejection["code"] for rejection in closing["rejections"]["group-0009"]] == [
-        "battle.declaration.unknown_group"
-    ]
-    assert closing["attack_kinds"] == {"group-0001": "melee"}
-    # The candidate takes the place of the member's planned `hold`, so the plan's own rejections don't change.
-    assert [rejection["code"] for rejection in standing["rejections"]["group-0001"]] == ["combat.attack.out_of_reach"]
-    assert found["rejections"] == {second: []}
-
-
-def test_a_missile_candidate_is_judged_at_each_target_without_the_target_count(
-    player: TestClient, referee: TestClient
-) -> None:
-    # osrlib 2.13.0 judged each target as the declaration's only target, so a caster with 3 missiles got
-    # magic.cast.target_count at every target. osrlib 2.14.0 judges whether each target can take a missile.
-    level = load_classes().get("magic_user").row(6)
-    wren = Character(
-        name="Wren",
-        class_id="magic_user",
-        race="human",
-        level=6,
-        xp=level.xp,
-        scores=dict.fromkeys(AbilityScore, 10),
-        alignment=Alignment.LAWFUL,
-        max_hp=20,
-        current_hp=20,
-        spell_book=("magic_missile",),
-        memorized_spells=(MemorizedSpell(spell_id="magic_missile"),),
-    )
-    session_id = start(referee, party_document=party_to_document([*roll_characters(), wren]))["id"]
-    for command in TO_BATTLE[:3]:
-        assert send(player, session_id, command)["accepted"]
-    if ok(player.get(f"/v1/sessions/{session_id}"))["mode"] == "encounter":
-        assert send(player, session_id, ENGAGE)["accepted"]
-    battle = ok(player.get(f"/v1/sessions/{session_id}/view"))
-    caster = battle["party"][2]
-    assert caster["missile_counts"] == {"magic_missile": 3} and caster["id"] in battle["encounter"]["declarers"]
-    monsters = [member["id"] for member in battle["encounter"]["groups"][0]["members"]]
-    cast = {"character_id": caster["id"], "action": "cast", "spell_id": "magic_missile", "spell_mode": "missiles"}
-    plan = [{"character_id": member, "action": "hold"} for member in battle["encounter"]["declarers"][:2]]
-    body = {
-        "declarations": [*plan, cast | {"targets": monsters[:1]}],
-        "candidates": [{"declaration": cast, "target_field": "targets", "target_ids": [*monsters, "monster-0999"]}],
-    }
-    found = ok(player.post(f"/v1/sessions/{session_id}/battle-round/preview", json=body))
-    [judgement] = found["candidates"]
-    assert {target: judgement["rejections"][target] for target in monsters} == dict.fromkeys(monsters, [])
-    assert [rejection["code"] for rejection in judgement["rejections"]["monster-0999"]] == ["magic.cast.unknown_target"]
-    # The plan still refuses a declaration with fewer targets than the caster has missiles.
-    [count] = found["rejections"][caster["id"]]
-    assert (count["code"], count["params"]["expected"], count["params"]["supplied"]) == (
-        "magic.cast.target_count",
-        3,
-        1,
-    )
-
-
-def test_a_preview_without_candidates_is_unchanged(player: TestClient, referee: TestClient) -> None:
-    session = start(referee)
-    for command in TO_BATTLE:
-        send(player, session["id"], command)
-    plan = [{"character_id": "character-0001", "action": "attack", "target_group_id": "group-0001"}]
-    without = ok(preview(player, session["id"], plan))
-    assert without["candidates"] == []
-    empty = {"declarations": plan, "candidates": []}
-    assert ok(player.post(f"/v1/sessions/{session['id']}/battle-round/preview", json=empty)) == without
-
-
-@pytest.mark.parametrize(
-    ("candidates", "message"),
-    [
-        (
-            [candidate("character-0001", ["group-0001"]), candidate("character-0099", ["group-0001"])],
-            "candidate 1 for 'character-0099' names a member who isn't one of this round's declarers",
-        ),
-        (
-            [candidate("character-0001", ["group-0001"], target_group_id="group-0001")],
-            "candidate 0 for 'character-0001' already sets target_group_id",
-        ),
-        (
-            [
-                {
-                    "declaration": {"character_id": "character-0002", "action": "use_item", "targets": ["a"]},
-                    "target_field": "targets",
-                    "target_ids": ["character-0001"],
-                }
-            ],
-            "candidate 0 for 'character-0002' already sets targets",
-        ),
-        (
-            [candidate("character-0001", ["group-0001", "group-0001"])],
-            "candidate 0 for 'character-0001' repeats the target id 'group-0001'",
-        ),
-        (
-            [{**candidate("character-0001", ["group-0001"]), "declaration": FIGHTING_WITHDRAWAL}],
-            "candidate 0 for 'character-0001' makes a fighting_withdrawal, which can't be a candidate",
-        ),
-        (
-            [
-                {
-                    **candidate("character-0001", ["group-0001"]),
-                    "declaration": {"character_id": "character-0001", "action": "move", "move": "retreat"},
-                }
-            ],
-            "candidate 0 for 'character-0001' makes a retreat, which can't be a candidate",
-        ),
-    ],
-)
-def test_a_malformed_candidate_is_422(
-    player: TestClient, referee: TestClient, candidates: list[dict[str, Any]], message: str
-) -> None:
-    session = start(referee)
-    for command in TO_BATTLE:
-        send(player, session["id"], command)
-    body = {"declarations": [], "candidates": candidates}
-    response = player.post(f"/v1/sessions/{session['id']}/battle-round/preview", json=body)
-    found = problem(response, 422, "declaration_invalid")
-    assert found["detail"] == f"osrlib can't judge the request: {message}"
-
-
-@pytest.mark.parametrize(
-    ("candidates", "error_type", "message"),
-    [
-        # One candidate more than the limit.
-        (
-            [candidate("character-0001", ["group-0001"])] * (MAX_PREVIEW_CANDIDATES + 1),
-            "too_long",
-            "List should have at most 64 items after validation, not 65",
-        ),
-        # One candidate and target pair more than the limit, over fewer candidates than the limit.
-        (
-            [candidate("character-0001", [f"group-{index:04}" for index in range(MAX_PREVIEW_CANDIDATE_TARGETS // 4)])]
-            * 4
-            + [candidate("character-0002", ["group-0001"])],
-            "value_error",
-            "Value error, the candidates list 257 target ids in all, and a preview judges at most 256",
-        ),
-    ],
-)
-def test_a_preview_over_a_candidate_limit_is_a_validation_error(
-    referee: TestClient, candidates: list[dict[str, Any]], error_type: str, message: str
-) -> None:
-    session = start(referee)
-    for command in TO_BATTLE:
-        send(referee, session["id"], command)
-    body = {"declarations": [], "candidates": candidates}
-    response = referee.post(f"/v1/sessions/{session['id']}/battle-round/preview", json=body)
-    found = problem(response, 422, "validation_error")
-    assert found["errors"] == [{"loc": ["body", "candidates"], "msg": message, "type": error_type}]
-
-
-def test_a_preview_at_the_candidate_limits_is_judged(player: TestClient, referee: TestClient) -> None:
-    session = start(referee)
-    for command in TO_BATTLE:
-        send(player, session["id"], command)
-    per_candidate = MAX_PREVIEW_CANDIDATE_TARGETS // MAX_PREVIEW_CANDIDATES
-    candidates = [
-        candidate(
-            f"character-000{1 + index % 2}",
-            [f"group-{index * per_candidate + offset:04}" for offset in range(per_candidate)],
-        )
-        for index in range(MAX_PREVIEW_CANDIDATES)
-    ]
-    body = {"declarations": [], "candidates": candidates}
-    found = ok(player.post(f"/v1/sessions/{session['id']}/battle-round/preview", json=body))
-    assert sum(len(judgement["rejections"]) for judgement in found["candidates"]) == MAX_PREVIEW_CANDIDATE_TARGETS
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        {"declarations": [{"character_id": "character-0001", "action": "hold"}] * (MAX_PARTY_SIZE + 1)},
-        {"declarations": [], "candidates": [{"target_field": "target_group_id", "target_ids": []}]},
-        {"declarations": [], "candidates": [candidate("character-0001", []) | {"target_field": "area"}]},
-        {"declarations": [], "expected_revision": 3},
-        {"declarations": [{"character_id": "character-0001", "action": "dance"}]},
-        {},
-        {"declarations": "hold"},
-        {"declarations": {"character-0001": "hold"}},
-        {"declarations": [{"character_id": 1, "action": "hold"}]},
-        {"declarations": [], "candidates": {}},
-        {"declarations": [], "candidates": [{"declaration": 5, "target_field": "targets", "target_ids": ["x"]}]},
-        {"declarations": [], "candidates": [candidate("character-0001", []) | {"target_ids": "group-1"}]},
-        {"declarations": [], "candidates": [candidate("character-0001", []) | {"target_ids": [1, 2]}]},
-        {"declarations": [], "candidates": [candidate("character-0001", []) | {"target_field": None}]},
-    ],
-)
-def test_a_malformed_preview_is_a_validation_error(referee: TestClient, body: dict[str, Any]) -> None:
-    session = start(referee)
-    response = referee.post(f"/v1/sessions/{session['id']}/battle-round/preview", json=body)
-    problem(response, 422, "validation_error")
-
-
-# Session rules
-
-
-def bundled_spell(source_id: str, spell_id: str, name: str) -> SpellTemplate:
-    """Return a copy of a built-in spell under a new id and name, as an adventure bundles one."""
-    return load_spells().get(source_id).model_copy(update={"id": spell_id, "name": name})
-
-
-GLIMMER = bundled_spell("magic_missile", "glimmer", "Glimmer")
-BALM = bundled_spell("cure_light_wounds", "balm", "Balm")
-WITCH = load_classes().get("magic_user").model_copy(update={"id": "witch", "name": "Witch"})
-
-
-def start_with_custom_content(referee: TestClient) -> tuple[str, ClassDefinition]:
-    """Start a session whose adventure bundles two spells, with a witch who has one of them in her book.
-
-    Returns the session's id and the definition of the witch's class.
-    """
-    adventure = BARROW.model_copy(update={"spells": (GLIMMER, BALM)})
-    uploaded = ok(referee.post("/v1/adventures", json=adventure_document(adventure)), 201)
-    hex_the_witch = create_character(
-        name="Hex",
-        class_id=WITCH.id,
-        custom_class=WITCH,
-        alignment=Alignment.NEUTRAL,
-        ruleset=Ruleset(),
-        stream=RngStreams(master_seed=8).get(CHARACTER_CREATION_STREAM),
-        spell_catalog=load_spells().model_copy(update={"spells": (*load_spells().spells, GLIMMER)}),
-        starting_spell_ids=[GLIMMER.id],
-    ).character
-    party = party_to_document([*roll_characters(), hex_the_witch])
-    session = start(referee, adventure_id=uploaded["id"], party_document=party)
-    return session["id"], hex_the_witch.definition
-
-
-def test_a_session_serves_the_spells_its_player_view_names(player: TestClient, referee: TestClient) -> None:
-    session_id, _ = start_with_custom_content(referee)
-    names = ok(player.get(f"/v1/sessions/{session_id}/view"))["spell_names"]
-    assert names == {GLIMMER.id: GLIMMER.name}
-    for caller in (player, referee):
-        served = ok(caller.get(f"/v1/sessions/{session_id}/rules/spells/{GLIMMER.id}"))
-        assert served == GLIMMER.model_dump(mode="json")
-    problem(player.get(f"/v1/rules/spells/{GLIMMER.id}"), 404, "not_found")
-    # A spell the view doesn't name gets the same answer whether the adventure bundles it, osrlib has it, or neither.
-    answers = []
-    for spell_id in (BALM.id, "fire_ball", "no_such_spell"):
-        for caller in (player, referee):
-            found = problem(caller.get(f"/v1/sessions/{session_id}/rules/spells/{spell_id}"), 404, "not_found")
-            assert (found["resource"], found["id"]) == ("spell", spell_id)
-            answers.append(found["detail"].replace(spell_id, "<id>"))
-    assert len(set(answers)) == 1
-
-
-def test_a_session_serves_a_bundled_spell_once_a_member_could_prepare_it(
-    player: TestClient, referee: TestClient
-) -> None:
-    session_id, _ = start_with_custom_content(referee)
-    path = f"/v1/sessions/{session_id}/rules/spells/{BALM.id}"
-    before = ok(player.get(f"/v1/sessions/{session_id}/view"))
-    cleric = next(member for member in before["party"] if member["class_id"] == "cleric")
-    assert cleric["preparable_spells"] == [] and BALM.id not in before["spell_names"]
-    problem(player.get(path), 404, "not_found")
-    # A cleric gets a first spell slot at 2nd level, and osrlib then lists the spells the cleric could prepare.
-    award = {"command_type": "award_xp", "character_id": cleric["id"], "amount": 2500}
-    assert send(referee, session_id, award)["accepted"]
-    after = ok(player.get(f"/v1/sessions/{session_id}/view"))
-    cleric = next(member for member in after["party"] if member["class_id"] == "cleric")
-    assert cleric["level"] == 2 and BALM.id in cleric["preparable_spells"]
-    assert after["spell_names"][BALM.id] == BALM.name and after["spell_levels"][BALM.id] == BALM.level
-    assert set(cleric["preparable_spells"]) <= set(after["spell_names"])
-    for caller in (player, referee):
-        assert ok(caller.get(path)) == BALM.model_dump(mode="json")
-    for spell_id in cleric["preparable_spells"]:
-        ok(player.get(f"/v1/sessions/{session_id}/rules/spells/{spell_id}"))
-
-
-def test_a_session_serves_the_classes_of_its_party(player: TestClient, referee: TestClient) -> None:
-    session_id, witch = start_with_custom_content(referee)
-    party = ok(player.get(f"/v1/sessions/{session_id}/view"))["party"]
-    assert [member["class_id"] for member in party] == ["fighter", "cleric", WITCH.id]
-    path = f"/v1/sessions/{session_id}/rules/classes"
-    assert ok(player.get(f"{path}/{WITCH.id}")) == witch.model_dump(mode="json")
-    assert ok(player.get(f"{path}/{WITCH.id}"))["name"] == party[2]["class_name"]
-    assert ok(player.get(f"{path}/cleric")) == ok(player.get("/v1/rules/classes/cleric"))
-    problem(player.get(f"/v1/rules/classes/{WITCH.id}"), 404, "not_found")
-    for class_id in ("thief", "no_such_class"):
-        found = problem(referee.get(f"{path}/{class_id}"), 404, "not_found")
-        assert (found["resource"], found["id"]) == ("class", class_id)
-
-
-def test_session_rules_change_nothing(player: TestClient, referee: TestClient) -> None:
-    session_id, _ = start_with_custom_content(referee)
-    before = state(player, session_id)
-    ok(player.get(f"/v1/sessions/{session_id}/rules/spells/{GLIMMER.id}"))
-    ok(player.get(f"/v1/sessions/{session_id}/rules/classes/{WITCH.id}"))
-    assert state(player, session_id) == before
-
-
-# Views and events
-
-
-def test_the_views_equal_osrlib_and_the_referee_view_is_for_referees(player: TestClient, referee: TestClient) -> None:
-    session = start(referee)
-    oracle = Oracle(roll_characters())
-    for command in ROUTE:
-        send(player, session["id"], command)
-        oracle.execute(command)
-        assert ok(player.get(f"/v1/sessions/{session['id']}/view")) == oracle.view()
-    problem(player.get(f"/v1/sessions/{session['id']}/referee-view"), 403, "referee_required")
-    assert split_handles(ok(referee.get(f"/v1/sessions/{session['id']}/referee-view"))) == split_handles(
-        oracle.view(Visibility.REFEREE)
-    )
-
-
-def test_the_event_log_pages_by_visibility(player: TestClient, referee: TestClient) -> None:
-    session = start(referee)
-    path = f"/v1/sessions/{session['id']}/events"
-    assert ok(player.get(path)) == {"events": [], "messages": [], "next_after": 0, "total": 0}
-    oracle = Oracle(roll_characters())
-    for command in [*ROUTE, NOTE, EAST, NOTE]:
-        send(referee, session["id"], command)
-        oracle.execute(command)
-    shown, everything = oracle.log(), oracle.log(Visibility.REFEREE)
-    assert len(everything) > len(shown) > 4
-
-    def page(client: TestClient, **params: Any) -> dict[str, Any]:
-        return ok(client.get(path, params=params))
-
-    middle = page(player, after=2, limit=3)
-    assert middle == {
-        "events": [event.model_dump(mode="json") for event in shown[2:5]],
-        "messages": [format_message(event) for event in shown[2:5]],
-        "next_after": 5,
-        "total": len(shown),
-    }
-    every = page(referee, visibility="referee", limit=500)
-    assert every["events"] == [event.model_dump(mode="json") for event in everything]
-    assert every["messages"] == [format_message(event) for event in everything]
-    assert page(referee, limit=500)["events"] == [event.model_dump(mode="json") for event in shown]
-    end = len(shown)
-    assert page(player, after=end + 10) == {"events": [], "messages": [], "next_after": end + 10, "total": end}
-    problem(player.get(path, params={"visibility": "referee"}), 403, "referee_required")
-    for params in ({"limit": 0}, {"limit": 501}, {"after": -1}):
-        problem(player.get(path, params=params), 422, "validation_error")
-
-
-def test_a_player_never_receives_the_seed_or_a_referee_event(player: TestClient, referee: TestClient) -> None:
-    session = start(referee, seed=BIG_SEED)
-    session_id = session["id"]
-    bodies = []
-    for command in ROUTE:
-        bodies.append(player.post(f"/v1/sessions/{session_id}/commands", json=command).text)
-        send(referee, session_id, NOTE)
-        for path in ("", "/view", "/commands", "/events?limit=500"):
-            bodies.append(player.get(f"/v1/sessions/{session_id}{path}").text)
-    bodies.append(player.get("/v1/sessions").text)
-    assert str(BIG_SEED) not in "\n".join(bodies)
-    log = ok(player.get(f"/v1/sessions/{session_id}/events", params={"limit": 500}))["events"]
-    assert log and all(event["visibility"] == "player" for event in log)
-    assert "master_seed" not in ok(referee.get(f"/v1/sessions/{session_id}/referee-view"))
-
-
-def test_a_player_never_receives_the_keyed_area_records(player: TestClient, referee: TestClient) -> None:
-    # osrlib 2.17.0 saves which keyed areas' monsters the party has met, which area it last entered, and the cell it
-    # entered an encounter's area from. Only the save document has them.
-    session_id = start(referee)["id"]
-    oracle = Oracle(roll_characters())
-    bodies = []
-    saved = ""
-    for command in (ENTER, EAST, EAST, {"command_type": "evade", "drop": "none"}):
-        outcome = send(player, session_id, command, include="view")
-        assert outcome == oracle.execute(command) | {"view": outcome["view"]}
-        bodies.append(json.dumps(outcome))
-        for path in ("", "/view", "/events?limit=500"):
-            bodies.append(player.get(f"/v1/sessions/{session_id}{path}").text)
-        if oracle.game.mode is SessionMode.ENCOUNTER:
-            saved = json.dumps(save_game(oracle.game))
-    evaded = json.loads(bodies[-4])
-    assert evaded["events"][-1]["event_type"] == "party_moved", "precondition: the party evades and moves back"
-    assert evaded["view"]["location"]["position"] == [1, 0]
-    for key in ("keyed_groups", "entry_checked_area", "entered_from"):
-        assert key in saved
-        assert all(key not in body for body in bodies)
-
-
-DOPPELGANGER = (
-    load_monsters()
-    .get("goblin")
-    .model_copy(
-        update={"id": "barrow_doppelganger", "name": "Doppelganger", "family_id": "goblin", "display_name": "goblin"}
-    )
-)
-"""A bundled monster that the players see as a goblin, as osrlib-python issue 511 describes."""
-_GUARDS = BARROW.dungeons[0].levels[0].areas[0].encounter
-assert _GUARDS is not None
-DISGUISED = barrow_with_guard_room(
-    encounter=_GUARDS.model_copy(
-        update={
-            "monsters": (_GUARDS.monsters[0].model_copy(update={"template_id": DOPPELGANGER.id, "count_fixed": 1}),)
-        }
-    )
-).model_copy(update={"monsters": (DOPPELGANGER,)})
-"""The barrow with the doppelganger alone in its guard room."""
-
-
-def slay_the_doppelganger(client: TestClient, session_id: str, oracle: Oracle, **params: Any) -> list[dict[str, Any]]:
-    """Fight the doppelganger with the test seed, which slays it in the first round, and return each outcome."""
-    outcomes = []
-    for command in TO_BATTLE:
-        outcome = send(client, session_id, command, include="view", **params)
-        assert outcome == oracle.execute(command, Visibility(params.get("visibility", "player"))) | {
-            "view": outcome["view"]
-        }
-        outcomes.append(outcome)
-    declarers = outcomes[-1]["view"]["encounter"]["declarers"]
-    attack = {
-        "command_type": "resolve_battle_round",
-        "declarations": [
-            {"character_id": member, "action": "attack", "move": "close", "target_group_id": "group-0001"}
-            for member in declarers
-        ],
-    }
-    outcome = send(client, session_id, attack, **params)
-    assert outcome == oracle.execute(attack, Visibility(params.get("visibility", "player")))
-    return [*outcomes, outcome]
-
-
-def defeat_in(page: dict[str, Any]) -> tuple[dict[str, Any], str]:
-    """Return the one `monster_defeated` event of a command outcome or an event page, and its message."""
-    [index] = [index for index, event in enumerate(page["events"]) if event["event_type"] == "monster_defeated"]
-    return page["events"][index], page["messages"][index]
-
-
-def test_a_player_never_receives_a_disguised_monsters_template(player: TestClient, referee: TestClient) -> None:
-    # osrlib 2.15.0 put the true template in every player's monster_defeated event and in its message.
-    uploaded = ok(referee.post("/v1/adventures", json=adventure_document(DISGUISED)), 201)
-    session_id = start(referee, adventure_id=uploaded["id"])["id"]
-    oracle = Oracle(roll_characters(), adventure=DISGUISED)
-    outcomes = slay_the_doppelganger(player, session_id, oracle)
-    defeated, line = defeat_in(outcomes[-1])
-    assert (defeated["template_id"], defeated["xp"], defeated["family_id"]) == ("", 0, "goblin")
-    assert defeated["group_id"] == "group-0001"
-    assert line == "monster-0001 (goblin) is slain."
-    events = f"/v1/sessions/{session_id}/events"
-    log = ok(player.get(events, params={"limit": 500}))
-    assert defeat_in(log) == (defeated, line)
-    bodies = [json.dumps(outcomes), json.dumps(log), player.get(f"/v1/sessions/{session_id}/view").text]
-    assert "doppelganger" not in "\n".join(bodies).lower()
-
-    # A referee who asks for referee visibility gets the event as osrlib emitted it, on both routes.
-    true_defeat, true_line = defeat_in(ok(referee.get(events, params={"visibility": "referee", "limit": 500})))
-    assert (true_defeat["template_id"], true_defeat["family_id"]) == (DOPPELGANGER.id, "goblin")
-    assert true_defeat["xp"] > 0
-    assert DOPPELGANGER.id in true_line
-    other = start(referee, adventure_id=uploaded["id"])["id"]
-    referee_outcomes = slay_the_doppelganger(
-        referee, other, Oracle(roll_characters(), adventure=DISGUISED), visibility="referee"
-    )
-    assert defeat_in(referee_outcomes[-1]) == (true_defeat, true_line)
-
-
-def without_area_handles(outcome: dict[str, Any]) -> dict[str, Any]:
-    """Return a command outcome with the `area_handle` of each event left out."""
-    return outcome | {"events": [{k: v for k, v in event.items() if k != "area_handle"} for event in outcome["events"]]}
-
-
-def test_a_player_never_receives_a_trapped_areas_id(player: TestClient, referee: TestClient) -> None:
-    # osrlib 2.15.0 put the trapped area's authored id in every player's trap event and in its message.
-    uploaded = ok(referee.post("/v1/adventures", json=adventure_document(TRAPPED)), 201)
-    session_id = start(referee, adventure_id=uploaded["id"])["id"]
-    oracle = Oracle(roll_characters(), adventure=TRAPPED)
-    for command in (ENTER, EAST):
-        assert send(player, session_id, command) == oracle.execute(command)
-    # The test seed springs the trap as the party first walks into the guard room.
-    outcome = send(player, session_id, EAST, include="view")
-    # The server's handle key is random, so its area handles differ from the oracle's.
-    expected = oracle.execute(EAST) | {"view": outcome["view"]}
-    assert without_area_handles(outcome) == without_area_handles(expected)
-    [index] = [index for index, event in enumerate(outcome["events"]) if event["event_type"] == "trap"]
-    sprung, line = outcome["events"][index], outcome["messages"][index]
-    [guard_room] = outcome["view"]["explored"][0]["areas"]
-    assert (sprung["code"], sprung["trap_ref"], sprung["area_handle"]) == (
-        "exploration.trap.sprung",
-        "",
-        guard_room["handle"],
-    )
-    assert guard_room["trap_state"] == "sprung"
-    assert line == "A trap springs on character-0001!"
-    events = f"/v1/sessions/{session_id}/events"
-    log = ok(player.get(events))
-    assert sprung in log["events"]
-    # The view names an area by its id once the party enters it, and so does the location_entered event. No other
-    # event or message names it.
-    assert guard_room["id"] == "guard_room"
-    naming = [
-        (event["event_type"], message)
-        for event, message in zip(log["events"], log["messages"], strict=True)
-        if "guard_room" in json.dumps(event) or "guard_room" in message
-    ]
-    assert naming == [("location_entered", 'The party enters the area "Guard room" (level 1).')]
-    as_referee = ok(referee.get(events, params={"visibility": "referee"}))["events"]
-    [true_trap] = [event for event in as_referee if event["event_type"] == "trap"]
-    assert true_trap == sprung | {"trap_ref": "barrow:1:guard_room"}
-
-
-def test_the_player_copies_keep_the_event_cursor(player: TestClient, referee: TestClient) -> None:
-    uploaded = ok(referee.post("/v1/adventures", json=adventure_document(DISGUISED)), 201)
-    session_id = start(referee, adventure_id=uploaded["id"])["id"]
-    oracle = Oracle(roll_characters(), adventure=DISGUISED)
-    slay_the_doppelganger(player, session_id, oracle)
-    logged = [event for event in oracle.game.event_log if isinstance(event, Event)]
-    # The log has events that the copy changes, and the cursor counts them as a filter on visibility does.
-    filtered = [event for event in logged if event.visibility is Visibility.PLAYER]
-    assert any(player_copy(event) != event for event in filtered)
-    path = f"/v1/sessions/{session_id}/events"
-    starts = range(0, len(filtered) + 4, 4)
-    pages = [ok(player.get(path, params={"after": after, "limit": 4})) for after in starts]
-    assert {page["total"] for page in pages} == {len(filtered)}
-    assert [page["next_after"] for page in pages] == [after + len(filtered[after : after + 4]) for after in starts]
-    assert [event for page in pages for event in page["events"]] == [
-        event.model_dump(mode="json") for event in visible(logged, Visibility.PLAYER)
-    ]
-    assert len(visible(logged, Visibility.PLAYER)) == len(filtered)
-
-
-def test_a_player_gets_only_the_type_and_code_of_an_unknown_event(
-    player: TestClient, referee: TestClient, keyed_settings: Settings
-) -> None:
-    # A newer osrlib can write an event type this osrlib has no class for, and load_game leaves it as a dict.
-    session_id = start(referee)["id"]
-    send(referee, session_id, ENTER)
-    future = {"event_type": "from_the_future", "code": "future.thing.happened"}
-    unknown = [
-        future | {"visibility": "player", "area_id": "lich_crypt"},
-        future | {"visibility": "referee", "area_id": "lich_crypt"},
-        future | {"area_id": "lich_crypt"},
-    ]
-    stored = database(referee).get_session_with_document("game", session_id)
-    assert stored is not None
-    document = copy.deepcopy(stored.document)
-    document["payload"]["event_log"].extend(unknown)
-    with sqlite3.connect(keyed_settings.database) as connection:
-        connection.execute(
-            "UPDATE sessions SET document = ?, revision = revision + 1 WHERE id = ?", (json.dumps(document), session_id)
-        )
-    path = f"/v1/sessions/{session_id}/events"
-    known = ok(player.get(path, params={"limit": 500}))["total"] - 1
-    as_player = ok(player.get(path, params={"after": known}))
-    assert as_player == {
-        "events": [future | {"visibility": "player"}],
-        "messages": ["future.thing.happened"],
-        "next_after": known + 1,
-        "total": known + 1,
-    }
-    everything = ok(referee.get(path, params={"visibility": "referee", "limit": 500}))
-    assert everything["events"][-3:] == unknown
-    assert everything["messages"][-3:] == ["future.thing.happened"] * 3
 
 
 # Durability and concurrency
@@ -1631,9 +678,6 @@ def test_a_request_without_a_key_is_401(keyed_settings: Settings, make_client: C
     anonymous = make_client(keyed_settings)
     problem(anonymous.get("/v1/sessions"), 401, "unauthorized")
     problem(anonymous.post("/v1/sessions/ses_x/commands", json=ENTER), 401, "unauthorized")
-
-
-# Review fixes
 
 
 def test_a_party_has_at_most_twenty_members(referee: TestClient) -> None:
@@ -1932,22 +976,6 @@ def test_a_scroll_of_a_spell_no_class_casts_is_a_rejection(player: TestClient, r
     assert (round_outcome["accepted"], round_outcome["rejections"]) == (False, [in_battle])
 
 
-def character_at(name: str, class_id: str, level: int) -> Character:
-    """Return a character of `level` with scores of 10 and 400 hit points, so nobody falls by chance."""
-    definition = load_classes().get(class_id)
-    return Character(
-        name=name,
-        class_id=class_id,
-        race=definition.race,
-        level=level,
-        xp=definition.row(level).xp,
-        scores=dict.fromkeys(AbilityScore, 10),
-        alignment=Alignment.LAWFUL,
-        max_hp=400,
-        current_hp=400,
-    )
-
-
 def closing_on_the_goblins(member_ids: list[str]) -> list[dict[str, Any]]:
     """Return a round in which the first two members close and attack, and the others close behind them."""
     attack = {"action": "attack", "move": "close", "target_group_id": "group-0001"}
@@ -2080,38 +1108,6 @@ DOORED = barrow_with_door()
 """The barrow with a door that has no lock east of the entrance."""
 
 
-def hall(*, door: bool = False) -> Adventure:
-    """Return an adventure whose one level is a dark hall 45 cells long, entered at its west end.
-
-    In a dungeon, osrlib caps the distance of a spawn at the party's longest straight line of sight, which in the
-    barrow is a few cells. A test that needs monsters farther off plays here. With `door`, a door that has no lock
-    closes the east side of the entrance, and a party on the cell east of it sees 430 feet. The level has no
-    wandering monsters.
-    """
-    edges = {f"{x},0:west": Edge(kind=EdgeKind.OPEN) for x in range(1, 45)}
-    if door:
-        edges["1,0:west"] = Edge(kind=EdgeKind.DOOR, door=DoorSpec())
-    level = LevelSpec(
-        number=1, width=45, height=1, entrance=(0, 0), edges=edges, wandering=WanderingSpec(enabled=False)
-    )
-    dungeon = DungeonSpec(id="hall", name="The Long Hall", levels=(level,))
-    return Adventure(name="A Long Walk", town=TownSpec(name="Startingdale"), dungeons=(dungeon,))
-
-
-HALL = hall()
-DOORED_HALL = hall(door=True)
-ENTER_HALL = {"command_type": "enter_dungeon", "dungeon_id": "hall"}
-
-
-def opened_at(outcome: dict[str, Any]) -> list[int]:
-    """Return the distance in feet at which each encounter in a command outcome opened.
-
-    osrlib caps a spawn's `distance_feet` at the space around the party and accepts the spawn either way. A test
-    that depends on the distance checks it with this function, so a cap fails the test where the spawn is sent.
-    """
-    return [event["distance_feet"] for event in outcome["events"] if event["event_type"] == "encounter_started"]
-
-
 def test_a_pick_at_a_door_with_no_lock_finds_none(player: TestClient, referee: TestClient) -> None:
     stream = RngStreams(master_seed=8).get(CHARACTER_CREATION_STREAM)
     thief = create_character(
@@ -2211,19 +1207,6 @@ def test_an_attack_strikes_the_living_monster_it_names(player: TestClient, refer
     assert (blow["defender_id"], blow["missile"]) == (monsters[1], False)
 
 
-def caster_with_door_spells() -> Character:
-    """Return a third-level magic-user with *hold portal* and *knock* memorized."""
-    wren = character_at("Wren", "magic_user", 3)
-    wren.spell_book = ("hold_portal", "knock")
-    memorize_spells(
-        wren,
-        load_classes().get("magic_user"),
-        load_spells(),
-        [MemorizedSpell(spell_id="hold_portal"), MemorizedSpell(spell_id="knock")],
-    )
-    return wren
-
-
 def test_a_door_spell_names_a_door_from_the_view(player: TestClient, referee: TestClient) -> None:
     # osrlib 2.17.0 played knock, hold portal, and wizard lock as manual spells that accepted a cast with no target.
     # osrlib 2.18.0 takes a door reference from the player view's door_targets.
@@ -2275,17 +1258,6 @@ def test_a_door_spell_names_a_door_from_the_view(player: TestClient, referee: Te
     for key in ("held_until_round", "hold_caster_level", "known_held", "wizard_lock_pick_failures"):
         assert key in saved
         assert all(key not in body for body in bodies)
-
-
-HANDLE = re.compile(r"\b(feature|area):[0-9a-f]{64}")
-
-
-def unhandled(value: Any) -> Any:
-    """Return `value` with each feature or area handle in it replaced by its prefix.
-
-    The server gives each session a random handle key, so its handles differ from an oracle's.
-    """
-    return json.loads(HANDLE.sub(r"\1:", json.dumps(value)))
 
 
 GOBLIN_CHEST = FeatureSpec.model_validate(
@@ -2341,7 +1313,7 @@ def test_a_guarded_cache_is_refused_until_the_area_is_resolved(player: TestClien
     assert "area_resolved" not in {event["event_type"] for event in log}
 
 
-REFEREE_COMMANDS_2_18 = [
+STATE_COMMANDS = [
     {"command_type": "damage_member", "character_id": "character-0001", "amount": 3},
     {
         "command_type": "heal_member",
@@ -2363,17 +1335,17 @@ REFEREE_COMMANDS_2_18 = [
         "found": True,
     },
 ]
-"""One of each referee command that osrlib 2.18.0 adds, in an order that the barrow accepts after an entry."""
+"""Referee commands that change members and the adventure after the party enters the barrow."""
 
 
-def test_the_referee_commands_of_osrlib_2_18(player: TestClient, referee: TestClient) -> None:
+def test_referee_commands_change_member_and_adventure_state(player: TestClient, referee: TestClient) -> None:
     session_id = start(referee)["id"]
     oracle = Oracle(roll_characters())
     assert send(player, session_id, ENTER) == oracle.execute(ENTER)
-    for command in REFEREE_COMMANDS_2_18:
+    for command in STATE_COMMANDS:
         refused = problem(player.post(f"/v1/sessions/{session_id}/commands", json=command), 403, "referee_command")
         assert refused["command_type"] == command["command_type"]
-    assert {command["command_type"] for command in REFEREE_COMMANDS_2_18} == {
+    assert {command["command_type"] for command in STATE_COMMANDS} == {
         "damage_member",
         "heal_member",
         "set_member_condition",
@@ -2384,7 +1356,7 @@ def test_the_referee_commands_of_osrlib_2_18(player: TestClient, referee: TestCl
     }
 
     outcomes: dict[str, list[dict[str, Any]]] = {}
-    for command in REFEREE_COMMANDS_2_18:
+    for command in STATE_COMMANDS:
         outcome = send(referee, session_id, command, visibility="referee")
         assert outcome == oracle.execute(command, Visibility.REFEREE)
         outcomes.setdefault(command["command_type"], []).append(outcome)

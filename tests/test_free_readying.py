@@ -1,14 +1,4 @@
-"""Free readying, which osrlib 2.32.0's ruleset option `readying_takes_action` turns on, through HTTP.
-
-With `readying_takes_action` off, the session accepts the `ready_item` command in `battle` and `tactical` mode as well
-as in `encounter` mode, and the readying takes no time. The `ready_item` battle declaration and tactical action stay
-legal and still take the member's action. The player view's `encounter.readying_takes_action` tells a client which way
-to send a readying, and `encounter.ready_items` judges the command wherever the session accepts it. osrlib 2.33.0's
-`Command.allowed_modes_under` gives the modes the session accepts a command in under a ruleset, and
-`GET /v1/sessions/{session_id}/commands` lists the commands by it. The server adds no logic for the rule, so each test
-plays a party beside an osrlib session that plays the same commands, and checks the commands list against
-`allowed_modes_under` in each mode the session reaches.
-"""
+"""Check command availability and elapsed time when readying an item costs no action."""
 
 from typing import Any
 
@@ -18,11 +8,12 @@ from osrlib.crawl.commands import ALL_COMMAND_CLASSES
 
 from bxapi.commands import CommandKind, command_kind
 
-from .scenario import Scenario
-from .test_ammunition import battle_round
-from .test_osrlib_2_31 import a_party, gear, goblins, grant, in_battle, readied, ready
-from .test_sessions import ok
-from .test_tactical_combat import DECLARE, TACTICAL, armed_party, session_url, start_fight, tactical_view, turn_preview
+from .support.combat import a_party, battle_round, gear, goblins, grant, in_battle, readied, ready
+from .support.scenario import Scenario
+from .support.sessions import ok
+from .support.tactical import DECLARE, TACTICAL, armed_party, session_url, start_fight, tactical_view, turn_preview
+
+__all__ = []
 
 FREE = Ruleset(readying_takes_action=False)
 """The rules as written, except that readying is free."""

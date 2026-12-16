@@ -1,6 +1,6 @@
 """A tactical battle, fought on a grid of 5-foot squares, through the API.
 
-The tests play each battle through [`Scenario`][tests.scenario.Scenario], which checks every command outcome
+The tests play each battle through [`Scenario`][tests.support.scenario.Scenario], which checks every command outcome
 against an osrlib session that plays the same commands, and they compare each preview with what osrlib returns for
 that session.
 """
@@ -9,12 +9,8 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from osrlib.core.alignment import Alignment
-from osrlib.core.character import CHARACTER_CREATION_STREAM, Character, create_character
 from osrlib.core.effects import Condition, EffectDefinition
-from osrlib.core.rng import RngStreams
 from osrlib.core.ruleset import Ruleset
-from osrlib.core.spells import MemorizedSpell
 from osrlib.core.tactical import distance_feet
 from osrlib.crawl import tactical
 from osrlib.crawl.adventure import Adventure, TownSpec
@@ -27,36 +23,29 @@ from osrlib.persistence import save_game
 from bxapi.session_manager import MAX_PARTY_SIZE
 
 from .conftest import problem_without_id
-from .scenario import Scenario, event_codes, rejection_codes
-from .test_sessions import EAST, ENGAGE, ENTER, TO_BATTLE, Oracle, ok, opened_at, problem, roll_characters, start
+from .support.characters import roll_characters
+from .support.scenario import Scenario, event_codes, rejection_codes
+from .support.sessions import EAST, ENGAGE, ENTER, TO_BATTLE, Oracle, ok, opened_at, problem, start
+from .support.tactical import (
+    CORRIDOR,
+    DECLARE,
+    SEED,
+    SPAWN_GOBLINS,
+    TACTICAL,
+    armed_party,
+    session_url,
+    start_fight,
+    tactical_party,
+    tactical_view,
+    turn_preview,
+)
 
-SEED = 9
-TACTICAL = Ruleset(combat_mode="tactical")
 DEFAULT_COMBAT_MODE = Ruleset().combat_mode
 """osrlib's default `combat_mode`, the battle fought without a map."""
-DECLARE = {"command_type": "declare_tactical_round"}
 END_TURNS = {"command_type": "end_tactical_turn"}
-SPAWN_GOBLINS = {"command_type": "spawn_monsters", "template_id": "goblin", "count_fixed": 3, "distance_feet": 40}
 HALL = {"width": 16, "height": 4}
 """A battlefield a referee supplies: a hall 80 feet by 20 feet."""
 TACTICAL_PLAY_COMMANDS = ["declare_tactical_round", "move_combatant", "end_tactical_turn", "take_tactical_action"]
-
-
-def _lit_corridor() -> Adventure:
-    """Return an adventure whose one level is a daylit corridor 20 cells long, so the party sees what it fights."""
-    corridor = LevelSpec(
-        number=1,
-        width=20,
-        height=1,
-        entrance=(0, 0),
-        light="daylight",
-        edges={f"{x},0:west": Edge(kind=EdgeKind.OPEN) for x in range(1, 20)},
-    )
-    crypt = DungeonSpec(id="crypt", name="The Old Crypt", levels=(corridor,))
-    return Adventure(name="A First Delve", town=TownSpec(name="Startingdale"), dungeons=(crypt,))
-
-
-CORRIDOR = _lit_corridor()
 
 
 def _dark_cave() -> Adventure:
@@ -79,77 +68,16 @@ ROCK = [8, 2]
 """The first square of the cave's rock that a member who walks east along the row `y = 2` comes to."""
 
 
-def _party(*members: tuple[str, str]) -> list[Character]:
-    stream = RngStreams(master_seed=7).get(CHARACTER_CREATION_STREAM)
-    party = []
-    for name, class_id in members:
-        made = create_character(
-            name=name,
-            class_id=class_id,
-            alignment=Alignment.LAWFUL,
-            ruleset=TACTICAL,
-            stream=stream,
-            starting_spell_ids=["sleep"] if class_id == "magic_user" else (),
-        ).character
-        if class_id == "magic_user":
-            # The tests give her a fire ball to aim, whatever her level.
-            made.memorized_spells = (MemorizedSpell(spell_id="fire_ball"),)
-        party.append(made)
-    return party
-
-
-def armed_party(player: TestClient, referee: TestClient, *, ruleset: Ruleset = TACTICAL) -> Scenario:
-    """Return a session of a fighter and a thief, armed, standing in the lit corridor and facing east."""
-    scenario = Scenario(
-        player, referee, _party(("Hild", "fighter"), ("Wat", "thief")), adventure=CORRIDOR, seed=SEED, ruleset=ruleset
-    )
-    gear = {scenario.members[0]: ("sword", "chainmail", "shield"), scenario.members[1]: ("short_sword", "leather")}
-    for member_id, items in gear.items():
-        for item_id in items:
-            scenario.accept({"command_type": "grant_item", "character_id": member_id, "item_id": item_id})
-            scenario.accept({"command_type": "equip_item", "character_id": member_id, "item_id": item_id})
-    scenario.play(
-        {"command_type": "enter_dungeon", "dungeon_id": "crypt"}, {"command_type": "turn_party", "facing": "east"}
-    )
-    return scenario
-
-
-def start_fight(scenario: Scenario) -> dict[str, Any]:
-    """Spawn three goblins as the referee, open the battle if the goblins didn't, and return the last outcome."""
-    outcome = scenario.accept(SPAWN_GOBLINS)
-    assert opened_at(outcome) == [SPAWN_GOBLINS["distance_feet"]]
-    if outcome["mode"] == SessionMode.ENCOUNTER:
-        outcome = scenario.accept(ENGAGE)
-    assert outcome["mode"] == SessionMode.TACTICAL
-    return outcome
-
-
 def _in_battle(player: TestClient, referee: TestClient, *, ruleset: Ruleset = TACTICAL) -> Scenario:
     scenario = armed_party(player, referee, ruleset=ruleset)
     start_fight(scenario)
     return scenario
 
 
-def session_url(scenario: Scenario, path: str = "") -> str:
-    return f"/v1/sessions/{scenario.id}{path}"
-
-
-def tactical_view(scenario: Scenario) -> dict[str, Any]:
-    """Return the player view's `encounter.tactical`, after checking the view against the oracle's."""
-    return scenario.view()["encounter"]["tactical"]
-
-
 def _round_preview(scenario: Scenario) -> dict[str, Any]:
     """Return the declaration preview, after checking it against osrlib's for the oracle."""
     preview = ok(scenario.player.get(session_url(scenario, "/tactical-round/preview")))
     assert preview == tactical.preview_tactical_declaration(scenario.oracle.game).model_dump(mode="json")
-    return preview
-
-
-def turn_preview(scenario: Scenario, member_id: str) -> dict[str, Any]:
-    """Return a member's turn preview, after checking it against osrlib's for the oracle."""
-    preview = ok(scenario.player.get(session_url(scenario, f"/tactical-turns/{member_id}/preview")))
-    assert preview == tactical.preview_tactical_turn(scenario.oracle.game, member_id).model_dump(mode="json")
     return preview
 
 
@@ -440,7 +368,7 @@ def test_the_turn_preview_answers_404_for_an_id_that_is_no_member(player: TestCl
 
 
 def test_the_area_preview_shows_where_a_fire_ball_falls(player: TestClient, referee: TestClient) -> None:
-    party = _party(("Hild", "fighter"), ("Ysolde", "magic_user"))
+    party = tactical_party(("Hild", "fighter"), ("Ysolde", "magic_user"))
     scenario = Scenario(player, referee, party, adventure=CORRIDOR, seed=2, ruleset=TACTICAL)
     fighter, mage = scenario.members
     scenario.accept({"command_type": "enter_dungeon", "dungeon_id": "crypt"})
@@ -705,7 +633,12 @@ def test_a_player_gets_the_player_copies_of_the_tactical_events(player: TestClie
 
 def test_a_move_over_unseen_ground_is_accepted_and_stops_at_the_rock(player: TestClient, referee: TestClient) -> None:
     scenario = Scenario(
-        player, referee, _party(("Hild", "fighter"), ("Wat", "fighter")), adventure=CAVE, seed=SEED, ruleset=TACTICAL
+        player,
+        referee,
+        tactical_party(("Hild", "fighter"), ("Wat", "fighter")),
+        adventure=CAVE,
+        seed=SEED,
+        ruleset=TACTICAL,
     )
     walker = scenario.members[1]
     scenario.play(

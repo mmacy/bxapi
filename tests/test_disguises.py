@@ -8,18 +8,9 @@ from osrlib.data import load_monsters
 
 from bxapi.adventures import adventure_document
 
-from .test_referee_rulings import player_bodies
-from .test_sessions import (
-    BARROW,
-    TO_BATTLE,
-    Oracle,
-    barrow_with_guard_room,
-    ok,
-    roll_characters,
-    send,
-    start,
-    unhandled,
-)
+from .support.adventures import BARROW, barrow_with_guard_room
+from .support.characters import roll_characters
+from .support.sessions import TO_BATTLE, Oracle, ok, player_bodies, send, start, unhandled
 
 GUARDS = BARROW.dungeons[0].levels[0].areas[0].encounter
 assert GUARDS is not None

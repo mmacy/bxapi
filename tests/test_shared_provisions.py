@@ -1,20 +1,14 @@
-"""Shared provisions, which osrlib 2.30.0 adds, through HTTP.
-
-osrlib 2.30.0 feeds and waters the party from what it carries together. A member who carries no ration eats one from
-the companion who carries the most, and the `provisions` event's `from_id` names that companion. When the rations
-don't cover every member, they go to the members with the most days without food. One waterskin waters every member.
-The player view's `supplies.food_days`, `food_short_first_ids`, and `water_short_ids` report the shared supplies. The
-server adds no logic for any of this, so each test plays a party beside an osrlib session that plays the same
-commands, passes days with the referee's `advance_time`, which makes no wandering checks, and reads what each role
-gets.
-"""
+"""Compare shared food and water in events and party views with the same session in osrlib."""
 
 from typing import Any
 
 from fastapi.testclient import TestClient
 
-from .scenario import Scenario
-from .test_sessions import ENTER, character_at
+from .support.characters import character_at
+from .support.scenario import Scenario
+from .support.sessions import ENTER
+
+__all__ = []
 
 DAY = {"command_type": "advance_time", "n": 1, "unit": "day"}
 

@@ -13,9 +13,9 @@ from bxapi.openapi import build_openapi
 from bxapi.settings import Settings
 
 from .conftest import OTHER_KEY, PLAYER_KEY, REFEREE_KEY, problem_without_id
-from .test_adventures import a_document
-from .test_characters import FIGHTER
-from .test_sessions import start
+from .support.adventures import a_document
+from .support.characters import FIGHTER
+from .support.sessions import start
 
 ME = "game"
 ENVELOPE = {"schema_version": 4, "engine_version": "2.5.0"}

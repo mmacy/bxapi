@@ -1,10 +1,4 @@
-"""Wandering monster tables on other dice, which osrlib 2.22.0 adds, through every route that takes one.
-
-osrlib 2.22.0 gives an `EncounterTable` a `dice` expression and gives each row a `roll_max`, so a level can roll its
-wandering monsters on a d6, a 2d6, or another die, the way printed adventures do. The built-in tables stay on a d20. The
-server adds no logic for this, so the tests check that the documents, the stocking route, and a running session agree
-with osrlib on the same input.
-"""
+"""Check custom encounter dice and row ranges across documents, stocking, and live sessions."""
 
 import copy
 import json
@@ -23,8 +17,11 @@ from osrlib.errors import ContentValidationError
 
 from bxapi.adventures import adventure_document, builtin_adventures
 
-from .scenario import Scenario
-from .test_sessions import ok, problem, roll_characters
+from .support.characters import roll_characters
+from .support.scenario import Scenario
+from .support.sessions import ok, problem
+
+__all__ = []
 
 ENCOUNTERS = "/v1/rules/tables/encounters"
 STOCKED = "/v1/generate/stocked-level"

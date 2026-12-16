@@ -8,9 +8,10 @@ from osrlib.persistence import save_game
 
 from bxapi.adventures import builtin_adventures
 
-from .test_refused_documents import Change, ability_param, add_effect, add_monster, barrow_document, monster_field
-from .test_saves import in_the_barrow
-from .test_sessions import EAST, ENTER, Oracle, ok, problem, roll_characters
+from .support.adventures import barrow_document
+from .support.characters import roll_characters
+from .support.documents import Change, ability_param, add_effect, add_monster, monster_field
+from .support.sessions import EAST, ENTER, Oracle, in_the_barrow, ok, problem
 
 
 def hours(**fields: int) -> Change:

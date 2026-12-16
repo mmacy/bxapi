@@ -18,7 +18,6 @@ sends one such document to a route and checks that the client gets 422 `content_
 that a client can't write, 500 `session_unreadable` or 422 `content_invalid` as `docs/spec.md` describes.
 """
 
-import copy
 import json
 import sqlite3
 from collections.abc import Callable
@@ -29,44 +28,18 @@ from fastapi.testclient import TestClient
 from osrlib.core.character import party_to_document
 from osrlib.crawl.commands import SetFlag
 from osrlib.crawl.triggers import FlagSetPattern, TriggerSpec
-from osrlib.data import load_classes, load_equipment, load_monsters, load_spells
+from osrlib.data import load_classes, load_equipment, load_spells
 from osrlib.persistence import save_game
 
 from bxapi.adventures import builtin_adventures
 from bxapi.settings import Settings
 
-from .test_characters import FIGHTER, two_list_caster
-from .test_saves import entered, in_the_barrow, save
-from .test_sessions import BARROW_ID, EAST, ENTER, TO_BATTLE, Oracle, ok, problem, roll_characters
-
-type Change = Callable[[dict[str, Any]], None]
-"""A change to a document's payload, in place."""
-
-
-def barrow_document() -> dict[str, Any]:
-    return copy.deepcopy(dict(builtin_adventures()[BARROW_ID].document))
-
+from .support.adventures import BARROW_ID, barrow_document
+from .support.characters import FIGHTER, roll_characters, two_list_caster
+from .support.documents import Change, ability_param, add_effect, add_monster, monster_field
+from .support.sessions import EAST, ENTER, TO_BATTLE, Oracle, entered, in_the_barrow, ok, problem, save
 
 # Adventure payloads
-
-
-def add_monster(base: str, change: Callable[[dict[str, Any]], None]) -> Change:
-    """Return a change that adds a copy of a bundled monster, changed, to an adventure payload."""
-
-    def apply(payload: dict[str, Any]) -> None:
-        monster: dict[str, Any] = load_monsters().get(base).model_dump(mode="json") | {"id": f"bog_{base}"}
-        change(monster)
-        payload["monsters"] = [*payload.get("monsters", []), monster]
-
-    return apply
-
-
-def ability_param(tag: str, key: str, value: object) -> Callable[[dict[str, Any]], None]:
-    def change(monster: dict[str, Any]) -> None:
-        ability = next(ability for ability in monster["abilities"] if ability["tag"] == tag)
-        ability["params"][key] = value
-
-    return change
 
 
 def attack_count(count: int) -> Callable[[dict[str, Any]], None]:
@@ -86,13 +59,6 @@ def add_spell(base: str, key: str, value: object) -> Change:
         payload["spells"] = [*payload.get("spells", []), spell]
 
     return apply
-
-
-def monster_field(key: str, value: object) -> Callable[[dict[str, Any]], None]:
-    def change(monster: dict[str, Any]) -> None:
-        monster[key] = value
-
-    return change
 
 
 def mismatched_leather() -> dict[str, Any]:
@@ -350,21 +316,6 @@ def test_a_stored_character_osrlib_refuses_is_content_invalid(
 
 
 # Save payloads
-
-
-def add_effect(kind: str, params: dict[str, object]) -> Change:
-    """Return a change that puts an effect with the given params on the first party member."""
-
-    def apply(payload: dict[str, Any]) -> None:
-        effect = {
-            "effect_id": "effect-0099",
-            "definition": {"kind": kind, "params": params},
-            "target_ref": payload["party"]["members"][0]["id"],
-            "attached_round": 0,
-        }
-        payload["ledger"]["effects"].append(effect)
-
-    return apply
 
 
 def bad_map_key(payload: dict[str, Any]) -> None:

@@ -3,8 +3,9 @@ from typing import Any
 from fastapi.testclient import TestClient
 from osrlib.core.ruleset import EncumbranceMode, Ruleset
 
-from .scenario import Scenario
-from .test_sessions import EAST, ENTER, WEST, character_at
+from .support.characters import character_at
+from .support.scenario import Scenario
+from .support.sessions import EAST, ENTER, WEST
 
 TOWN = {"command_type": "travel_to_town"}
 STAIRS = {"command_type": "use_stairs"}

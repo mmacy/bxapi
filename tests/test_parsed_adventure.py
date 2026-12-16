@@ -17,7 +17,9 @@ from bxapi.adventures import adventure_document, builtin_adventures
 from bxapi.db import Database
 from bxapi.settings import Settings
 
-from .test_sessions import BARROW_ID, SEED, ok, problem, roll_characters, start
+from .support.adventures import BARROW_ID
+from .support.characters import roll_characters
+from .support.sessions import SEED, ok, problem, start
 
 # A document with only the fields osrlib requires, so that every other field of the parsed adventure is a default.
 SPARSE: dict[str, Any] = {

@@ -4,9 +4,10 @@ from fastapi.testclient import TestClient
 from osrlib.core.spells import MemorizedSpell, memorize_spells
 from osrlib.data import load_classes, load_spells
 
-from .scenario import Scenario, event_codes
-from .test_ammunition import battle_round
-from .test_sessions import EAST, ENGAGE, ENTER, character_at, ok
+from .support.characters import character_at
+from .support.combat import battle_round
+from .support.scenario import Scenario, event_codes
+from .support.sessions import EAST, ENGAGE, ENTER, ok
 
 OGRES = {
     "command_type": "spawn_monsters",
