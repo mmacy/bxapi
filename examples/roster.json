@@ -1,0 +1,128 @@
+[
+  {
+    "seed": 5,
+    "name": "Flarg",
+    "class_id": "fighter",
+    "alignment": "lawful",
+    "purchases": [
+      {"item_id": "plate_mail"},
+      {"item_id": "shield"},
+      {"item_id": "sword"},
+      {"item_id": "rope"},
+      {"item_id": "backpack"},
+      {"item_id": "tinder_box"},
+      {"item_id": "torch"},
+      {"item_id": "rations_standard"},
+      {"item_id": "waterskin"}
+    ],
+    "equip_item_ids": ["plate_mail", "shield", "sword"]
+  },
+  {
+    "seed": 54,
+    "name": "Doke",
+    "class_id": "dwarf",
+    "alignment": "neutral",
+    "purchases": [
+      {"item_id": "chainmail"},
+      {"item_id": "shield"},
+      {"item_id": "hand_axe"},
+      {"item_id": "crowbar"},
+      {"item_id": "backpack"},
+      {"item_id": "tinder_box"},
+      {"item_id": "torch"},
+      {"item_id": "rations_standard"},
+      {"item_id": "waterskin"}
+    ],
+    "equip_item_ids": ["chainmail", "shield", "hand_axe"]
+  },
+  {
+    "seed": 115,
+    "name": "Clarence",
+    "class_id": "cleric",
+    "alignment": "lawful",
+    "purchases": [
+      {"item_id": "chainmail"},
+      {"item_id": "shield"},
+      {"item_id": "mace"},
+      {"item_id": "holy_symbol"},
+      {"item_id": "backpack"},
+      {"item_id": "tinder_box"},
+      {"item_id": "torch"},
+      {"item_id": "rations_standard"},
+      {"item_id": "waterskin"}
+    ],
+    "equip_item_ids": ["chainmail", "shield", "mace"]
+  },
+  {
+    "seed": 151,
+    "name": "Tinks",
+    "class_id": "thief",
+    "alignment": "neutral",
+    "purchases": [
+      {"item_id": "leather"},
+      {"item_id": "short_sword"},
+      {"item_id": "thieves_tools"},
+      {"item_id": "rope"},
+      {"item_id": "backpack"},
+      {"item_id": "tinder_box"},
+      {"item_id": "torch"},
+      {"item_id": "rations_standard"},
+      {"item_id": "waterskin"}
+    ],
+    "equip_item_ids": ["leather", "short_sword"]
+  },
+  {
+    "seed": 230,
+    "name": "Huge",
+    "class_id": "halfling",
+    "alignment": "lawful",
+    "purchases": [
+      {"item_id": "leather"},
+      {"item_id": "short_bow"},
+      {"item_id": "arrows"},
+      {"item_id": "short_sword"},
+      {"item_id": "backpack"},
+      {"item_id": "tinder_box"},
+      {"item_id": "torch"},
+      {"item_id": "rations_standard"},
+      {"item_id": "waterskin"}
+    ],
+    "equip_item_ids": ["leather", "short_bow"]
+  },
+  {
+    "seed": 274,
+    "name": "Elfy",
+    "class_id": "elf",
+    "alignment": "neutral",
+    "purchases": [
+      {"item_id": "chainmail"},
+      {"item_id": "shield"},
+      {"item_id": "sword"},
+      {"item_id": "mirror"},
+      {"item_id": "backpack"},
+      {"item_id": "tinder_box"},
+      {"item_id": "torch"},
+      {"item_id": "rations_standard"},
+      {"item_id": "waterskin"}
+    ],
+    "equip_item_ids": ["chainmail", "shield", "sword"],
+    "starting_spell_ids": ["magic_missile"]
+  },
+  {
+    "seed": 306,
+    "name": "Mazpar",
+    "class_id": "magic_user",
+    "alignment": "lawful",
+    "purchases": [
+      {"item_id": "dagger"},
+      {"item_id": "pole"},
+      {"item_id": "backpack"},
+      {"item_id": "tinder_box"},
+      {"item_id": "torch"},
+      {"item_id": "rations_standard"},
+      {"item_id": "waterskin"}
+    ],
+    "equip_item_ids": ["dagger"],
+    "starting_spell_ids": ["sleep"]
+  }
+]

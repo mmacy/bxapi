@@ -1,6 +1,45 @@
 # Example client
 
-[`play_barrow.py`](play_barrow.py) is a command-line Python client that plays `builtin-barrow`, the built-in adventure, through its first monster battle. It uses only the Python standard library, so you need no extra packages once you have completed [Get it running](../README.md#get-it-running).
+Both scripts use only the Python standard library. Follow [Get it running](../README.md#get-it-running) to start a local anonymous server.
+
+## Start with a ready-made party
+
+Run [`quickstart.py`](quickstart.py) from the repository root to take control of seven first-level adventurers at the entrance to the Barrow.
+
+```sh
+uv run python examples/quickstart.py
+```
+
+On a server that requires API keys, pass a referee key because the script supplies seeds for the characters and the session.
+
+```sh
+uv run python examples/quickstart.py http://127.0.0.1:8640 --api-key "$REFEREE_KEY"
+```
+
+Each entry in [`roster.json`](roster.json) is the complete request body for `POST /v1/characters`. You can send one entry on its own, or use `POST /v1/generate/character` to preview it without storing it. Each character carries torches, a tinder box, rations, and a waterskin.
+
+| Marching order | Class | Equipment and spells |
+| --- | --- | --- |
+| Flarg | Fighter | Plate mail, shield, sword |
+| Doke | Dwarf | Chainmail, shield, hand axe, crowbar |
+| Clarence | Cleric | Chainmail, shield, mace, holy symbol |
+| Tinks | Thief | Leather armour, short sword, thieves' tools |
+| Huge | Halfling | Leather armour, short bow, arrows, short sword |
+| Elfy | Elf | Chainmail, shield, sword, *Magic Missile* |
+| Mazpar | Magic-user | Dagger, *Sleep* |
+
+Each run stores seven new characters and starts a new `builtin-barrow` session with seed `7`. The party rests in town, Elfy and Mazpar memorize their spells, and the party enters the dungeon and lights a torch. The script stops before the first move. It prints the session ID and the URLs for the player view and commands. You can continue with a player key for the same client.
+
+To take the first step, set `SESSION` to the printed ID and send this command to your local anonymous server.
+
+```sh
+curl -sS -X POST "http://127.0.0.1:8640/v1/sessions/$SESSION/commands?include=view" \
+  -H "Content-Type: application/json" -d '{"command_type":"move_party","direction":"east"}'
+```
+
+## Watch a battle
+
+[`play_barrow.py`](play_barrow.py) starts a separate session and plays `builtin-barrow`, the built-in adventure, through its first monster battle.
 
 The script illustrates the core request loop of a bxapi client:
 
