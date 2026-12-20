@@ -46,7 +46,13 @@ Use the stateless endpoints to query rules catalogs, roll dice, or generate char
 
    Passing `seed` reproduces the same roll on every run, whereas omitting `seed` lets the server pick and return a random one.
 
-To create a party, enter the built-in dungeon, and fight a battle step by step, follow [Play a game](docs/play-a-game.md), or run [`examples/play_barrow.py`](examples/README.md) to watch a script play the first battle automatically.
+To start playing at the entrance to the Barrow, run [`quickstart.py`](examples/quickstart.py) in the second terminal. It creates seven equipped characters from the [roster](examples/roster.json), prepares their spells, and prints the URLs you can use to take your next turn.
+
+```sh
+uv run python examples/quickstart.py
+```
+
+To create a party and fight a battle step by step, follow [Play a game](docs/play-a-game.md). To watch a script play the first battle automatically, run [`examples/play_barrow.py`](examples/README.md#run-the-script).
 
 ## API reference and OpenAPI
 
@@ -71,7 +77,7 @@ Read the guides and reference on GitHub or at <https://mmacy.github.io/bxapi/>:
 - [Play a game](docs/play-a-game.md): step-by-step `curl` walkthrough from rolling ability scores through a saved battle and a battle on a grid of squares.
 - [Build a client](docs/client-guide.md): key topologies, game-loop state, retries and concurrency, custom and generated adventures, and referee workflows.
 - [Configure and deploy](docs/configuration.md): `BXAPI_` environment variables, API key generation, CORS, SQLite backups, reverse proxies, and multi-process setups.
-- [Example client](examples/README.md): standard-library Python script that plays the first battle of `builtin-barrow`.
+- [Example client](examples/README.md) shows how to start a game with a ready-made party or play the first battle automatically.
 - [API reference](https://mmacy.github.io/bxapi/reference/): every endpoint, request and response schema, HTTP convention, and error code.
 - [Open Game License](LICENSE-OGL.md): which parts of bxapi are Open Game Content, and the full license text.
 
