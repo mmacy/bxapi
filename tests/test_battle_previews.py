@@ -13,7 +13,6 @@ from osrlib.crawl.commands import BattleDeclaration
 from osrlib.data import load_classes
 
 from bxapi.routers.sessions import MAX_PREVIEW_CANDIDATE_TARGETS, MAX_PREVIEW_CANDIDATES
-from bxapi.session_manager import MAX_PARTY_SIZE
 
 from .support.characters import roll_characters
 from .support.sessions import ENGAGE, TO_BATTLE, Oracle, ok, problem, send, start, state
@@ -295,7 +294,6 @@ def test_a_preview_at_the_candidate_limits_is_judged(player: TestClient, referee
 @pytest.mark.parametrize(
     "body",
     [
-        {"declarations": [{"character_id": "character-0001", "action": "hold"}] * (MAX_PARTY_SIZE + 1)},
         {"declarations": [], "candidates": [{"target_field": "target_group_id", "target_ids": []}]},
         {"declarations": [], "candidates": [candidate("character-0001", []) | {"target_field": "area"}]},
         {"declarations": [], "expected_revision": 3},

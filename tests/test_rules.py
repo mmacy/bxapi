@@ -17,6 +17,7 @@ from osrlib.data import (
     load_languages,
     load_magic_items,
     load_monsters,
+    load_retainer_tables,
     load_spells,
     load_treasure_tables,
 )
@@ -320,10 +321,10 @@ def test_languages(client: TestClient) -> None:
     assert page["items"] == body["items"][1:3]
 
 
-def test_tables_list_the_five_names(client: TestClient) -> None:
+def test_tables_list_every_set(client: TestClient) -> None:
     body = client.get("/v1/rules/tables").json()
-    assert body["items"] == ["abilities", "combat", "encounters", "treasure", "dungeon-design"]
-    assert body["total"] == 5
+    assert body["items"] == ["abilities", "combat", "encounters", "treasure", "dungeon-design", "retainers"]
+    assert body["total"] == 6
 
 
 @pytest.mark.parametrize(
@@ -334,6 +335,7 @@ def test_tables_list_the_five_names(client: TestClient) -> None:
         ("encounters", load_encounter_tables),
         ("treasure", load_treasure_tables),
         ("dungeon-design", load_dungeon_design_tables),
+        ("retainers", load_retainer_tables),
     ],
 )
 def test_every_listed_table_resolves_to_osrlibs_model(

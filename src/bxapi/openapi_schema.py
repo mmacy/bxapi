@@ -41,6 +41,8 @@ _PROBLEM_MEMBERS = "\n".join(
         "id in the request, or its first 128 characters followed by `...`. |",
         "| `revision_conflict` and `session_busy` | `revision`: the session's current revision. |",
         "| `referee_command` | `command_type`: the `command_type` of the referee command a player sent. |",
+        "| `referee_member` | `member_id`: the first party member the player's command orders whose orders only the "
+        "referee gives. |",
         "| `character_invalid` | `rejections`: osrlib's reasons for refusing the character, each with `code` "
         "and `params`. When osrlib reports no rejections, `field` and `id` appear instead: the request field that "
         "failed and the value of the entry, plus `index` (from 0) when `field` is a list. |",
@@ -104,11 +106,13 @@ Each key grants one of two roles:
 
 - `player`: everything a game client needs. In a session, a player sees only what the players may
   see.
-- `referee`: everything a player may do, plus the referee view, referee events, referee commands,
-  chosen seeds, character and save imports, and full adventure and save documents.
+- `referee`: everything a player may do, plus the referee view, referee events, referee previews,
+  referee commands, orders to a party member the referee controls, chosen seeds, character and
+  save imports, and full adventure and save documents.
 
-A player request for a referee feature gets 403 `referee_required`, or 403 `referee_command` when a
-player sends a referee command.
+A player request for a referee feature gets 403 `referee_required`. A player who sends a referee
+command gets 403 `referee_command`, and one whose command orders a party member the referee controls
+gets 403 `referee_member`.
 
 A key identifies a client application, not a person. Every key for one client reads and changes
 that client's characters, adventures, sessions, and saves, whereas another client's resources are

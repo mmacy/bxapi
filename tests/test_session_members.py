@@ -6,14 +6,21 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from osrlib.core.character import Character
+from osrlib.core.character import Character, party_to_document
+from osrlib.crawl.adventure import Adventure, CharacterSpec
+from osrlib.crawl.commands import JoinParty
+from osrlib.crawl.triggers import DungeonEnteredPattern, TriggerSpec
+from osrlib.persistence import save_game
 
+from bxapi.adventures import adventure_document
 from bxapi.session_manager import MAX_PARTY_SIZE
 from bxapi.settings import Settings
 
-from .support.adventures import BARROW_ID
-from .support.characters import roll_characters, two_list_caster
+from .support.adventures import BARROW_ID, ENTER_HALL, HALL
+from .support.characters import character_at, roll_characters, two_list_caster
+from .support.combat import battle_round, goblins
 from .support.sessions import (
+    ENGAGE,
     ENTER,
     SEED,
     TO_BATTLE,
@@ -21,6 +28,7 @@ from .support.sessions import (
     database,
     ok,
     problem,
+    save,
     send,
     start,
     state,
@@ -189,3 +197,76 @@ def test_the_party_size_check_comes_before_osrlibs_mode_check(referee: TestClien
     before = state(referee, session_id)
     problem(add_member(referee, session_id, ash), 422, "party_invalid")
     assert state(referee, session_id) == before
+
+
+def _guided_hall(*, joins_on_entry: bool) -> Adventure:
+    """Return the long hall with two guides who can join, the first of them when the party enters if asked."""
+    guides = tuple(CharacterSpec(id=ref, name=ref.title(), class_id="fighter") for ref in ("mirel", "tam"))
+    trigger = TriggerSpec(
+        id="guide-joins",
+        when=DungeonEnteredPattern(dungeon_id="hall"),
+        consequences=(JoinParty(character_ref="mirel"),),
+    )
+    return HALL.model_copy(update={"characters": guides, "triggers": (trigger,) if joins_on_entry else ()})
+
+
+def _start_full(referee: TestClient, adventure: Adventure) -> str:
+    """Start a session of as many first-level fighters as the server allows, under the referee's control."""
+    uploaded = ok(referee.post("/v1/adventures", json=adventure_document(adventure)), 201)
+    crowd = party_to_document([character_at(f"Fighter {number}", "fighter", 1) for number in range(MAX_PARTY_SIZE)])
+    return start(referee, adventure_id=uploaded["id"], party_document=crowd)["id"]
+
+
+def _refuse_for_size(client: TestClient, session_id: str, command: dict[str, Any]) -> None:
+    before = state(client, session_id)
+    for path in ("commands", "commands/preview"):
+        found = problem(client.post(f"/v1/sessions/{session_id}/{path}", json=command), 422, "party_invalid")
+        assert str(MAX_PARTY_SIZE) in found["detail"]
+    assert state(client, session_id) == before
+
+
+def test_a_full_party_refuses_every_command_that_adds_a_member(referee: TestClient) -> None:
+    session_id = _start_full(referee, _guided_hall(joins_on_entry=False))
+    offer = {
+        "command_type": "offer_retainer",
+        "character_id": "character-0001",
+        "applicant_id": "applicant-0001",
+        "wage_cp_per_day": 100,
+        "treasure_share_pct": 50,
+    }
+    join = {"command_type": "join_party", "character_ref": "tam"}
+    _refuse_for_size(referee, session_id, offer)
+    _refuse_for_size(referee, session_id, join)
+    send(referee, session_id, ENTER_HALL)
+    assert send(referee, session_id, goblins(60, stance="uncertain"))["mode"] == "encounter"
+    _refuse_for_size(referee, session_id, {"command_type": "hold_until_encounter_ends", "command": join})
+    leave = {"command_type": "leave_party", "character_ref": "tam"}
+    assert send(referee, session_id, {"command_type": "hold_until_encounter_ends", "command": leave})["accepted"]
+
+
+def test_a_character_who_joins_through_a_trigger_can_pass_the_limit(referee: TestClient) -> None:
+    session_id = _start_full(referee, _guided_hall(joins_on_entry=True))
+    assert send(referee, session_id, ENTER_HALL)["accepted"]
+    order = ok(referee.get(f"/v1/sessions/{session_id}/view"))["marching_order"]
+    assert len(order) == MAX_PARTY_SIZE + 1
+    _refuse_for_size(referee, session_id, {"command_type": "join_party", "character_ref": "tam"})
+
+    # The server imports the save it wrote, and the restored session plays on.
+    written = save(referee, session_id)
+    document = ok(referee.get(f"/v1/saves/{written['id']}/document"))
+    imported = ok(referee.post("/v1/saves/import", json=document), 201)
+    restored = ok(referee.post(f"/v1/saves/{imported['id']}/restore"), 201)["id"]
+    if send(referee, restored, goblins(20, stance="hostile"))["mode"] == "encounter":
+        send(referee, restored, ENGAGE)
+    declarations = [{"character_id": member, "action": "hold"} for member in order]
+    url = f"/v1/sessions/{restored}/battle-round/preview"
+    preview = ok(referee.post(url, json={"declarations": declarations}, params={"visibility": "referee"}))
+    assert preview["rejections"] == {member: [] for member in order}
+    assert send(referee, restored, battle_round(*declarations))["accepted"]
+
+
+def test_an_import_allows_only_the_characters_who_joined_past_the_limit(referee: TestClient) -> None:
+    crowd = [character_at("Hild", "fighter", 1) for _ in range(MAX_PARTY_SIZE + 1)]
+    never_joined = save_game(Oracle(crowd, adventure=_guided_hall(joins_on_entry=True)).game)
+    refused = problem(referee.post("/v1/saves/import", json=never_joined), 422, "content_invalid")
+    assert str(MAX_PARTY_SIZE) in refused["detail"]

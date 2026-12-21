@@ -29,8 +29,8 @@
       "path": "/v1/meta",
       "status": 200,
       "response": {
-        "api_version": "0.22.0",
-        "engine_version": "2.33.0",
+        "api_version": "0.23.0",
+        "engine_version": "2.35.0",
         "schema_version": 5,
         "auth_enabled": true,
         "client": "my-game",
@@ -132,6 +132,15 @@
             "max_level": 14
           },
           {
+            "id": "normal_human",
+            "name": "Normal Human",
+            "race": "human",
+            "prime_requisites": [],
+            "requirements": {},
+            "hit_die": 4,
+            "max_level": 0
+          },
+          {
             "id": "thief",
             "name": "Thief",
             "race": "human",
@@ -143,7 +152,7 @@
             "max_level": 14
           }
         ],
-        "total": 7,
+        "total": 8,
         "limit": 50,
         "offset": 0
       }
@@ -1190,9 +1199,10 @@
           "combat",
           "encounters",
           "treasure",
-          "dungeon-design"
+          "dungeon-design",
+          "retainers"
         ],
-        "total": 5,
+        "total": 6,
         "limit": 50,
         "offset": 0
       }
@@ -1657,6 +1667,66 @@
     }
   },
   {
+    "name": "retainer_tables",
+    "operation": "get_table",
+    "summary": "Get the retainer hiring table",
+    "request": {
+      "method": "GET",
+      "path": "/v1/rules/tables/retainers"
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/rules/tables/retainers",
+      "status": 200,
+      "response": {
+        "hiring_reactions": {
+          "bands": [
+            {
+              "label": "2 or less",
+              "text": "Ill will",
+              "min_total": null,
+              "max_total": 2,
+              "result": "ill_will",
+              "loyalty_modifier": 0
+            },
+            {
+              "label": "3–5",
+              "text": "Offer refused",
+              "min_total": 3,
+              "max_total": 5,
+              "result": "refused",
+              "loyalty_modifier": 0
+            },
+            {
+              "label": "6–8",
+              "text": "Roll again",
+              "min_total": 6,
+              "max_total": 8,
+              "result": "roll_again",
+              "loyalty_modifier": 0
+            },
+            {
+              "label": "9–11",
+              "text": "Offer accepted",
+              "min_total": 9,
+              "max_total": 11,
+              "result": "accepted",
+              "loyalty_modifier": 0
+            },
+            {
+              "label": "12 or more",
+              "text": "Offer accepted, +1 loyalty",
+              "min_total": 12,
+              "max_total": null,
+              "result": "accepted",
+              "loyalty_modifier": 1
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
     "name": "encounter_table_for_level",
     "operation": "get_encounter_table",
     "summary": "Read the wandering monster table for dungeon level 5",
@@ -2031,7 +2101,7 @@
             "summary": "Put out every torch and lantern one member has burning (takes no game time)."
           }
         ],
-        "total": 18,
+        "total": 25,
         "limit": 4,
         "offset": 0
       }
@@ -2070,7 +2140,7 @@
               "type": "string"
             }
           },
-          "description": "Move the party one cell, turning to face the way it goes.\n\nThe party must already be in a dungeon. A new session starts in town, and\n`EnterDungeon` places the party at the entrance\nand switches the session to `exploring`. A step onto a cell the party hasn't explored\nuses 10 feet of the party's movement, and a step onto an explored cell uses a third of\nthat. Each time the movement adds up to the party's exploration rate, one turn passes on\nthe game clock.\n\nA passage is a `TransitionSpec` whose `kind` is\n`\"passage\"`, standing on one side of a cell. A move toward that side crosses the passage\ninstead of stopping at the wall there. The party arrives at the passage's destination,\nfacing its `to_facing`, and the move costs what a step onto that destination cell costs.\n\nModes:\n\n`exploring`\n\nRejections:\n\n- `session.command.wrong_mode` - the session is not exploring a dungeon.\n- `exploration.move.cannot_move` - the party cannot move: no member is living, with the `reason` param\n  `\"no_living_member\"`, it is overloaded, with the `reason` param `\"overloaded\"`, a living member who isn't\n  petrified is unable to walk, every living member is petrified, or every living member who isn't petrified\n  is confused, with the `reason` param `\"confused\"`. A petrified member doesn't stop the party, which brings\n  the statue along as it brings a dead member's body.\n- `exploration.move.blocked` - a wall, a closed door, an undiscovered secret\n  door, or the edge of the map is on that side, and no passage stands there, or only a hidden\n  passage that the party hasn't found.\n- `exploration.transition.gate_refused` - the move would cross a passage\n  whose authored condition (`GateSpec`) the\n  party doesn't meet. The rejection includes the gate's authored refusal text.\n  Like every refusal, it costs no movement, no time, and no toll.\n\nEvents:\n\n`PartyMovedEvent` with the new position\nand facing. Arriving in the new cell can set off more, each with a\nseparate event. A `LocationEnteredEvent`\nfollows when the party crosses into a new area, level, or dungeon. A\n`DoorEvent` follows for each unwedged door the party\nopened that swings shut behind it. The area's treasure roll arrives as a\n`HoardGeneratedEvent`. A room\ntrap's spring check produces a\n`DetectionRolledEvent` and a\n`TrapEvent`, and a trap that springs\nresolves at once.\n\nA pool of burning oil or a *web* on the cell affects the party as it arrives\n(`DamageDealtEvent`,\n`HitPointsReportedEvent`,\n`DeathEvent`,\n`EffectAttachedEvent`,\n`ConditionGainedEvent`). Monsters keyed to\nthe area in the adventure (a keyed encounter) meet the party the first time it enters,\nwith `SurpriseRolledEvent`s,\n`EncounterStartedEvent`,\n`ReactionRolledEvent`, and\n`StanceChangedEvent`. When their reaction is\nto attack, battle opens at once\n(`BattleStartedEvent`).\n\nA move through a passage reports the crossing before the step, as\n`UseStairs` does. An\n`ItemConsumedEvent` comes first when\nthe passage's gate takes an item as a toll. A `LocationEnteredEvent` follows when the\nlevel or dungeon changes, with `via` set to `\"passage\"` and `transition_ref`\nset to the passage's cell. Then come the `DoorEvent`s for the doors that swing shut\non the level the party left, the `PartyMovedEvent` for the landing cell, and the\nlanding cell's events.\n\nWhen the step's movement completes a turn on the game clock, the events of that turn\nfollow:\n`EffectExpiredEvent` with a\n`LightEvent` for a light burning out,\n`FatigueEvent` when the fatigue penalty starts or ends,\n`ProvisionsEvent` on a day boundary,\nand `WanderingCheckEvent` when a\nwandering-monster check is due.",
+          "description": "Move the party one cell, turning to face the way it goes.\n\nThe party must already be in a dungeon. A new session starts in town, and\n`EnterDungeon` places the party at the entrance\nand switches the session to `exploring`. A step onto a cell the party hasn't explored\nuses 10 feet of the party's movement, and a step onto an explored cell uses a third of\nthat. Each time the movement adds up to the party's exploration rate, one turn passes on\nthe game clock.\n\nA passage is a `TransitionSpec` whose `kind` is\n`\"passage\"`, standing on one side of a cell. A move toward that side crosses the passage\ninstead of stopping at the wall there. The party arrives at the passage's destination,\nfacing its `to_facing`, and the move costs what a step onto that destination cell costs.\n\nModes:\n\n`exploring`\n\nRejections:\n\n- `session.command.wrong_mode` - the session is not exploring a dungeon.\n- `exploration.move.cannot_move` - the party cannot move: no member is living, with the `reason` param\n  `\"no_living_member\"`, it is overloaded, with the `reason` param `\"overloaded\"`, a living member who isn't\n  petrified is unable to walk, every living member is petrified, or every living member who isn't petrified\n  is confused, with the `reason` param `\"confused\"`. A petrified member doesn't stop the party, which brings\n  the statue along as it brings a dead member's body.\n- `exploration.move.blocked` - a wall, a closed door, an undiscovered secret\n  door, or the edge of the map is on that side, and no passage stands there, or only a hidden\n  passage that the party hasn't found.\n- `exploration.transition.gate_refused` - the move would cross a passage\n  whose authored condition (`GateSpec`) the\n  party doesn't meet. The rejection includes the gate's authored refusal text.\n  Like every refusal, it costs no movement, no time, and no toll.\n\nEvents:\n\n`PartyMovedEvent` with the new position\nand facing. Arriving in the new cell can set off more, each with a\nseparate event. A `LocationEnteredEvent`\nfollows when the party crosses into a new area, level, or dungeon. A\n`DoorEvent` follows for each unwedged door the party\nopened that swings shut behind it. The area's treasure roll arrives as a\n`HoardGeneratedEvent`. A room\ntrap's spring check produces a\n`DetectionRolledEvent` and a\n`TrapEvent`, and a trap that springs\nresolves at once.\n\nA pool of burning oil or a *web* on the cell affects the party as it arrives\n(`DamageDealtEvent`,\n`HitPointsReportedEvent`,\n`DeathEvent`,\n`EffectAttachedEvent`,\n`ConditionGainedEvent`). Monsters keyed to\nthe area in the adventure (a keyed encounter) meet the party the first time it enters,\nwith `SurpriseRolledEvent`s,\n`EncounterStartedEvent`,\n`ReactionRolledEvent`, and\n`StanceChangedEvent`. When their reaction is\nto attack, battle opens at once\n(`BattleStartedEvent`).\n\nA move through a passage reports the crossing before the step, as\n`UseStairs` does. An\n`ItemConsumedEvent` comes first when\nthe passage's gate takes an item as a toll. A `LocationEnteredEvent` follows when the\nlevel or dungeon changes, with `via` set to `\"passage\"` and `transition_ref`\nset to the passage's cell. Then come the `DoorEvent`s for the doors that swing shut\non the level the party left, the `PartyMovedEvent` for the landing cell, and the\nlanding cell's events.\n\nWhen the step's movement completes a turn on the game clock, the events of that turn\nfollow:\n`EffectExpiredEvent` with a\n`LightEvent` for a light burning out,\n`FatigueEvent` when the fatigue penalty starts or ends,\n`ProvisionsEvent` and\n`WagePaidEvent` on a day boundary,\nand `WanderingCheckEvent` when a\nwandering-monster check is due.",
           "properties": {
             "command_type": {
               "const": "move_party",
@@ -5019,7 +5089,7 @@
         "document": {
           "kind": "adventure",
           "schema_version": 5,
-          "engine_version": "2.33.0",
+          "engine_version": "2.35.0",
           "payload": {
             "name": "The Sunken Vault",
             "description": "",
@@ -6335,6 +6405,7 @@
           "fighter",
           "halfling",
           "magic_user",
+          "normal_human",
           "thief"
         ],
         "used": false,
@@ -6423,6 +6494,7 @@
           "fighter",
           "halfling",
           "magic_user",
+          "normal_human",
           "thief"
         ],
         "used": false,
@@ -6504,6 +6576,7 @@
           "fighter",
           "halfling",
           "magic_user",
+          "normal_human",
           "thief"
         ],
         "used": false,
@@ -6592,6 +6665,7 @@
           "fighter",
           "halfling",
           "magic_user",
+          "normal_human",
           "thief"
         ],
         "used": false,
@@ -7481,7 +7555,7 @@
       "body": {
         "kind": "character",
         "schema_version": 5,
-        "engine_version": "2.33.0",
+        "engine_version": "2.35.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -9360,7 +9434,7 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.33.0",
+        "engine_version": "2.35.0",
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-01T00:00:00Z"
       }
@@ -9394,7 +9468,7 @@
               "days": 0
             },
             "schema_version": 5,
-            "engine_version": "2.33.0",
+            "engine_version": "2.35.0",
             "created_at": "2026-01-01T00:00:00Z",
             "updated_at": "2026-01-01T00:00:00Z"
           }
@@ -9431,7 +9505,7 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.33.0",
+        "engine_version": "2.35.0",
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-01T00:00:00Z"
       }
@@ -9469,7 +9543,7 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.33.0",
+        "engine_version": "2.35.0",
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-01T00:00:00Z"
       }
@@ -9561,6 +9635,34 @@
           },
           {
             "command_type": "wake_member",
+            "kind": "play"
+          },
+          {
+            "command_type": "seek_retainers",
+            "kind": "play"
+          },
+          {
+            "command_type": "offer_retainer",
+            "kind": "play"
+          },
+          {
+            "command_type": "take_control",
+            "kind": "play"
+          },
+          {
+            "command_type": "settle_retainers",
+            "kind": "play"
+          },
+          {
+            "command_type": "dismiss_retainer",
+            "kind": "play"
+          },
+          {
+            "command_type": "promote_retainer",
+            "kind": "play"
+          },
+          {
+            "command_type": "choose_class",
             "kind": "play"
           }
         ]
@@ -9801,6 +9903,27 @@
           }
         },
         "town_healing_funds_gp": 80,
+        "town_applicants": [],
+        "town_offer_rejections": {},
+        "town_seek_retainers_rejections": [],
+        "town_retainer_search_fee_gp": 0,
+        "class_choice_rejections": {},
+        "town_hiring_ill_will": false,
+        "town_settle_rejections": [],
+        "town_settle_funds_cp": 8000,
+        "town_dismiss_rejections": {},
+        "promote_rejections": {
+          "character-0001": [
+            {
+              "code": "party.promote.not_retainer",
+              "params": {
+                "character": "character-0001",
+                "kind": "player_character"
+              }
+            }
+          ]
+        },
+        "town_enter_dungeon_rejections": [],
         "party": [
           {
             "id": "character-0001",
@@ -9925,8 +10048,17 @@
             "reverses_at": null,
             "can_prepare_now": false,
             "needs_sleep_to_prepare": false,
-            "thief_skills": {}
+            "thief_skills": {},
+            "kind": "player_character",
+            "controller_id": "character-0001",
+            "retainer": null,
+            "retainer_limit": 2,
+            "reputation": 0
           }
+        ],
+        "companions": [],
+        "marching_order": [
+          "character-0001"
         ],
         "party_columns": null,
         "party_columns_rejections": {
@@ -10201,7 +10333,11 @@
           "back_stab_needs_both_skills": true,
           "combat_mode": "abstract",
           "tactical_side_turns": "phases",
-          "readying_takes_action": true
+          "readying_takes_action": true,
+          "retainer_xp_pct": 50,
+          "retainer_peril_checks": true,
+          "companion_control": "referee",
+          "retainer_adventure_checks": true
         },
         "party": {
           "members": [
@@ -11017,6 +11153,9 @@
         "defeated_monsters": [],
         "deprivation": {},
         "treasure_snapshot_cp": 8000,
+        "treasure_baselines_cp": {
+          "character-0001": 8000
+        },
         "exploration": {
           "odometer_thirds": 30,
           "turns_since_rest": 0,
@@ -11300,7 +11439,7 @@
       "response": {
         "kind": "save",
         "schema_version": 5,
-        "engine_version": "2.33.0",
+        "engine_version": "2.35.0",
         "payload": {
           "master_seed": 4127730658136791,
           "ruleset": {
@@ -11323,7 +11462,11 @@
             "back_stab_needs_both_skills": true,
             "combat_mode": "abstract",
             "tactical_side_turns": "phases",
-            "readying_takes_action": true
+            "readying_takes_action": true,
+            "retainer_xp_pct": 50,
+            "retainer_peril_checks": true,
+            "companion_control": "referee",
+            "retainer_adventure_checks": true
           },
           "party": {
             "members": [
@@ -12231,7 +12374,7 @@
       "body": {
         "kind": "save",
         "schema_version": 5,
-        "engine_version": "2.33.0",
+        "engine_version": "2.35.0",
         "payload": {
           "master_seed": 4127730658136791,
           "ruleset": {
@@ -12254,7 +12397,11 @@
             "back_stab_needs_both_skills": true,
             "combat_mode": "abstract",
             "tactical_side_turns": "phases",
-            "readying_takes_action": true
+            "readying_takes_action": true,
+            "retainer_xp_pct": 50,
+            "retainer_peril_checks": true,
+            "companion_control": "referee",
+            "retainer_adventure_checks": true
           },
           "party": {
             "members": [
@@ -13193,7 +13340,7 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.33.0",
+        "engine_version": "2.35.0",
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-01T00:00:00Z"
       }
@@ -13440,6 +13587,17 @@
             }
           },
           "town_healing_funds_gp": 80,
+          "town_applicants": [],
+          "town_offer_rejections": {},
+          "town_seek_retainers_rejections": [],
+          "town_retainer_search_fee_gp": 0,
+          "class_choice_rejections": {},
+          "town_hiring_ill_will": false,
+          "town_settle_rejections": [],
+          "town_settle_funds_cp": 8000,
+          "town_dismiss_rejections": {},
+          "promote_rejections": {},
+          "town_enter_dungeon_rejections": [],
           "party": [
             {
               "id": "character-0001",
@@ -13564,8 +13722,17 @@
               "reverses_at": null,
               "can_prepare_now": false,
               "needs_sleep_to_prepare": false,
-              "thief_skills": {}
+              "thief_skills": {},
+              "kind": "player_character",
+              "controller_id": "character-0001",
+              "retainer": null,
+              "retainer_limit": 2,
+              "reputation": 0
             }
+          ],
+          "companions": [],
+          "marching_order": [
+            "character-0001"
           ],
           "party_columns": null,
           "party_columns_rejections": {
@@ -14238,9 +14405,9 @@
     }
   },
   {
-    "name": "preview_too_many_declarations",
+    "name": "preview_unknown_action",
     "operation": "preview_battle_round",
-    "summary": "Preview more than 20 declarations",
+    "summary": "Preview a declaration with an action osrlib doesn't have",
     "request": {
       "method": "POST",
       "path": "/v1/sessions/{restore.id}/battle-round/preview",
@@ -14248,87 +14415,7 @@
         "declarations": [
           {
             "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
+            "action": "dance"
           }
         ]
       }
@@ -14340,87 +14427,7 @@
         "declarations": [
           {
             "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
-          },
-          {
-            "character_id": "character-0001",
-            "action": "hold"
+            "action": "dance"
           }
         ]
       },
@@ -14431,15 +14438,17 @@
         "status": 422,
         "detail": "The request failed validation. See `errors` for each field.",
         "code": "validation_error",
-        "request_id": "req_VE0Q4hoHX2uH07P34ogy7w",
+        "request_id": "req_qdjCpDJBh9S34tCYUPevCg",
         "errors": [
           {
             "loc": [
               "body",
-              "declarations"
+              "declarations",
+              0,
+              "action"
             ],
-            "msg": "List should have at most 20 items after validation, not 21",
-            "type": "too_long"
+            "msg": "Input should be 'attack', 'cast', 'turn_undead', 'move', 'use_item', 'give_item', 'hide', 'hold', 'wake' or 'ready_item'",
+            "type": "literal_error"
           }
         ],
         "error_count": 1
@@ -15917,6 +15926,7 @@
           "elf",
           "fighter",
           "magic_user",
+          "normal_human",
           "thief"
         ],
         "used": false,
@@ -15983,7 +15993,7 @@
       "body": {
         "kind": "character",
         "schema_version": 5,
-        "engine_version": "2.33.0",
+        "engine_version": "2.35.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -16100,7 +16110,7 @@
       "body": {
         "kind": "adventure",
         "schema_version": 5,
-        "engine_version": "2.33.0",
+        "engine_version": "2.35.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -16217,7 +16227,7 @@
       "body": {
         "kind": "character",
         "schema_version": 99,
-        "engine_version": "2.33.0",
+        "engine_version": "2.35.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -16757,7 +16767,7 @@
       "body": {
         "kind": "adventure",
         "schema_version": 99,
-        "engine_version": "2.33.0",
+        "engine_version": "2.35.0",
         "payload": {}
       },
       "status": 409,
@@ -16991,7 +17001,7 @@
         "party_document": {
           "kind": "character",
           "schema_version": 5,
-          "engine_version": "2.33.0",
+          "engine_version": "2.35.0",
           "payload": {
             "id": null,
             "name": "Aldric",
@@ -17561,7 +17571,7 @@
       "body": {
         "kind": "save",
         "schema_version": 5,
-        "engine_version": "2.33.0",
+        "engine_version": "2.35.0",
         "payload": {
           "master_seed": 4127730658136791,
           "ruleset": {
@@ -17584,7 +17594,11 @@
             "back_stab_needs_both_skills": true,
             "combat_mode": "abstract",
             "tactical_side_turns": "phases",
-            "readying_takes_action": true
+            "readying_takes_action": true,
+            "retainer_xp_pct": 50,
+            "retainer_peril_checks": true,
+            "companion_control": "referee",
+            "retainer_adventure_checks": true
           },
           "party": {
             "members": [
@@ -18506,7 +18520,7 @@
       "body": {
         "kind": "character",
         "schema_version": 5,
-        "engine_version": "2.33.0",
+        "engine_version": "2.35.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -18623,7 +18637,7 @@
       "body": {
         "kind": "save",
         "schema_version": 99,
-        "engine_version": "2.33.0",
+        "engine_version": "2.35.0",
         "payload": {}
       },
       "status": 409,
@@ -18862,6 +18876,27 @@
             }
           },
           "town_healing_funds_gp": 80,
+          "town_applicants": [],
+          "town_offer_rejections": {},
+          "town_seek_retainers_rejections": [],
+          "town_retainer_search_fee_gp": 0,
+          "class_choice_rejections": {},
+          "town_hiring_ill_will": false,
+          "town_settle_rejections": [],
+          "town_settle_funds_cp": 8000,
+          "town_dismiss_rejections": {},
+          "promote_rejections": {
+            "character-0001": [
+              {
+                "code": "party.promote.not_retainer",
+                "params": {
+                  "character": "character-0001",
+                  "kind": "player_character"
+                }
+              }
+            ]
+          },
+          "town_enter_dungeon_rejections": [],
           "party": [
             {
               "id": "character-0001",
@@ -18986,8 +19021,17 @@
               "reverses_at": null,
               "can_prepare_now": false,
               "needs_sleep_to_prepare": false,
-              "thief_skills": {}
+              "thief_skills": {},
+              "kind": "player_character",
+              "controller_id": "character-0001",
+              "retainer": null,
+              "retainer_limit": 2,
+              "reputation": 0
             }
+          ],
+          "companions": [],
+          "marching_order": [
+            "character-0001"
           ],
           "party_columns": null,
           "party_columns_rejections": {
@@ -19494,7 +19538,7 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.33.0",
+        "engine_version": "2.35.0",
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-01T00:00:00Z"
       }
@@ -20258,6 +20302,44 @@
           }
         },
         "town_healing_funds_gp": 110,
+        "town_applicants": [],
+        "town_offer_rejections": {
+          "character-0001": {}
+        },
+        "town_seek_retainers_rejections": [],
+        "town_retainer_search_fee_gp": 0,
+        "class_choice_rejections": {},
+        "town_hiring_ill_will": false,
+        "town_settle_rejections": [
+          {
+            "code": "town.retainers.nothing_to_settle",
+            "params": {}
+          }
+        ],
+        "town_settle_funds_cp": 11000,
+        "town_dismiss_rejections": {
+          "character-0001": [
+            {
+              "code": "town.retainers.not_retainer",
+              "params": {
+                "character": "character-0001",
+                "kind": "player_character"
+              }
+            }
+          ]
+        },
+        "promote_rejections": {
+          "character-0001": [
+            {
+              "code": "party.promote.not_retainer",
+              "params": {
+                "character": "character-0001",
+                "kind": "player_character"
+              }
+            }
+          ]
+        },
+        "town_enter_dungeon_rejections": [],
         "party": [
           {
             "id": "character-0001",
@@ -20352,8 +20434,17 @@
             "reverses_at": "memorize",
             "can_prepare_now": false,
             "needs_sleep_to_prepare": true,
-            "thief_skills": {}
+            "thief_skills": {},
+            "kind": "player_character",
+            "controller_id": "character-0001",
+            "retainer": null,
+            "retainer_limit": 2,
+            "reputation": 0
           }
+        ],
+        "companions": [],
+        "marching_order": [
+          "character-0001"
         ],
         "party_columns": null,
         "party_columns_rejections": {
@@ -20653,6 +20744,7 @@
           "fighter",
           "halfling",
           "magic_user",
+          "normal_human",
           "thief"
         ],
         "used": false,
@@ -21047,7 +21139,10 @@
             "character_id": "character-0002",
             "name": "Aldric",
             "class_id": "fighter",
-            "level": 1
+            "level": 1,
+            "kind": "player_character",
+            "controller_id": "character-0002",
+            "shown_class_id": null
           }
         ],
         "messages": [
@@ -21167,7 +21262,7 @@
       "body": {
         "kind": "character",
         "schema_version": 5,
-        "engine_version": "2.33.0",
+        "engine_version": "2.35.0",
         "payload": {
           "id": null,
           "name": "Osric",
@@ -21621,7 +21716,7 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.33.0",
+        "engine_version": "2.35.0",
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-01T00:00:00Z"
       }
@@ -21650,7 +21745,7 @@
         "type": "about:blank",
         "title": "Unprocessable Content",
         "status": 422,
-        "detail": "A party on this server has at most 20 members.",
+        "detail": "No command can add a member to a party that already has 20 members or more.",
         "code": "party_invalid",
         "request_id": "req_UEwrQjxX9FEO-oYdRVQ-sA"
       }
@@ -21763,7 +21858,7 @@
         "type": "about:blank",
         "title": "Unprocessable Content",
         "status": 422,
-        "detail": "A party on this server has at most 20 members.",
+        "detail": "No command can add a member to a party that already has 20 members or more.",
         "code": "party_invalid",
         "request_id": "req_bmKycm3ZuGbV973Sih0TgA"
       }
@@ -22120,7 +22215,7 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.33.0",
+        "engine_version": "2.35.0",
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-01T00:00:00Z"
       }
@@ -22731,6 +22826,10 @@
           {
             "command_type": "take_tactical_action",
             "kind": "play"
+          },
+          {
+            "command_type": "take_control",
+            "kind": "play"
           }
         ]
       }
@@ -23141,6 +23240,17 @@
           }
         },
         "town_healing_funds_gp": 186,
+        "town_applicants": [],
+        "town_offer_rejections": {},
+        "town_seek_retainers_rejections": [],
+        "town_retainer_search_fee_gp": 0,
+        "class_choice_rejections": {},
+        "town_hiring_ill_will": false,
+        "town_settle_rejections": [],
+        "town_settle_funds_cp": 18600,
+        "town_dismiss_rejections": {},
+        "promote_rejections": {},
+        "town_enter_dungeon_rejections": [],
         "party": [
           {
             "id": "character-0001",
@@ -23315,7 +23425,12 @@
             "reverses_at": null,
             "can_prepare_now": false,
             "needs_sleep_to_prepare": false,
-            "thief_skills": {}
+            "thief_skills": {},
+            "kind": "player_character",
+            "controller_id": "character-0001",
+            "retainer": null,
+            "retainer_limit": 2,
+            "reputation": 0
           },
           {
             "id": "character-0002",
@@ -23424,8 +23539,18 @@
             "reverses_at": "memorize",
             "can_prepare_now": false,
             "needs_sleep_to_prepare": true,
-            "thief_skills": {}
+            "thief_skills": {},
+            "kind": "player_character",
+            "controller_id": "character-0002",
+            "retainer": null,
+            "retainer_limit": 2,
+            "reputation": 0
           }
+        ],
+        "companions": [],
+        "marching_order": [
+          "character-0001",
+          "character-0002"
         ],
         "party_columns": null,
         "party_columns_rejections": {
@@ -25687,9 +25812,495 @@
         "type": "about:blank",
         "title": "Unprocessable Content",
         "status": 422,
-        "detail": "A party on this server has at most 20 members.",
+        "detail": "No command can add a member to a party that already has 20 members or more.",
         "code": "party_invalid",
         "request_id": "req_ihs0LXqyl7RLLizZmhnYzA"
+      }
+    }
+  },
+  {
+    "name": "seek_retainers",
+    "operation": "send_command",
+    "summary": "Look for people to hire in town",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{mage_session.id}/commands",
+      "body": {
+        "command_type": "seek_retainers"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_7KIQsZ-tZgSCI1R_TwwnDg/commands",
+      "body": {
+        "command_type": "seek_retainers"
+      },
+      "status": 200,
+      "response": {
+        "accepted": true,
+        "rejections": [],
+        "events": [
+          {
+            "code": "exploration.provisions.consumed",
+            "visibility": "player",
+            "event_type": "provisions",
+            "character_id": "character-0001",
+            "kind": "food",
+            "from_id": null
+          },
+          {
+            "code": "exploration.provisions.consumed",
+            "visibility": "player",
+            "event_type": "provisions",
+            "character_id": "character-0001",
+            "kind": "water",
+            "from_id": null
+          },
+          {
+            "code": "exploration.provisions.consumed",
+            "visibility": "player",
+            "event_type": "provisions",
+            "character_id": "character-0002",
+            "kind": "food",
+            "from_id": null
+          },
+          {
+            "code": "exploration.provisions.consumed",
+            "visibility": "player",
+            "event_type": "provisions",
+            "character_id": "character-0002",
+            "kind": "water",
+            "from_id": null
+          },
+          {
+            "code": "town.hiring.applicants_found",
+            "visibility": "player",
+            "event_type": "applicants_found",
+            "applicants": [
+              {
+                "applicant_id": "applicant-0001",
+                "name": "Brisa",
+                "class_id": "magic_user",
+                "level": 1,
+                "wage_cp_per_day": 100,
+                "treasure_share_pct": 50
+              },
+              {
+                "applicant_id": "applicant-0002",
+                "name": "Petra",
+                "class_id": "fighter",
+                "level": 1,
+                "wage_cp_per_day": 100,
+                "treasure_share_pct": 50
+              }
+            ],
+            "new_applicant_ids": [
+              "applicant-0001",
+              "applicant-0002"
+            ],
+            "fee_gp": 0,
+            "payers": [],
+            "payments_gp": []
+          }
+        ],
+        "messages": [
+          "character-0001 consumes the day's food.",
+          "character-0001 consumes the day's water.",
+          "character-0002 consumes the day's food.",
+          "character-0002 consumes the day's water.",
+          "The party spends a day looking for retainers. For hire: Brisa (applicant-0001), a level 1 magic_user who asks 100 cp a day and 50% of a share of treasure; Petra (applicant-0002), a level 1 fighter who asks 100 cp a day and 50% of a share of treasure."
+        ],
+        "mode": "town",
+        "ended": false,
+        "revision": 4
+      }
+    }
+  },
+  {
+    "name": "offer_retainer",
+    "operation": "send_command",
+    "summary": "Offer an applicant a place as a retainer",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{mage_session.id}/commands",
+      "body": {
+        "command_type": "offer_retainer",
+        "character_id": "character-0001",
+        "applicant_id": "applicant-0001",
+        "wage_cp_per_day": 200,
+        "treasure_share_pct": 100
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_7KIQsZ-tZgSCI1R_TwwnDg/commands",
+      "body": {
+        "command_type": "offer_retainer",
+        "character_id": "character-0001",
+        "applicant_id": "applicant-0001",
+        "wage_cp_per_day": 200,
+        "treasure_share_pct": 100
+      },
+      "status": 200,
+      "response": {
+        "accepted": true,
+        "rejections": [],
+        "events": [
+          {
+            "code": "town.hiring.offer_accepted",
+            "visibility": "player",
+            "event_type": "offer_answered",
+            "character_id": "character-0001",
+            "applicant_id": "applicant-0001",
+            "name": "Brisa",
+            "wage_cp_per_day": 200,
+            "treasure_share_pct": 100,
+            "member_id": "character-0003"
+          },
+          {
+            "code": "session.member.added",
+            "visibility": "player",
+            "event_type": "member_added",
+            "character_id": "character-0003",
+            "name": "Brisa",
+            "class_id": "magic_user",
+            "level": 1,
+            "kind": "retainer",
+            "controller_id": "character-0001",
+            "shown_class_id": null
+          },
+          {
+            "code": "town.hiring.hired",
+            "visibility": "player",
+            "event_type": "retainer_hired",
+            "character_id": "character-0003",
+            "employer_id": "character-0001",
+            "wage_cp_per_day": 200,
+            "treasure_share_pct": 100,
+            "xp_share_pct": 50
+          }
+        ],
+        "messages": [
+          "Brisa accepts character-0001's offer of 200 cp a day and 100% of a share of treasure.",
+          "Brisa, a level 1 magic_user, joins the party as character-0003, a retainer.",
+          "character-0003 enters character-0001's service for 200 cp a day, 100% of a share of treasure, and 50% of their XP."
+        ],
+        "mode": "town",
+        "ended": false,
+        "revision": 5
+      }
+    }
+  },
+  {
+    "name": "set_retainer",
+    "operation": "send_command",
+    "summary": "Make a party member a retainer as a referee",
+    "role": "referee",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{mage_session.id}/commands",
+      "body": {
+        "command_type": "set_retainer",
+        "member_id": "character-0002",
+        "employer_id": "character-0001"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_7KIQsZ-tZgSCI1R_TwwnDg/commands",
+      "body": {
+        "command_type": "set_retainer",
+        "member_id": "character-0002",
+        "employer_id": "character-0001"
+      },
+      "status": 200,
+      "response": {
+        "accepted": true,
+        "rejections": [],
+        "events": [
+          {
+            "code": "session.member.kind_changed",
+            "visibility": "player",
+            "event_type": "member_kind_changed",
+            "character_id": "character-0002",
+            "kind": "retainer",
+            "previous_kind": "player_character",
+            "employer_id": "character-0001"
+          },
+          {
+            "code": "session.retainer.set",
+            "visibility": "player",
+            "event_type": "retainer_set",
+            "character_id": "character-0002",
+            "employer_id": "character-0001",
+            "wage_cp_per_day": 100,
+            "treasure_share_pct": 50,
+            "xp_share_pct": 50,
+            "owed_cp": 0,
+            "deserting": false
+          },
+          {
+            "code": "session.member.control_changed",
+            "visibility": "player",
+            "event_type": "control_changed",
+            "character_id": "character-0002",
+            "controller_id": "character-0001",
+            "previous_controller_id": "character-0002",
+            "cause": null
+          }
+        ],
+        "messages": [
+          "character-0002 is now a retainer in character-0001's service.",
+          "character-0002 serves character-0001 for 100 cp a day, 50% of a share of treasure, and 50% of their XP.",
+          "character-0001 now gives character-0002's orders."
+        ],
+        "mode": "town",
+        "ended": false,
+        "revision": 6
+      }
+    }
+  },
+  {
+    "name": "revoke_control",
+    "operation": "send_command",
+    "summary": "Take a retainer's orders back from the players",
+    "role": "referee",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{mage_session.id}/commands",
+      "body": {
+        "command_type": "revoke_control",
+        "member_id": "character-0002"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_7KIQsZ-tZgSCI1R_TwwnDg/commands",
+      "body": {
+        "command_type": "revoke_control",
+        "member_id": "character-0002"
+      },
+      "status": 200,
+      "response": {
+        "accepted": true,
+        "rejections": [],
+        "events": [
+          {
+            "code": "session.member.control_changed",
+            "visibility": "player",
+            "event_type": "control_changed",
+            "character_id": "character-0002",
+            "controller_id": null,
+            "previous_controller_id": "character-0001",
+            "cause": null
+          }
+        ],
+        "messages": [
+          "the referee now gives character-0002's orders."
+        ],
+        "mode": "town",
+        "ended": false,
+        "revision": 7
+      }
+    }
+  },
+  {
+    "name": "player_orders_referee_member",
+    "operation": "send_command",
+    "summary": "Order a member the referee controls as a player",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{mage_session.id}/commands",
+      "body": {
+        "command_type": "purchase_equipment",
+        "character_id": "character-0002",
+        "item_ids": [
+          "torch"
+        ]
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_7KIQsZ-tZgSCI1R_TwwnDg/commands",
+      "body": {
+        "command_type": "purchase_equipment",
+        "character_id": "character-0002",
+        "item_ids": [
+          "torch"
+        ]
+      },
+      "status": 403,
+      "response": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "Only an API key with the referee role can order 'character-0002'.",
+        "code": "referee_member",
+        "request_id": "req_5RC7A7KOhiS-oGXFwBZKGg",
+        "member_id": "character-0002"
+      }
+    }
+  },
+  {
+    "name": "preview_player_orders_referee_member",
+    "operation": "preview_command",
+    "summary": "Preview an order to a member the referee controls as a player",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{mage_session.id}/commands/preview",
+      "body": {
+        "command_type": "purchase_equipment",
+        "character_id": "character-0002",
+        "item_ids": [
+          "torch"
+        ]
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_7KIQsZ-tZgSCI1R_TwwnDg/commands/preview",
+      "body": {
+        "command_type": "purchase_equipment",
+        "character_id": "character-0002",
+        "item_ids": [
+          "torch"
+        ]
+      },
+      "status": 403,
+      "response": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "Only an API key with the referee role can order 'character-0002'.",
+        "code": "referee_member",
+        "request_id": "req_U3tjD6V-91oqmEsEihvx0g",
+        "member_id": "character-0002"
+      }
+    }
+  },
+  {
+    "name": "player_referee_battle_round_preview",
+    "operation": "preview_battle_round",
+    "summary": "Ask for the referee's preview as a player",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{mage_session.id}/battle-round/preview",
+      "query": {
+        "visibility": "referee"
+      },
+      "body": {
+        "declarations": []
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_7KIQsZ-tZgSCI1R_TwwnDg/battle-round/preview",
+      "query": {
+        "visibility": "referee"
+      },
+      "body": {
+        "declarations": []
+      },
+      "status": 403,
+      "response": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "Only an API key with the referee role can read referee previews.",
+        "code": "referee_required",
+        "request_id": "req_SBmMiQ2ZKt6lD0-qfEhP7g"
+      }
+    }
+  },
+  {
+    "name": "player_referee_tactical_round_preview",
+    "operation": "preview_tactical_round",
+    "summary": "Ask for the referee's preview as a player",
+    "request": {
+      "method": "GET",
+      "path": "/v1/sessions/{tactical_session.id}/tactical-round/preview",
+      "query": {
+        "visibility": "referee"
+      }
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/sessions/ses_8w3PChPrYePsJhuDDPagXw/tactical-round/preview",
+      "query": {
+        "visibility": "referee"
+      },
+      "status": 403,
+      "response": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "Only an API key with the referee role can read referee previews.",
+        "code": "referee_required",
+        "request_id": "req__scZswCYWGuFgOOQzIbTBg"
+      }
+    }
+  },
+  {
+    "name": "player_referee_tactical_turn_preview",
+    "operation": "preview_tactical_turn",
+    "summary": "Ask for the referee's preview as a player",
+    "request": {
+      "method": "GET",
+      "path": "/v1/sessions/{tactical_session.id}/tactical-turns/character-0001/preview",
+      "query": {
+        "visibility": "referee"
+      }
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/sessions/ses_8w3PChPrYePsJhuDDPagXw/tactical-turns/character-0001/preview",
+      "query": {
+        "visibility": "referee"
+      },
+      "status": 403,
+      "response": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "Only an API key with the referee role can read referee previews.",
+        "code": "referee_required",
+        "request_id": "req_L-Zw_uqOPeQa57pHpRxnmQ"
+      }
+    }
+  },
+  {
+    "name": "player_referee_tactical_area_preview",
+    "operation": "preview_tactical_area",
+    "summary": "Ask for the referee's preview as a player",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{tactical_session.id}/tactical-area/preview",
+      "query": {
+        "visibility": "referee"
+      },
+      "body": {
+        "character_id": "character-0001",
+        "action": "hold"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_8w3PChPrYePsJhuDDPagXw/tactical-area/preview",
+      "query": {
+        "visibility": "referee"
+      },
+      "body": {
+        "character_id": "character-0001",
+        "action": "hold"
+      },
+      "status": 403,
+      "response": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "Only an API key with the referee role can read referee previews.",
+        "code": "referee_required",
+        "request_id": "req_Im-Nr-7cVSh98wjaJUvH3g"
       }
     }
   }

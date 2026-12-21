@@ -6,7 +6,7 @@ request at a time on each session. Session info, the session list, renaming, del
 read and write the database directly.
 """
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from fastapi import APIRouter, Body, Path, Query, Request, Response
@@ -39,7 +39,7 @@ from pydantic.json_schema import SkipJsonSchema
 
 from bxapi.adventures import find_adventure
 from bxapi.auth import CurrentPrincipal, Principal, RefereePrincipal
-from bxapi.commands import CommandKind, command_kind
+from bxapi.commands import CommandKind, command_kind, member_for_the_referee
 from bxapi.db import Database, JsonObject, SaveRow, SessionRow
 from bxapi.errors import (
     INTERNAL_ERROR,
@@ -162,15 +162,35 @@ _REFEREE_COMMAND = (
     "`GET /v1/sessions/{session_id}/commands` for commands your role may send. Schema validation runs "
     "first, so a malformed referee command returns 422 `validation_error` instead."
 )
+_REFEREE_MEMBER = (
+    "`referee_member`: A player's command orders a member whose orders only the referee gives, such as a companion "
+    "listed in the player view's `companions`. `member_id` has the first such member the command orders. Nothing ran. "
+    "Send the command with a `referee` key, or wait until the referee gives the member's orders to a player character."
+)
+_REFEREE_PREVIEW = (
+    "`referee_required`: A player passed `visibility=referee`. Omit `visibility`, or pass `visibility=player`, for "
+    "the players' preview."
+)
+PreviewVisibilityQuery = Annotated[
+    Visibility,
+    Query(
+        description="Who the preview is for (`player` or `referee`, defaults to `player`). `player` offers no choices "
+        "for a companion the referee controls, whose sheet the players don't see, and answers a choice you send for "
+        "one with the rejection `party.control.referee_controls`. `referee` judges every member (`referee` role "
+        "required). The two are the same in a party with no such companion."
+    ),
+]
 _NOT_TACTICAL = (
     "`wrong_mode`: The session isn't in `tactical` mode (`mode` reports its mode, and `required_mode` is "
     "`tactical`). Read `GET /v1/sessions/{session_id}/view` and call this operation only while `mode` is "
     "`tactical`."
 )
 _PARTY_FULL = (
-    "`party_invalid`: The command is `add_member` and the party already has 20 members, the most the server allows. "
+    "`party_invalid`: The command adds a member (`add_member`, `offer_retainer`, `join_party`, or a "
+    "`hold_until_encounter_ends` with a `join_party`) and the party already has 20 members or more. "
     "The server checks the party's size before osrlib checks the command, so a full party gets this code in any mode. "
-    "Nothing ran, and `revision` stays as it was. Send `remove_member` first to make room."
+    "Nothing ran, and `revision` stays as it was. Dismiss a retainer with `dismiss_retainer`, or have the referee send "
+    "`remove_member`, to make room."
 )
 
 
@@ -280,7 +300,9 @@ class CreateSessionRequest(RequestModel):
     """Optional B/X house-rule overrides as osrlib's `Ruleset`. Any omitted field uses the standard
     1981 B/X rule as written. `combat_mode` is `"abstract"` by default. Set it to `"tactical"` to fight each
     battle in a dungeon on a grid of 5-foot squares, in `tactical` mode. `tactical_side_turns` and
-    `back_stab_engaged_foe` change only such a battle."""
+    `back_stab_engaged_foe` change only such a battle. `companion_control` is `"referee"` by
+    default. Set it to `"player"` for a game with no referee, so that a player character controls each
+    companion who joins from the adventure."""
     seed: Seed | None = None
     """Referee only. Master random seed (0 to 2^53 - 1) for every roll in the session. Omit to let
     the server draw a random seed. Never returned outside a referee save document."""
@@ -325,9 +347,9 @@ MAX_PREVIEW_CANDIDATE_TARGETS = 256
 class BattleRoundPreviewRequest(RequestModel):
     """The planned declarations and the candidate actions for `POST /v1/sessions/{session_id}/battle-round/preview`."""
 
-    declarations: list[BattleDeclaration] = Field(max_length=MAX_PARTY_SIZE)
+    declarations: list[BattleDeclaration]
     """osrlib `BattleDeclaration` objects, at most one for each member ID in `encounter.declarers` of the player view,
-    in any order. Pass any subset of the declarers, including none (`[]`). At most 20 entries."""
+    in any order. Pass any subset of the declarers, including none (`[]`)."""
     candidates: list[BattleCandidate] = Field(default=[], max_length=MAX_PREVIEW_CANDIDATES)
     """osrlib `BattleCandidate` objects: the actions a member could declare, each to be judged at every id in its
     `target_ids`. The response's `candidates` has one judgement for each, in the order you send them. Omit the field,
@@ -494,9 +516,9 @@ def _sessions(request: Request) -> SessionManager:
     return request.app.state.sessions
 
 
-def _require_visibility(visibility: Visibility, principal: Principal) -> None:
+def _require_visibility(visibility: Visibility, principal: Principal, *, of: str = "events") -> None:
     if visibility is Visibility.REFEREE and not principal.is_referee:
-        raise forbidden("referee_required", "Only an API key with the referee role can read referee events.")
+        raise forbidden("referee_required", f"Only an API key with the referee role can read referee {of}.")
 
 
 def _shown(events: Iterable[_LoggedEvent], visibility: Visibility) -> list[_LoggedEvent]:
@@ -582,6 +604,22 @@ def _require_sender(command: Command, principal: Principal) -> None:
         raise forbidden("referee_required", "Only an API key with the referee role can set a command's source.")
 
 
+def _require_order(principal: Principal, command: Command) -> Callable[[GameSession], None]:
+    """Return the check that raises the 403 for a player who orders a member whose orders only the referee gives.
+
+    The check reads who controls each member, so the session manager calls it under the session's lock.
+    """
+
+    def require(game: GameSession) -> None:
+        member_id = None if principal.is_referee else member_for_the_referee(game, command)
+        if member_id is not None:
+            raise forbidden(
+                "referee_member", f"Only an API key with the referee role can order {member_id!r}.", member_id=member_id
+            )
+
+    return require
+
+
 def _run(
     request: Request,
     principal: Principal,
@@ -594,7 +632,12 @@ def _run(
 ) -> CommandOutcome:
     """Execute a command on a session and return its outcome, with the events that `visibility` shows."""
     executed = _sessions(request).execute(
-        principal.client, session_id, command, expected_revision=expected_revision, with_view=include == "view"
+        principal.client,
+        session_id,
+        command,
+        expected_revision=expected_revision,
+        with_view=include == "view",
+        authorize=_require_order(principal, command),
     )
     shown = [event for event in _sent(executed.result.events, visibility) if isinstance(event, Event)]
     return CommandOutcome(
@@ -811,6 +854,7 @@ def list_session_commands(request: Request, principal: CurrentPrincipal, session
         {
             403: [
                 _REFEREE_COMMAND,
+                _REFEREE_MEMBER,
                 "`referee_required`: A player passed `visibility=referee` or set a non-`null` `source` on the "
                 "command. Omit both.",
             ],
@@ -1001,6 +1045,31 @@ def send_command(
       companion's `party[i].id`. It's `null` when the member ate their own ration, went short, or was fed in town,
       and on every water event. When the rations don't cover every member, the members with the most days without
       food eat first. One waterskin that any member carries waters every member.
+    - **Hiring retainers (`seek_retainers`, `offer_retainer`):** In town, `seek_retainers` spends a day, costs the
+      view's `town_retainer_search_fee_gp`, and fills `town_applicants` with the people for hire and the terms they
+      ask. Send `offer_retainer` with the player character who hires as `character_id`, the applicant's `id` as
+      `applicant_id`, and the offered `wage_cp_per_day` and `treasure_share_pct`. The answer is an `offer_answered`
+      event at `town.hiring.offer_accepted`, `town.hiring.offer_refused`, or `town.hiring.offer_ill_will`. A
+      retainer who accepts joins at the back of the marching order. `town_seek_retainers_rejections` and
+      `town_offer_rejections` say ahead of time what the session would refuse.
+    - **Paying and losing retainers (`settle_retainers`, `dismiss_retainer`, `promote_retainer`):** After an adventure,
+      the session refuses `enter_dungeon` with `town.retainers.unsettled` until you send `settle_retainers`, which
+      pays what each retainer is owed and an optional bonus from `bonuses`. A retainer's pay is in `party[i].retainer`.
+      `dismiss_retainer` lets one go in town. When a player's character dies, `promote_retainer` makes one of that
+      character's retainers a player character.
+    - **A normal human's class (`choose_class`):** A `normal_human` who has gained experience becomes a 1st-level
+      cleric, fighter, magic-user, or thief. Read `class_choice_rejections` for the classes the session accepts. Send
+      one first-level spell id in `spell_ids` for a magic-user, and none for the others.
+    - **Members the referee controls:** The referee gives the orders of each member in the view's `companions`, and of
+      a member in `party` whose `controller_id` is `null`. A player's command that orders one gets 403
+      `referee_member`. A command the party carries out together, such as `move_party`, doesn't order any one member,
+      and neither does naming the member as a target or a recipient. `resolve_battle_round` needs a declaration from
+      every member in `encounter.declarers`, so when one of them is such a companion, a `referee` key sends the round
+      with everyone's declarations. On a grid, send `end_tactical_turn` with the `character_id` of each member you
+      order, because without one it orders every member who can act. A game with no referee sets the ruleset's
+      `companion_control` to `"player"` when it starts, so that a player character controls each companion who joins. A
+      player may order a deserting retainer while an encounter is open, and the session accepts only what lets them
+      flee.
     - **Referee dice (`grant_coins`, `damage_member`, `heal_member`):** Send a fixed `coins` or `amount`, or a dice
       expression in `coins_dice` (with a `denomination`) or `amount_dice`, and exactly one of the two. A command
       with both or neither gets 422 `validation_error`. The dice form's outcome starts with a `dice_rolled` event
@@ -1092,7 +1161,7 @@ def add_session_member(
     `rejections`, such as `session.command.wrong_mode` or `party.add.under_effects`, and the session and `revision`
     stay as they were. When osrlib accepts, the server stores the session and increments `revision` by 1.
 
-    The server allows at most 20 members in a party. When the party already has 20, this operation returns 422
+    The server adds no member by command to a party that already has 20. With such a party, this operation returns 422
     `party_invalid` before osrlib checks the command, so a full party gets `party_invalid` even in a mode where
     osrlib would refuse `add_member`. Nothing changes, and `revision` stays as it was.
 
@@ -1130,6 +1199,7 @@ def add_session_member(
     "members would stand, and a judgement for each candidate you sent.",
     responses=problem_responses(
         {
+            403: [_REFEREE_PREVIEW],
             404: [_NOT_FOUND],
             409: [
                 "`wrong_mode`: The session isn't in `battle` mode (`mode` reports its mode, and `required_mode` is "
@@ -1138,7 +1208,7 @@ def add_session_member(
                 _BUSY,
             ],
             422: [
-                VALIDATION_ERROR + " More than 20 `declarations`, more than 64 `candidates`, or more than 256 target "
+                VALIDATION_ERROR + " More than 64 `candidates`, or more than 256 target "
                 "IDs counted over every candidate's `target_ids` returns this code too. Split the candidates over "
                 "several previews.",
                 "`declaration_invalid`: osrlib can't judge a declaration or a candidate, and `detail` ends with "
@@ -1155,7 +1225,11 @@ def add_session_member(
     ),
 )
 def preview_battle_round(
-    request: Request, principal: CurrentPrincipal, session_id: SessionId, body: BattleRoundPreviewRequest
+    request: Request,
+    principal: CurrentPrincipal,
+    session_id: SessionId,
+    body: BattleRoundPreviewRequest,
+    visibility: PreviewVisibilityQuery = Visibility.PLAYER,
 ) -> BattleRoundPreview:
     """Judge the declarations planned so far for a battle round, and show where they would leave the party.
 
@@ -1229,17 +1303,22 @@ def preview_battle_round(
     candidate would make the session refuse. To send the action the player picks, set the target in the candidate's
     declaration and put it in `declarations`, replacing the member's earlier declaration.
 
+    A declaration or a candidate for a companion the referee controls gets only the rejection
+    `party.control.referee_controls`, and `can_hide` and `can_back_stab` leave the companion out. A referee passes
+    `visibility=referee` to judge every declarer.
+
     A request takes at most 64 candidates and 256 target IDs counted over every candidate's `target_ids`. Split a
     larger menu over several previews.
 
     The preview takes the session lock, rolls no dice, passes no game time, and changes nothing: `revision` stays the
     same, so the request takes no `expected_revision` and needs no `Idempotency-Key`.
     """
+    _require_visibility(visibility, principal, of="previews")
 
     def preview(game: GameSession) -> BattleRoundPreview:
         _require_mode(game, SessionMode.BATTLE)
         try:
-            return battle.preview_battle_round(game, body.declarations, body.candidates)
+            return battle.preview_battle_round(game, body.declarations, body.candidates, visibility=visibility)
         except ValueError as error:
             raise invalid("declaration_invalid", f"osrlib can't judge the request: {error}") from error
 
@@ -1251,10 +1330,20 @@ def preview_battle_round(
     summary="Preview what each member may declare for a tactical round",
     response_description="osrlib's `TacticalDeclarationPreview`: for each member who can act, the moves, weapons, "
     "spells, scrolls, and gaze guards they may declare for the next round.",
-    responses=problem_responses({404: [_NOT_FOUND], 409: [_NOT_TACTICAL, _BUSY], 500: [INTERNAL_ERROR, _UNREADABLE]}),
+    responses=problem_responses(
+        {
+            403: [_REFEREE_PREVIEW],
+            404: [_NOT_FOUND],
+            409: [_NOT_TACTICAL, _BUSY],
+            500: [INTERNAL_ERROR, _UNREADABLE],
+        }
+    ),
 )
 def preview_tactical_round(
-    request: Request, principal: CurrentPrincipal, session_id: SessionId
+    request: Request,
+    principal: CurrentPrincipal,
+    session_id: SessionId,
+    visibility: PreviewVisibilityQuery = Visibility.PLAYER,
 ) -> TacticalDeclarationPreview:
     """List what each party member may declare before a round of a tactical battle opens.
 
@@ -1284,12 +1373,16 @@ def preview_tactical_round(
     `rejection` is `tactical.round.already_open` and `members` is empty. Call
     `GET /v1/sessions/{session_id}/tactical-turns/{character_id}/preview` then.
 
+    `members` leaves out each companion the referee controls. A referee passes `visibility=referee` to get an entry
+    for every member.
+
     The preview takes the session lock, rolls no dice, and changes nothing, so `revision` stays the same.
     """
+    _require_visibility(visibility, principal, of="previews")
 
     def preview(game: GameSession) -> TacticalDeclarationPreview:
         _require_mode(game, SessionMode.TACTICAL)
-        return tactical.preview_tactical_declaration(game)
+        return tactical.preview_tactical_declaration(game, visibility=visibility)
 
     return _sessions(request).read(principal.client, session_id, preview)
 
@@ -1302,6 +1395,7 @@ def preview_tactical_round(
     "command for them would get.",
     responses=problem_responses(
         {
+            403: [_REFEREE_PREVIEW],
             404: [
                 _NOT_FOUND,
                 "`not_found`: The session's party has no member with this `character_id` (`resource` is `member`). "
@@ -1323,6 +1417,7 @@ def preview_tactical_turn(
             "`character-0001`."
         ),
     ],
+    visibility: PreviewVisibilityQuery = Visibility.PLAYER,
 ) -> TacticalTurnPreview:
     """List what a party member may do now in a tactical battle: move, leave, attack, hide, use a door, or use magic.
 
@@ -1370,20 +1465,24 @@ def preview_tactical_turn(
     command. To show the squares and creatures an aimed area would cover, call
     `POST /v1/sessions/{session_id}/tactical-area/preview`.
 
-    The preview is the players': it plans moves only over squares the party has seen, and lists attacks only at
-    monsters the party sees, which are the monsters on the field that aren't invisible. A path the preview doesn't
-    offer can still be legal, such as one across ground the party hasn't seen. To judge a path the player draws,
-    send its `move_combatant` to
+    A turn preview of a companion the referee controls has the `rejection` `party.control.referee_controls` and empty
+    lists. A referee passes `visibility=referee` to plan that companion's turn.
+
+    The preview plans moves as the players know the field, with either `visibility`: it plans moves only over squares
+    the party has seen, and lists attacks only at monsters the party sees, which are the monsters on the field that
+    aren't invisible. A path the preview doesn't offer can still be legal, such as one across ground the party hasn't
+    seen. To judge a path the player draws, send its `move_combatant` to
     `POST /v1/sessions/{session_id}/commands/preview`.
 
     The preview takes the session lock, rolls no dice, and changes nothing, so `revision` stays the same.
     """
+    _require_visibility(visibility, principal, of="previews")
 
     def preview(game: GameSession) -> TacticalTurnPreview:
         _require_mode(game, SessionMode.TACTICAL)
         if all(member.id != character_id for member in game.party.members):
             raise not_found("member", character_id, among="of the session's party")
-        return tactical.preview_tactical_turn(game, character_id)
+        return tactical.preview_tactical_turn(game, character_id, visibility=visibility)
 
     return _sessions(request).read(principal.client, session_id, preview)
 
@@ -1395,6 +1494,7 @@ def preview_tactical_turn(
     "it takes, or the rejections the action would get.",
     responses=problem_responses(
         {
+            403: [_REFEREE_PREVIEW],
             404: [_NOT_FOUND],
             409: [_NOT_TACTICAL, _BUSY],
             422: [VALIDATION_ERROR],
@@ -1403,7 +1503,11 @@ def preview_tactical_turn(
     ),
 )
 def preview_tactical_area(
-    request: Request, principal: CurrentPrincipal, session_id: SessionId, action: TacticalAction
+    request: Request,
+    principal: CurrentPrincipal,
+    session_id: SessionId,
+    action: TacticalAction,
+    visibility: PreviewVisibilityQuery = Visibility.PLAYER,
 ) -> TacticalAreaPreview:
     """Show where a member's area spell or device would fall in a tactical battle, and which creatures it would take.
 
@@ -1423,17 +1527,19 @@ def preview_tactical_area(
       the session's `aoe_friendly_fire` ruleset option is on. For a usage that takes a count or spends a Hit Dice
       budget, such as *sleep*'s, it lists the candidates in the order the dice would take them.
 
-    The preview is the players': a creature the party can't see is never listed, and neither is a square it hasn't
-    seen. An action that names its targets instead of placing an area gets no squares, and `affected` has the
-    creatures it names. An accepted action that isn't magic, such as an attack, and the use of an item the party
-    hasn't identified, get neither.
+    With either `visibility`, a creature the party can't see is never listed, and neither is a square it hasn't seen.
+    An action of a companion the referee controls gets only the rejection `party.control.referee_controls`, unless a
+    referee passes `visibility=referee`. An action that names its targets instead of placing an area gets no squares,
+    and `affected` has the creatures it names. An accepted action that isn't magic, such as an attack, and the use of
+    an item the party hasn't identified, get neither.
 
     The preview takes the session lock, rolls no dice, and changes nothing, so `revision` stays the same.
     """
+    _require_visibility(visibility, principal, of="previews")
 
     def preview(game: GameSession) -> TacticalAreaPreview:
         _require_mode(game, SessionMode.TACTICAL)
-        return tactical.preview_tactical_area(game, action)
+        return tactical.preview_tactical_area(game, action, visibility=visibility)
 
     return _sessions(request).read(principal.client, session_id, preview)
 
@@ -1447,14 +1553,15 @@ def preview_tactical_area(
         {
             403: [
                 _REFEREE_COMMAND,
+                _REFEREE_MEMBER,
                 "`referee_required`: A player set a non-`null` `source` on the command. Omit it.",
             ],
             404: [_NOT_FOUND],
             409: [_BUSY],
             422: [
                 VALIDATION_ERROR + " Missing or unknown `command_type` values return this code too.",
-                "`party_invalid`: The command is `add_member` and the party already has 20 members, the most the "
-                "server allows. `POST /v1/sessions/{session_id}/commands` returns the same problem for the command.",
+                "`party_invalid`: The command adds a member and the party already has 20 members or more. "
+                "`POST /v1/sessions/{session_id}/commands` returns the same problem for the command.",
             ],
             500: [INTERNAL_ERROR, _UNREADABLE],
         }
@@ -1478,7 +1585,8 @@ def preview_command(
     command, not on every cursor move.
 
     The role checks are the ones `POST /v1/sessions/{session_id}/commands` makes: a player who previews a referee
-    command gets 403 `referee_command`, and a player who sets `source` gets 403 `referee_required`. The answer is
+    command gets 403 `referee_command`, a player who previews an order to a member whose orders only the referee gives
+    gets 403 `referee_member`, and a player who sets `source` gets 403 `referee_required`. The answer is
     for the session at the response's `revision`. Pass that as `expected_revision` when you send the command, and
     a 409 `revision_conflict` then means the session changed after the preview.
 
@@ -1486,7 +1594,9 @@ def preview_command(
     it changes nothing.
     """
     _require_sender(command, principal)
-    previewed = _sessions(request).preview(principal.client, session_id, command)
+    previewed = _sessions(request).preview(
+        principal.client, session_id, command, authorize=_require_order(principal, command)
+    )
     return CommandPreview(rejections=list(previewed.rejections), revision=previewed.revision)
 
 
@@ -1525,6 +1635,18 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       `true` while it binds the bearer, so `unequip_item`, `drop_items`, `give_items`, and `take_items` refuse it
       with `items.curse.stuck`. An ammunition entry's `template.fired_by` lists the weapons that fire it, and an
       enchanted stack shows `base_item_id` and `fired_by` before the party identifies it.
+    - `party`, for a game with retainers or companions: a member's `kind` is `"player_character"`, `"retainer"`, or
+      `"companion"`, and `controller_id` is the player character whose player gives the member's orders, or `null` when
+      the referee does. `retainer` has a retainer's terms, what they're owed, and whether they're `deserting`.
+      `retainer_limit` and `reputation` describe a member as an employer.
+    - `companions` and `marching_order`: `companions` lists each companion the referee controls as osrlib's
+      `CompanionView`, with only what the party can observe: name, apparent class, weapons in hand, armour and shield
+      worn, conditions, and whether they're dead. They aren't in `party`. Draw the party in the order of
+      `marching_order`, and look each ID up in `party` and then in `companions`.
+    - `town_applicants`, `town_seek_retainers_rejections`, `town_retainer_search_fee_gp`, `town_offer_rejections`, and
+      `town_hiring_ill_will`: what a hiring screen in town needs. `town_settle_rejections`, `town_settle_funds_cp`,
+      `town_enter_dungeon_rejections`, `town_dismiss_rejections`, and `promote_rejections` answer for paying,
+      dismissing, and promoting retainers, and `class_choice_rejections` for a normal human's class.
     - `dungeons`: IDs and names of dungeons the party has entered. `can_travel_to_town` states whether
       `travel_to_town` is currently usable from the party's position. It's `false` for a party that can't walk,
       such as an overloaded one, and `exploration.move.cannot_move` refuses the step, the stairs, the trip, and
@@ -1779,9 +1901,11 @@ def get_session_class(
     `Character.definition`. `progression` has one row for each level, with the `spell_slots` a spell dialog needs,
     `thac0`, `saves`, and the XP the level takes.
 
-    The operation serves the classes of the party's members and no others. When two members have the same
-    `class_id`, it returns the definition of the first in marching order. A class no member has gets 404
-    `not_found`. A player and a referee get the same answer.
+    The operation serves the classes of the members in the player view's `party` and no others. When two members have
+    the same `class_id`, it returns the definition of the first in marching order. Any other class gets 404
+    `not_found`. So does the true class of a companion the referee controls, because the view's `companions` might show
+    another. The class it shows there is always a built-in one, so read it from `GET /v1/rules/classes/{class_id}`. A
+    player and a referee get the same answer.
     """
 
     def read(game: GameSession) -> ClassDefinition:

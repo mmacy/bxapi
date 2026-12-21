@@ -41,7 +41,15 @@ from dataclasses import dataclass
 from osrlib.core.ruleset import Ruleset
 from osrlib.core.validation import Rejection
 from osrlib.crawl.adventure import Adventure, validate_adventure
-from osrlib.crawl.commands import AddMember, Command, CommandResult, SessionMode
+from osrlib.crawl.commands import (
+    AddMember,
+    Command,
+    CommandResult,
+    HoldUntilEncounterEnds,
+    JoinParty,
+    OfferRetainer,
+    SessionMode,
+)
 from osrlib.crawl.interpreter import Interpreter
 from osrlib.crawl.party import Party
 from osrlib.crawl.session import GameSession
@@ -60,7 +68,9 @@ __all__ = [
     "Previewed",
     "SessionManager",
     "Snapshot",
+    "largest_party",
     "load_stored_save",
+    "party_full",
     "party_too_large",
     "session_busy",
     "session_unreadable",
@@ -74,7 +84,8 @@ Each waiting request occupies one of the server's worker threads, so the limit k
 from taking every thread and stalling requests for other sessions and other clients."""
 
 MAX_PARTY_SIZE = 20
-"""The most members a session's party may have, when the session starts and after osrlib's `AddMember` adds one.
+"""The most members a session's party may have when the session starts, and the size at which the server refuses a
+command that adds a member. [`largest_party`][bxapi.session_manager.largest_party] is the most a party can reach.
 
 It's a limit of the server, not a rule of the game. After every accepted command, the manager writes the whole party
 in the save document, so a very large party makes each command slow for the server's other clients too."""
@@ -219,6 +230,34 @@ def party_too_large() -> ApiError:
     The limit is [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE].
     """
     return invalid("party_invalid", f"A party on this server has at most {MAX_PARTY_SIZE} members.")
+
+
+def party_full() -> ApiError:
+    """Return the 422 `party_invalid` for a command that adds a member to a party that has no room for one.
+
+    The limit is [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE].
+    """
+    return invalid(
+        "party_invalid", f"No command can add a member to a party that already has {MAX_PARTY_SIZE} members or more."
+    )
+
+
+def largest_party(game: GameSession) -> int:
+    """Return the most members that a session's party can have now.
+
+    The server refuses a command that adds a member to a party of
+    [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE]. It can't refuse a character of the adventure who joins
+    through a trigger or a quest, because that join runs inside a command that osrlib has already accepted. Each such
+    character joins once in a game, so a party never has more than the limit plus the characters who have joined.
+    Every save the server writes is within this number, so an import that checks it accepts each of them.
+
+    Args:
+        game: The session.
+
+    Returns:
+        The number of members.
+    """
+    return MAX_PARTY_SIZE + len(game.joined_characters)
 
 
 def load_stored_save(save_id: str, document: Mapping[str, object]) -> GameSession:
@@ -406,15 +445,16 @@ class SessionManager:
         *,
         expected_revision: int | None = None,
         with_view: bool = False,
+        authorize: Callable[[GameSession], None] | None = None,
     ) -> Executed:
         """Execute one command, and write the session to the database if osrlib accepted it.
 
         The database has the new state before the method returns. When osrlib refuses the
         command, the method writes nothing and leaves the revision as it was.
 
-        The manager refuses an `AddMember` command on a party of
-        [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE] members before osrlib sees it,
-        so the size check comes before osrlib's own checks, like the one for the session's mode.
+        The manager refuses a command that adds a member, such as `AddMember`, `OfferRetainer`, or `JoinParty`, on a
+        party of [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE] members before osrlib sees it, so the size
+        check comes before osrlib's own checks, like the one for the session's mode.
 
         Args:
             client: The caller's client.
@@ -424,6 +464,9 @@ class SessionManager:
                 skip the check.
             with_view: Whether to build osrlib's player view after the command, before any other
                 request can use the session.
+            authorize: A function that raises an [`ApiError`][bxapi.errors.ApiError] when the caller may not send the
+                command to the session as it is now. The manager calls it while it holds the session's lock, after the
+                check of `expected_revision` and before every other check. The function must not change the session.
 
         Returns:
             osrlib's result, with the session's mode and revision after the command.
@@ -435,9 +478,10 @@ class SessionManager:
                 another request held the session's lock for longer than the lock timeout, or if
                 another server process wrote the session after this request read it and before
                 this request wrote it. With status 422 and the code `party_invalid`, if the
-                command is `AddMember` and the party already has
+                command adds a member and the party already has
                 [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE] members. With status 500
-                and the code `session_unreadable`, if osrlib can't load the stored session.
+                and the code `session_unreadable`, if osrlib can't load the stored session. Also any error that
+                `authorize` raises.
             StorageFull: If the client has reached the limit on its stored bytes. The method
                 executes nothing.
         """
@@ -455,6 +499,8 @@ class SessionManager:
                     revision=loaded.revision,
                 )
             game = loaded.game
+            if authorize is not None:
+                authorize(game)
             _require_room_in_party(game, command)
             try:
                 result = game.execute(command)
@@ -484,7 +530,14 @@ class SessionManager:
             view = build_player_view(game) if with_view else None
             return Executed(result=result, mode=game.mode, revision=revision, view=view)
 
-    def preview(self, client: str, session_id: str, command: Command) -> Previewed:
+    def preview(
+        self,
+        client: str,
+        session_id: str,
+        command: Command,
+        *,
+        authorize: Callable[[GameSession], None] | None = None,
+    ) -> Previewed:
         """Return the rejections that [`execute`][bxapi.session_manager.SessionManager.execute] would return now.
 
         osrlib's `GameSession.preview` runs the command on a copy of the session, which it makes with a save and a
@@ -492,13 +545,15 @@ class SessionManager:
         copy runs the whole command, the monsters' turns of a tactical battle included, so a preview takes as long
         as the command and holds the session's lock for that time.
 
-        The manager refuses an `AddMember` command on a party of
+        The manager refuses a command that adds a member to a party of
         [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE] members before osrlib sees it, as `execute` does.
 
         Args:
             client: The caller's client.
             session_id: The session's id.
             command: The command to judge.
+            authorize: A function that raises an [`ApiError`][bxapi.errors.ApiError] when the caller may not send the
+                command, as for `execute`.
 
         Returns:
             osrlib's rejections and the session's revision.
@@ -507,14 +562,16 @@ class SessionManager:
             ApiError: With status 404 and the code `not_found`, if the client has no session with
                 that id. With status 409 and the code `session_busy`, if another request held the
                 session's lock for longer than the lock timeout. With status 422 and the code
-                `party_invalid`, if the command is `AddMember` and the party already has
+                `party_invalid`, if the command adds a member and the party already has
                 [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE] members. With status 500 and the code
                 `session_unreadable`, if osrlib can't load the stored session, or can't load the copy it makes
-                for the preview.
+                for the preview. Also any error that `authorize` raises.
         """
         key = (client, session_id)
         with self._locked(key) as slot:
             loaded = self._current(key, slot)
+            if authorize is not None:
+                authorize(loaded.game)
             _require_room_in_party(loaded.game, command)
             try:
                 return Previewed(rejections=loaded.game.preview(command), revision=loaded.revision)
@@ -664,9 +721,11 @@ class SessionManager:
 
 
 def _require_room_in_party(game: GameSession, command: Command) -> None:
-    """Refuse an `AddMember` command on a party that already has the most members the server allows."""
-    if isinstance(command, AddMember) and len(game.party.members) >= MAX_PARTY_SIZE:
-        raise party_too_large()
+    """Refuse a command that adds a member to a party that already has the most members the server allows."""
+    if isinstance(command, HoldUntilEncounterEnds):
+        command = command.command
+    if isinstance(command, AddMember | OfferRetainer | JoinParty) and len(game.party.members) >= MAX_PARTY_SIZE:
+        raise party_full()
 
 
 def _attach_listeners(game: GameSession) -> None:

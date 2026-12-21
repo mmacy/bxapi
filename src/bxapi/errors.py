@@ -171,6 +171,7 @@ class Problem(BaseModel):
     - `not_found` adds `resource` and `id`.
     - `revision_conflict` and `session_busy` add `revision`.
     - `referee_command` adds `command_type`.
+    - `referee_member` adds `member_id`.
     - `character_invalid` adds `rejections` when osrlib reports them. Otherwise it adds `field`
       and `id`, plus `index` when `field` is a list.
     - `storage_full` adds `used_bytes` and `max_bytes`.
@@ -208,6 +209,9 @@ class Problem(BaseModel):
     """Present on `revision_conflict` and `session_busy`: the session's current revision."""
     command_type: str | SkipJsonSchema[None] = left_out_when_none()
     """Present on `referee_command`: the `command_type` of the referee command a player sent."""
+    member_id: str | SkipJsonSchema[None] = left_out_when_none()
+    """Present on `referee_member`: the in-session id of the first member the player's command orders whose orders
+    only the referee gives, such as `"character-0003"`."""
     field: str | SkipJsonSchema[None] = left_out_when_none()
     """Present on `character_invalid` when osrlib reports no `rejections`: the offending request
     field, such as `"class_id"`, `"purchases"`, or `"equip_item_ids"`."""
