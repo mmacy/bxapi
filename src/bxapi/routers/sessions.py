@@ -1040,11 +1040,13 @@ def send_command(
       view's rejection maps give the same answers.
     - **Daily provisions:** Any command that passes time, such as `rest` or `advance_time`, feeds and waters the
       party at the start of each new day, with a `provisions` event for each living member who isn't petrified, food
-      then water, in marching order. The party eats and drinks from what it carries together. A member who carries
-      no ration eats one from the companion who carries the most, and the food event's `from_id` is that
-      companion's `party[i].id`. It's `null` when the member ate their own ration, went short, or was fed in town,
-      and on every water event. When the rations don't cover every member, the members with the most days without
-      food eat first. One waterskin that any member carries waters every member.
+      then water, in marching order. The events for a companion the referee controls go only to a referee. The party
+      eats and drinks from what it carries together. A member who carries no ration eats one from another member,
+      the one who carries the most, and the food event's `from_id` is that other member's `party[i].id`. It's `null`
+      when the member ate their own ration, went short, or was fed in town, and on every water event. When the food
+      came from a companion the referee controls, a player's copy has `from_id` set to `null` and `source_hidden` set
+      to `true`. When the rations don't cover every member, the members with the most days without food eat first. One
+      waterskin that any member carries waters every member.
     - **Hiring retainers (`seek_retainers`, `offer_retainer`):** In town, `seek_retainers` spends a day, costs the
       view's `town_retainer_search_fee_gp`, and fills `town_applicants` with the people for hire and the terms they
       ask. Send `offer_retainer` with the player character who hires as `character_id`, the applicant's `id` as
@@ -1795,7 +1797,9 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       down, and `food_days_shared` is the same number. `food_short_first_ids` names the members who go short at the
       first feeding the rations don't cover. `waterskins` counts the living members' waterskins. `water_short_ids`
       names every living member who isn't petrified when none of them carries a waterskin, and it's empty when any
-      of them carries one.
+      of them carries one. `supplies` leaves out what a companion the referee controls carries, but counts the
+      companion among the members who eat and drink. So the party's food can last longer than `food_days` says, and a
+      companion's waterskin can water members whom `water_short_ids` names.
     - `town_healing_prices`: gold-piece prices for temple services accepted by `purchase_healing`.
       `town_healing_funds_gp` is the whole gold pieces the party can pay toward a fee, so a service is affordable
       when its price is at most that number.
