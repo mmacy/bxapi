@@ -1053,7 +1053,9 @@ def send_command(
       `applicant_id`, and the offered `wage_cp_per_day` and `treasure_share_pct`. The answer is an `offer_answered`
       event at `town.hiring.offer_accepted`, `town.hiring.offer_refused`, or `town.hiring.offer_ill_will`. A
       retainer who accepts joins at the back of the marching order. `town_seek_retainers_rejections` and
-      `town_offer_rejections` say ahead of time what the session would refuse.
+      `town_offer_rejections` say ahead of time what the session would refuse. They don't count the server's limit
+      on the party's size: when `marching_order` has `max_party_size` IDs or more (`GET /v1/meta`), an offer gets 422
+      `party_invalid`.
     - **Paying and losing retainers (`settle_retainers`, `dismiss_retainer`, `promote_retainer`):** After an adventure,
       the session refuses `enter_dungeon` with `town.retainers.unsettled` until you send `settle_retainers`, which
       pays what each retainer is owed and an optional bonus from `bonuses`. A retainer's pay is in `party[i].retainer`.

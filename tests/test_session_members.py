@@ -180,7 +180,9 @@ def test_a_full_party_refuses_another_member(referee: TestClient, route: str) ->
         )
 
     assert ok(join())["accepted"]
-    assert len(ok(referee.get(f"/v1/sessions/{session_id}/view"))["party"]) == MAX_PARTY_SIZE
+    view = ok(referee.get(f"/v1/sessions/{session_id}/view"))
+    assert len(view["party"]) == MAX_PARTY_SIZE
+    assert len(view["marching_order"]) == ok(referee.get("/v1/meta"))["max_party_size"]
     before = state(referee, session_id)
     refused = problem(join(), 422, "party_invalid")
     assert str(MAX_PARTY_SIZE) in refused["detail"]

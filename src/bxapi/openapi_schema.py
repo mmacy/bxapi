@@ -250,7 +250,8 @@ client's storage usage.
   health checks.
 - `GET /v1/meta`: checks your API key and returns `api_version`, `engine_version`,
   `schema_version` (the document format version), `auth_enabled`, your `client` name and `role`,
-  and your `storage` usage and limit.
+  `max_party_size` (the most members a party can have before the server refuses another), and your
+  `storage` usage and limit.
 """,
     },
     {
