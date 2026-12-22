@@ -45,7 +45,13 @@ DEFAULT_COMBAT_MODE = Ruleset().combat_mode
 END_TURNS = {"command_type": "end_tactical_turn"}
 HALL = {"width": 16, "height": 4}
 """A battlefield a referee supplies: a hall 80 feet by 20 feet."""
-TACTICAL_PLAY_COMMANDS = ["declare_tactical_round", "move_combatant", "end_tactical_turn", "take_tactical_action"]
+TACTICAL_PLAY_COMMANDS = [
+    "declare_tactical_round",
+    "move_combatant",
+    "end_tactical_turn",
+    "take_tactical_action",
+    "take_control",
+]
 
 
 def _dark_cave() -> Adventure:
@@ -283,7 +289,7 @@ def test_a_seeded_tactical_battle_plays_from_the_first_round_to_its_end(
     else:
         pytest.fail("the battle didn't end in 100 commands")
 
-    assert set(sent) == set(TACTICAL_PLAY_COMMANDS)
+    assert set(sent) == set(TACTICAL_PLAY_COMMANDS) - {"take_control"}, "the party has no companion to pass on"
     final = ok(player.get(session_url(scenario)))
     # With this seed, the party kills one goblin and the other two fail their morale and run.
     assert final["mode"] == scenario.oracle.game.mode.value == SessionMode.EXPLORING

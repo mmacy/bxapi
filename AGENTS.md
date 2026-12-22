@@ -39,7 +39,7 @@ uv run pytest
 
 Fix findings at the source. Don't add suppressions or ignore rules. The existing Pyright exception covers the `Settings` test fixture's `_env_file` argument.
 
-- **API compatibility.** Run `bash scripts/check-api-compatibility.sh origin/main` with Go and full Git history. CI compares the server's OpenAPI export with the latest release on the base branch. Check warnings for changes that affect clients. Breaking changes and renamed operations fail the check.
+- **API compatibility.** Run `bash scripts/check-api-compatibility.sh origin/main` with Go and full Git history. CI compares the server's OpenAPI export with the latest release on the base branch. Check warnings for changes that affect clients. Breaking changes and renamed operations fail the check. When an osrlib upgrade makes one that bxapi can't avoid, add oasdiff's line for it to `.github/accepted-api-changes/<latest release>.txt` and name it in the pull request.
 - **Dependency changes.** When you add a Python dependency or raise a lower bound, run `uv sync --resolution lowest-direct` followed by `uv run --no-sync pytest` in a disposable copy. The first command rewrites `uv.lock`.
 - **Guides, routes, models, or examples.** With Node.js 22 or newer, run `npm ci` and `npm run build` in `website/`. See [website/README.md](website/README.md) for editing and generator instructions.
 - **Manual checks.** Start a local server on a spare port with a fresh database. Record its process ID and stop only that process. Open <http://127.0.0.1:8641/docs> to try requests.

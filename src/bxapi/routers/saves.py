@@ -20,7 +20,7 @@ from bxapi.licensing import LINKS_LICENSE
 from bxapi.models import NameText, RequestModel, has_control_character
 from bxapi.pagination import Page, PageQuery
 from bxapi.routers.sessions import NAME_MAX_LENGTH, SaveInfo, SessionInfo, save_info, session_info
-from bxapi.session_manager import MAX_PARTY_SIZE, SessionManager, load_stored_save, validate_loaded_adventure
+from bxapi.session_manager import SessionManager, largest_party, load_stored_save, validate_loaded_adventure
 
 __all__ = ["RelabelSaveRequest", "RestoreSaveRequest", "router"]
 
@@ -109,8 +109,9 @@ def list_saves(
                 "`A` to `V`), the saved state is one that play can't use (such as an effect param that play can't "
                 "read, an unknown magic item id, a malformed map key, a party member without an id, or a "
                 "`provisions_day` that isn't the day of `clock_rounds`), the adventure's `name` contains a control "
-                "character, `clock.rounds` exceeds 2^63 - 1, or the party has more than 20 members, the most the "
-                "server allows. Check `detail` and fix the document.",
+                "character, `clock.rounds` exceeds 2^63 - 1, or the party has more members than the server allows, "
+                "which is 20 plus the number of the adventure's `characters` who have joined the party in the game. "
+                "Check `detail` and fix the document.",
             ],
         }
     ),
@@ -136,8 +137,9 @@ def import_save(
 
     Loads the document with osrlib's `load_game` and validates the embedded adventure. Checks that `clock.rounds` fits
     in a 64-bit integer, that `adventure.name` contains no control characters, and that the party has at most 20
-    members. Then re-serializes the document in the installed osrlib's format. The imported save has `session_id`,
-    `adventure_id`, and `label` set to `null` (assign a label with `PATCH /v1/saves/{save_id}`).
+    members plus one for each of the adventure's `characters` who has joined it, a size that every save from a bxapi
+    server is within. Then re-serializes the document in the installed osrlib's format. The imported save has
+    `session_id`, `adventure_id`, and `label` set to `null` (assign a label with `PATCH /v1/saves/{save_id}`).
     """
     game = load_game(document)
     validate_loaded_adventure(game)
@@ -145,9 +147,10 @@ def import_save(
         raise invalid("content_invalid", "The save's game clock is larger than the server can store.")
     if has_control_character(game.adventure.name):
         raise invalid("content_invalid", "The name of the save's adventure has a control character.")
-    if len(game.party.members) > MAX_PARTY_SIZE:
+    if len(game.party.members) > largest_party(game):
         raise invalid(
-            "content_invalid", f"The save's party has more than {MAX_PARTY_SIZE} members, the most the server allows."
+            "content_invalid",
+            f"The save's party has more than {largest_party(game)} members, the most the server allows in this save.",
         )
     row = _db(request).insert_save(
         principal.client,

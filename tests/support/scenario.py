@@ -15,7 +15,7 @@ from osrlib.crawl.adventure import Adventure
 from bxapi.adventures import adventure_document
 from bxapi.commands import CommandKind, command_kind
 from tests.support.adventures import BARROW, BARROW_ID
-from tests.support.sessions import SEED, Oracle, ok, start, unhandled
+from tests.support.sessions import SEED, Oracle, ok, problem, start, unhandled
 
 __all__ = ["Scenario", "rejection_codes", "event_codes"]
 
@@ -70,14 +70,18 @@ class Scenario:
         scenario.members = [member.id for member in scenario.oracle.game.party.members if member.id is not None]
         return scenario
 
-    def send(self, command: dict[str, Any], *, referee_events: bool = False, **params: Any) -> dict[str, Any]:
+    def send(
+        self, command: dict[str, Any], *, by_referee: bool = False, referee_events: bool = False, **params: Any
+    ) -> dict[str, Any]:
         """Play a command on the server and on the oracle, check that the outcomes are equal, and return the outcome.
 
-        A play command goes out with the player key and a referee command with the referee key. With `referee_events`,
-        the referee asks for every event and the oracle returns every event.
+        A play command goes out with the player key and a referee command with the referee key. With `by_referee`, the
+        referee sends a play command too. With `referee_events`, the referee also asks for every event and the oracle
+        returns every event.
         """
         visibility = Visibility.REFEREE if referee_events else Visibility.PLAYER
-        sender = self.player if command_kind(command["command_type"]) is CommandKind.PLAY else self.referee
+        play = command_kind(command["command_type"]) is CommandKind.PLAY
+        sender = self.player if play and not by_referee else self.referee
         if referee_events:
             sender = self.referee
             params = params | {"visibility": "referee"}
@@ -101,6 +105,17 @@ class Scenario:
         assert not outcome["accepted"] and rejection_codes(outcome) == list(codes), outcome
         assert self.snapshot() == before
         return outcome
+
+    def forbid(self, command: dict[str, Any], member_id: str) -> None:
+        """Check that a player can't send or preview a command, because it orders `member_id`, and that nothing ran."""
+        before = self.snapshot()
+        found = [
+            problem(self.player.post(f"/v1/sessions/{self.id}/{path}", json=command), 403, "referee_member")
+            for path in ("commands", "commands/preview")
+        ]
+        assert [body["member_id"] for body in found] == [member_id] * 2
+        assert found[0]["detail"] == found[1]["detail"]
+        assert self.snapshot() == before
 
     def play(self, *commands: dict[str, Any]) -> None:
         """Play each command, and check that the session accepted it."""

@@ -15,6 +15,7 @@ from osrlib.core.abilities import AbilityScore, AbilityTables
 from osrlib.core.dungeon_design import DungeonDesignTables
 from osrlib.core.items import ItemTemplate, MagicItemCategory, MagicItemTemplate
 from osrlib.core.monsters import AlignmentSpec, MonsterHitDice, MonsterTemplate
+from osrlib.core.retainers import RetainerTables
 from osrlib.core.spells import SpellTemplate, caster_profile
 from osrlib.core.tables import CombatTables, EncounterTables
 from osrlib.core.treasure import TreasureTables
@@ -78,7 +79,8 @@ class ClassSummary(ApiModel):
     race: str
     """Lowercase race identifier for members of the class, such as `"human"` or `"dwarf"`."""
     prime_requisites: tuple[AbilityScore, ...]
-    """Ability scores that determine the class's experience point modifier."""
+    """Ability scores that determine the class's experience point modifier. Empty (`[]`) for
+    `normal_human`."""
     requirements: dict[AbilityScore, int]
     """Minimum score required in each constrained ability to choose the class. Empty (`{}`) when the
     class has no minimum ability requirements."""
@@ -86,7 +88,10 @@ class ClassSummary(ApiModel):
     """Die size (number of sides, such as `8` for d8) rolled for hit points at first level and up to
     name level."""
     max_level: int
-    """Highest level a character of this class can reach, such as `14` or `12`."""
+    """Highest level a character of this class can reach, such as `14` or `12`. It's `0` only for
+    `normal_human`, a person with no adventuring class who stays at level 0 until they gain
+    experience and take one. To offer only adventuring classes, leave out a class whose `max_level`
+    is `0`."""
 
 
 class MonsterSummary(ApiModel):
@@ -191,12 +196,14 @@ class EquipmentItem(RootModel[ItemTemplate]):
     """
 
 
-class TableSet(RootModel[AbilityTables | CombatTables | EncounterTables | TreasureTables | DungeonDesignTables]):
+class TableSet(
+    RootModel[AbilityTables | CombatTables | EncounterTables | TreasureTables | DungeonDesignTables | RetainerTables]
+):
     """One set of printed tables, as osrlib's model for the table name.
 
     `abilities` is osrlib's `AbilityTables`, `combat` is `CombatTables`, `encounters` is
-    `EncounterTables`, `treasure` is `TreasureTables`, and `dungeon-design` is
-    `DungeonDesignTables`. The JSON is osrlib's model, unchanged.
+    `EncounterTables`, `treasure` is `TreasureTables`, `dungeon-design` is
+    `DungeonDesignTables`, and `retainers` is `RetainerTables`. The JSON is osrlib's model, unchanged.
     """
 
 

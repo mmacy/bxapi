@@ -19,8 +19,8 @@ Walk through a dungeon-crawl session (one game in progress) of `builtin-barrow`,
 
    ```json
    {
-     "api_version": "0.15.0",
-     "engine_version": "2.25.0",
+     "api_version": "0.23.0",
+     "engine_version": "2.35.0",
      "schema_version": 5,
      "auth_enabled": true,
      "client": "my-game",
@@ -33,7 +33,7 @@ The output blocks below format and abbreviate the server's compact JSON with `..
 
 ## Roll ability scores and create a party
 
-1. Roll six 3d6 ability scores with [`POST /v1/ability-rolls`](https://mmacy.github.io/bxapi/reference/endpoint/characters#operation-create_ability_roll) to see which B/X classes the roll qualifies for. `rolls.rolls` lists the three d6 behind each score, for a client that animates the dice. `rolls.sub_par` says whether the scores are poor enough that the B/X rules let a referee allow a new roll:
+1. Roll six 3d6 ability scores with [`POST /v1/ability-rolls`](https://mmacy.github.io/bxapi/reference/endpoint/characters#operation-create_ability_roll) to see which B/X classes the roll qualifies for. `eligible_class_ids` always includes `normal_human`, a person with no adventuring class. `rolls.rolls` lists the three d6 behind each score, for a client that animates the dice. `rolls.sub_par` says whether the scores are poor enough that the B/X rules let a referee allow a new roll:
 
    ```sh
    curl -sS -w '\n' -X POST http://127.0.0.1:8640/v1/ability-rolls -H "Authorization: Bearer $KEY"
@@ -50,7 +50,7 @@ The output blocks below format and abbreviate the server's compact JSON with `..
        "dropped": {},
        "sub_par": false
      },
-     "eligible_class_ids": ["cleric", "elf", "fighter", "magic_user", "thief"],
+     "eligible_class_ids": ["cleric", "elf", "fighter", "magic_user", "normal_human", "thief"],
      "used": false,
      "created_at": "2026-11-21T05:24:33Z"
    }
@@ -138,7 +138,7 @@ The output blocks below format and abbreviate the server's compact JSON with `..
      "revision": 0,
      "clock": {"rounds": 0, "turns": 0, "days": 0},
      "schema_version": 5,
-     "engine_version": "2.25.0",
+     "engine_version": "2.35.0",
      "created_at": "2026-11-21T05:24:33Z",
      "updated_at": "2026-11-21T05:24:33Z"
    }

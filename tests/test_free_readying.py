@@ -79,7 +79,7 @@ def test_a_member_readies_for_free_between_battle_rounds_and_then_declares(
 ) -> None:
     play = in_battle(player, referee, ruleset=FREE)
     hild, bree = play.members
-    assert listed(play) == ["resolve_battle_round", "ready_item"]
+    assert listed(play) == ["resolve_battle_round", "ready_item", "take_control"]
     encounter = play.view()["encounter"]
     assert encounter["readying_takes_action"] is False
     assert encounter["declarers"] == [hild, bree]
@@ -218,7 +218,7 @@ def test_by_default_readying_takes_the_action_and_the_command_is_for_encounters(
     assert rounds(play) > before
 
     battle = in_battle(player, referee)
-    assert listed(battle) == ["resolve_battle_round"]
+    assert listed(battle) == ["resolve_battle_round", "take_control"]
     assert battle.view()["encounter"]["readying_takes_action"] is True
     battle.refuse(ready(bree, "mace"), "session.command.wrong_mode")
 

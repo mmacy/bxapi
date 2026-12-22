@@ -35,7 +35,9 @@ from bxapi.db import CharacterDocumentRow, Database
 from bxapi.settings import Settings
 
 from .conftest import problem_without_id
+from .support.adventures import BARROW_ID
 from .support.characters import FIGHTER, osrlib_character, two_list_caster
+from .support.sessions import ok, problem
 
 CLASS_IDS = [definition.id for definition in load_classes().classes]
 MAX_OFFSET = 2**53 - 1
@@ -100,8 +102,8 @@ def osrlib_eligible(scores: dict[str, int]) -> list[str]:
 def legal_choices(definition: ClassDefinition, seed: int, method: AbilityScoreMethod) -> dict[str, Any] | None:
     """Return osrlib's arguments for a character that uses every choice, or `None` if this seed can't have one.
 
-    The choices are a legal adjustment, an extra language, a first spell for an arcane caster, a
-    weapon the class may wield, and a torch.
+    The choices are a legal adjustment, unless the class has no prime requisite to raise, an extra language,
+    a first spell for an arcane caster, a weapon the class may wield, and a torch.
     """
     scores = osrlib_roll(seed, method).scores
     if validate_class_choice(scores, definition):
@@ -116,7 +118,7 @@ def legal_choices(definition: ClassDefinition, seed: int, method: AbilityScoreMe
             adjusted = apply_adjustment(scores, candidate, primes, fixed)
             if load_ability_tables().additional_languages(adjusted[AbilityScore.INT]) >= 1:
                 adjustment = candidate
-    if adjustment is None:
+    if adjustment is None and (primes or load_ability_tables().additional_languages(scores[AbilityScore.INT]) < 1):
         return None
     language = next(
         entry.id for entry in load_languages().languages if entry.choosable and entry.id not in definition.languages
@@ -141,7 +143,7 @@ def request_body(class_id: str, choices: dict[str, Any], *, ruleset: Ruleset) ->
     """Return the API's body for the osrlib arguments `legal_choices` returns."""
     return FIGHTER | {
         "class_id": class_id,
-        "adjustment": choices["adjustment"].model_dump(mode="json"),
+        "adjustment": choices["adjustment"] and choices["adjustment"].model_dump(mode="json"),
         "starting_spell_ids": choices["starting_spell_ids"],
         "extra_languages": choices["extra_languages"],
         "purchases": [{"item_id": item_id, "quantity": lots} for item_id, lots in choices["purchases"]],
@@ -754,6 +756,20 @@ def test_a_ruleset_osrlib_does_not_accept_is_a_validation_error(player: TestClie
         assert (response.status_code, response.json()["code"]) == (422, "validation_error"), response.text
     refused = player.post("/v1/characters", json=FIGHTER | {"hp_reroll_at_first_level": True})
     assert (refused.status_code, refused.json()["code"]) == (422, "validation_error")
+
+
+def test_a_normal_human_is_made_at_level_0_with_no_adjustment(player: TestClient) -> None:
+    roll = ok(player.post("/v1/ability-rolls"), 201)
+    assert "normal_human" in roll["eligible_class_ids"]
+    limits = ok(player.get(f"/v1/ability-rolls/{roll['id']}/adjustment-limits", params={"class_id": "normal_human"}))
+    assert not limits["can_trade"]
+    porter = {"name": "Odo", "class_id": "normal_human", "alignment": "neutral", "ability_roll_id": roll["id"]}
+    adjusted = porter | {"adjustment": {"lowered": {"str": 2}, "raised": {"dex": 1}}}
+    assert problem(player.post("/v1/characters", json=adjusted), 422, "character_invalid")["rejections"]
+    made = ok(player.post("/v1/characters", json=porter), 201)
+    assert (made["character"]["level"], made["character"]["xp"], made["derived"]["level_title"]) == (0, 0, None)
+    session = ok(player.post("/v1/sessions", json={"adventure_id": BARROW_ID, "character_ids": [made["id"]]}), 201)
+    assert [member["level"] for member in ok(player.get(f"/v1/sessions/{session['id']}/view"))["party"]] == [0]
 
 
 def test_a_roll_reports_sub_par_scores_as_osrlib_does(referee: TestClient) -> None:

@@ -101,13 +101,15 @@ class Purchase(RequestModel):
 
 
 class CharacterChoices(RequestModel):
-    """Player choices for creating a first-level character."""
+    """Player choices for creating a first-level character, or a normal human at level 0."""
 
     name: NameText = Field(min_length=1, max_length=MAX_NAME_LENGTH)
     """Character name, 1 to 100 characters, without control characters such as tabs or newlines."""
     class_id: str
     """Character class `id` from `GET /v1/rules/classes`, such as `fighter`. Must meet the class's
-    ability score requirements (`eligible_class_ids` on `POST /v1/ability-rolls`)."""
+    ability score requirements (`eligible_class_ids` on `POST /v1/ability-rolls`). `normal_human`
+    makes a person with no adventuring class, at level 0. A normal human has no prime requisite, so
+    osrlib refuses every `adjustment` for one."""
     alignment: Alignment
     """Character alignment: `lawful`, `neutral`, or `chaotic`."""
     adjustment: AbilityAdjustment | None = None
@@ -149,7 +151,7 @@ class CharacterChoices(RequestModel):
 
 
 class CreationRolls(ApiModel):
-    """Dice rolled by osrlib while creating a first-level character."""
+    """Dice rolled by osrlib while creating a character."""
 
     ability_rolls: AbilityScoreRolls
     """Six ability scores as rolled, before any `adjustment`, with the three dice that count toward
@@ -196,7 +198,7 @@ class DerivedValues(ApiModel):
     derived from the class's prime requisites."""
     level_title: str | None
     """Traditional title for the character's class and level, such as `"Veteran"`, or `null` above
-    title level."""
+    title level and for a normal human."""
     alignment_tongue: str
     """Language `id` of the character's alignment tongue, such as `"alignment_lawful"`."""
     languages: list[str]
@@ -206,10 +208,10 @@ class DerivedValues(ApiModel):
 
 @dataclass(frozen=True)
 class GeneratedCharacter:
-    """A first-level character, and the dice osrlib rolled for it."""
+    """A new character, and the dice osrlib rolled for it."""
 
     character: Character
-    """The first-level character."""
+    """The character, at the lowest level of the class: 1, or 0 for a normal human."""
     rolls: CreationRolls
     """The dice osrlib rolled."""
 
@@ -479,7 +481,7 @@ def _create(
         name=choices.name,
         class_id=definition.id,
         race=definition.race,
-        level=1,
+        level=definition.min_level,
         xp=0,
         scores=scores,
         alignment=choices.alignment,

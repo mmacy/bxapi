@@ -14,6 +14,7 @@ from osrlib.core.classes import ClassDefinition
 from osrlib.core.dungeon_design import DungeonDesignTables
 from osrlib.core.items import MagicItemCategory, MagicItemTemplate
 from osrlib.core.monsters import MonsterTemplate
+from osrlib.core.retainers import RetainerTables
 from osrlib.core.spells import SpellTemplate
 from osrlib.core.tables import CombatTables, EncounterTable, EncounterTables
 from osrlib.core.treasure import TreasureTables
@@ -29,6 +30,7 @@ from osrlib.data import (
     load_languages,
     load_magic_items,
     load_monsters,
+    load_retainer_tables,
     load_spells,
     load_treasure_tables,
 )
@@ -68,13 +70,17 @@ CACHE_CONTROL = "private, max-age=3600"
 server's osrlib does."""
 
 _TABLES: dict[
-    str, Callable[[], AbilityTables | CombatTables | EncounterTables | TreasureTables | DungeonDesignTables]
+    str,
+    Callable[
+        [], AbilityTables | CombatTables | EncounterTables | TreasureTables | DungeonDesignTables | RetainerTables
+    ],
 ] = {
     "abilities": load_ability_tables,
     "combat": load_combat_tables,
     "encounters": load_encounter_tables,
     "treasure": load_treasure_tables,
     "dungeon-design": load_dungeon_design_tables,
+    "retainers": load_retainer_tables,
 }
 
 _Q = Annotated[
@@ -113,6 +119,9 @@ def list_classes(page: PageQuery) -> Page[ClassSummary]:
     Pass a class's `id` as `class_id` to `POST /v1/characters` or `POST /v1/generate/character`, or to
     `GET /v1/rules/classes/{class_id}` for the full progression table. To list only classes that a rolled set of
     ability scores qualifies for, read `eligible_class_ids` from `POST /v1/ability-rolls`.
+
+    The list includes `normal_human`, a person with no adventuring class, such as a porter. Its `max_level` is `0`. A
+    normal human who has gained experience takes an adventuring class in a session with the `choose_class` command.
     """
     return paginate(class_summaries(), page)
 
@@ -319,7 +328,7 @@ def list_languages(page: PageQuery) -> Page[Language]:
 
 @router.get("/tables", summary="List the printed tables", response_description="A page of table names.")
 def list_tables(page: PageQuery) -> Page[str]:
-    """Return the five table set names: `abilities`, `combat`, `encounters`, `treasure`, and `dungeon-design`.
+    """Return the table set names: `abilities`, `combat`, `encounters`, `treasure`, `dungeon-design`, and `retainers`.
 
     Pass any returned name as `name` to `GET /v1/rules/tables/{name}` to read that table set.
     """
@@ -333,8 +342,8 @@ def list_tables(page: PageQuery) -> Page[str]:
     responses=problem_responses(
         {
             404: [
-                "`not_found`: No set of tables has this name. Send `abilities`, `combat`, `encounters`, `treasure`, or "
-                "`dungeon-design`."
+                "`not_found`: No set of tables has this name. Send `abilities`, `combat`, `encounters`, `treasure`, "
+                "`dungeon-design`, or `retainers`."
             ]
         }
     ),
@@ -344,7 +353,7 @@ def get_table(
         str,
         Path(
             description="Table set name from `GET /v1/rules/tables`: `abilities`, `combat`, `encounters`, "
-            "`treasure`, or `dungeon-design`."
+            "`treasure`, `dungeon-design`, or `retainers`."
         ),
     ],
 ) -> TableSet:
@@ -361,6 +370,9 @@ def get_table(
     - `dungeon-design`: `DungeonDesignTables` (the SRD's d6 dungeon setting table in `settings`, and its six example
       room traps in `room_traps`, which `POST /v1/generate/stocked-level` and `POST /v1/generate/adventure` place in
       trap rooms).
+    - `retainers`: `RetainerTables` (the SRD's 2d6 table of a possible retainer's answer to an offer, in
+      `hiring_reactions`). The number of retainers a character can employ and the loyalty they start with are in
+      `abilities`, by Charisma score.
 
     In a session, osrlib consults these tables automatically. To roll treasure or room stocking outside a session,
     call `POST /v1/generate/treasure` or `POST /v1/generate/room`.
