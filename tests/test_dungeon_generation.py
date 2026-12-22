@@ -9,7 +9,13 @@ from osrlib.core.tables import EncounterTable
 from osrlib.core.treasure import StockingTable
 from osrlib.crawl.adventure import TownSpec
 from osrlib.crawl.dungeon import AreaSpec, Direction, KeyedEncounter, KeyedMonster, LevelSpec
-from osrlib.crawl.generation import LayoutSettings, generate_adventure, generate_dungeon, generate_level
+from osrlib.crawl.generation import (
+    ADVENTURE_SIZES,
+    LayoutSettings,
+    generate_adventure,
+    generate_dungeon,
+    generate_level,
+)
 from osrlib.crawl.stocking import SlideLanding, stock_area, stock_level
 from osrlib.data import load_encounter_tables, load_monsters
 from osrlib.errors import ContentValidationError
@@ -23,12 +29,12 @@ LEVEL = "/v1/generate/level"
 DUNGEON = "/v1/generate/dungeon"
 STOCKED = "/v1/generate/stocked-level"
 ADVENTURE = "/v1/generate/adventure"
+SIZES = "/v1/generate/adventure-sizes"
 STORED = "/v1/adventures/generate"
 
 SMALL_LAYOUT = {"width": 12, "height": 12, "room_count": 2}
 TOWN = {"name": "Hollin", "travel_turns": {"vault": 1}}
 ADVENTURE_BODY = {"name": "The Sunken Vault", "town": TOWN, "dungeon_id": "vault"}
-SIZES = {"small": ((30, 30, 13), 1), "medium": ((32, 32, 17), 2), "large": ((40, 40, 25), 3)}
 ALL_MONSTERS = {"rows": [{"roll_min": 1, "roll_max": 6, "contents": "monster", "treasure_chance_in_six": 3}]}
 FIGHTER = {"name": "Brenna", "class_id": "fighter", "alignment": "lawful"}
 
@@ -162,11 +168,19 @@ def test_a_dungeon_has_one_level_named_dungeon_by_default(client: TestClient) ->
     assert (dungeon["id"], dungeon["name"], len(dungeon["levels"])) == ("dungeon", "", 1)
 
 
-@pytest.mark.parametrize("size", SIZES)
+def test_the_adventure_sizes_are_osrlibs(player: TestClient) -> None:
+    body = player.get(SIZES).json()
+    assert body["items"] == [size.model_dump(mode="json") for size in ADVENTURE_SIZES.values()]
+    assert [entry["size"] for entry in body["items"]] == ["small", "medium", "large"]
+    assert player.get(SIZES, params={"limit": 1, "offset": 1}).json()["items"] == body["items"][1:2]
+
+
+@pytest.mark.parametrize("size", ADVENTURE_SIZES)
 def test_a_dungeon_at_a_sizes_settings_is_the_map_of_that_adventure(client: TestClient, size: str) -> None:
-    (width, height, rooms), levels = SIZES[size]
+    [entry] = [entry for entry in client.get(SIZES).json()["items"] if entry["size"] == size]
+    levels = entry["level_count"]
     common = {"top_level": 2, "dungeon_id": "vault", "seed": 77}
-    body = {"layout": {"width": width, "height": height, "room_count": rooms}, "levels": levels}
+    body = {"layout": entry["layout"], "levels": levels}
     dungeon = client.post(DUNGEON, json=body | common | {"name": ADVENTURE_BODY["name"]}).json()["generated"]
     adventure = client.post(ADVENTURE, json=ADVENTURE_BODY | common | {"size": size}).json()
     assert map_of(dungeon["dungeon"]) == map_of(adventure["document"]["payload"]["dungeons"][0])

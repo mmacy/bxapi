@@ -44,6 +44,7 @@ LINKED_OPERATIONS = {
     "generate_dungeon",
     "generate_stocked_level",
     "generate_adventure",
+    "list_adventure_sizes",
     "preview_character",
     "create_character",
     "import_character",
