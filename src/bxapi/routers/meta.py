@@ -6,6 +6,7 @@ from osrlib.versioning import SCHEMA_VERSION, engine_version
 from bxapi import __version__
 from bxapi.auth import CurrentPrincipal
 from bxapi.models import ApiModel
+from bxapi.session_manager import MAX_PARTY_SIZE
 from bxapi.settings import Role
 
 __all__ = ["Health", "Meta", "Storage", "health_router", "router"]
@@ -38,7 +39,7 @@ class Storage(ApiModel):
 
 
 class Meta(ApiModel):
-    """Server versions, authentication mode, caller identity, and client storage usage."""
+    """Server versions, authentication mode, caller identity, party size limit, and client storage usage."""
 
     api_version: str
     """Installed bxapi version string, such as `"0.1.0"`."""
@@ -53,6 +54,11 @@ class Meta(ApiModel):
     """Client application name bound to your API key, or `"local"` when `auth_enabled` is `false`."""
     role: Role
     """Role granted to your API key (`"player"` or `"referee"`)."""
+    max_party_size: int
+    """Most members a session's party can start with, and the size at which the server refuses a command that
+    adds a member with 422 `party_invalid`. The party is full when `marching_order` in its `PlayerView` has this
+    many IDs or more, because `marching_order` includes the dead and the companions the referee controls. The
+    server sets this limit, so osrlib's rejections, such as `town_offer_rejections`, don't count it."""
     storage: Storage
     """Current document storage usage and quota for `client`."""
 
@@ -71,7 +77,7 @@ def get_health() -> Health:
 @router.get(
     "/meta",
     summary="Get the server's versions and the caller's role",
-    response_description="Server versions, authentication mode, caller client and role, and storage usage.",
+    response_description="Server versions, authentication mode, the caller, the party size limit, and storage usage.",
 )
 def get_meta(request: Request, principal: CurrentPrincipal) -> Meta:
     """Verify your API key and return the server's versions, your client and role, and your storage usage.
@@ -81,6 +87,9 @@ def get_meta(request: Request, principal: CurrentPrincipal) -> Meta:
     player operations (`"player"`). Compare `schema_version` against any adventure, character, or
     save documents your client stores before uploading or importing them, because documents with a
     higher `schema_version` fail with 409 `version_unsupported`.
+
+    Keep `max_party_size` to limit how many characters a player picks for a new session, and to turn off
+    `offer_retainer` and other ways to add a member while a session's party is full.
 
     Inspect `storage.used_bytes` and `storage.max_bytes` to monitor your client's document quota
     before hitting 507 `storage_full` or to confirm space reclaimed after deleting resources.
@@ -92,6 +101,7 @@ def get_meta(request: Request, principal: CurrentPrincipal) -> Meta:
         auth_enabled=request.app.state.settings.auth_enabled,
         client=principal.client,
         role=principal.role,
+        max_party_size=MAX_PARTY_SIZE,
         storage=Storage(
             used_bytes=request.app.state.db.get_usage(principal.client),
             max_bytes=request.app.state.settings.max_client_bytes or None,

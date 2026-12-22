@@ -25,6 +25,7 @@ Walk through a dungeon-crawl session (one game in progress) of `builtin-barrow`,
      "auth_enabled": true,
      "client": "my-game",
      "role": "player",
+     "max_party_size": 20,
      "storage": {"used_bytes": 0, "max_bytes": 1073741824}
    }
    ```
