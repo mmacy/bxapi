@@ -86,6 +86,7 @@ def test_players_hire_order_pay_and_dismiss_a_retainer(player: TestClient, refer
         member["retainer"]["employer_id"],
     )
     assert member["retainer"]["wage_cp_per_day"] == 1000
+    assert member["retainer"]["loyalty_bonus_cp"] is None, "no adventure to settle"
     play.accept({"command_type": "grant_coins", "character_id": brenna, "coins": {"gp": 1}})
     # The employer's player orders the retainer, in town and in the dungeon.
     play.accept({"command_type": "purchase_equipment", "character_id": brenna, "item_ids": ["torch"]})
@@ -95,8 +96,11 @@ def test_players_hire_order_pay_and_dismiss_a_retainer(player: TestClient, refer
     play.accept({"command_type": "travel_to_town"})
 
     play.refuse(ENTER_HALL, "town.retainers.unsettled")
-    assert play.view()["party"][-1]["retainer"]["owed_cp"] > 0
-    settled = play.accept(SETTLE)
+    retainer = play.view()["party"][-1]["retainer"]
+    assert retainer["owed_cp"] > 0
+    assert retainer["loyalty_bonus_cp"] == max(retainer["adventure_share_cp"], retainer["wage_cp_per_day"])
+    bonus = {"member_id": brenna, "bonus_cp": retainer["loyalty_bonus_cp"]}
+    settled = play.accept(SETTLE | {"bonuses": [bonus]})
     assert "retainer_paid" in [event_type for event_type, _ in event_codes(settled)]
     if brenna in [entry["id"] for entry in play.view()["party"]]:
         play.accept({"command_type": "dismiss_retainer", "member_id": brenna})

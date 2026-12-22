@@ -29,8 +29,8 @@
       "path": "/v1/meta",
       "status": 200,
       "response": {
-        "api_version": "0.23.0",
-        "engine_version": "2.35.0",
+        "api_version": "0.24.0",
+        "engine_version": "2.36.0",
         "schema_version": 5,
         "auth_enabled": true,
         "client": "my-game",
@@ -615,6 +615,7 @@
         "appears_as": null,
         "page": "Goblin.md",
         "intro": "Small, grotesque humanoids with pallid, earth-coloured skin and glowing, red eyes. Dwell underground.",
+        "player_intro": "Small, ugly humanoids with dull, earth-brown skin and red eyes that glow.",
         "ac": 6,
         "ac_ascending": 13,
         "ac_alternates": [],
@@ -771,7 +772,9 @@
         "intelligent": null,
         "always_attacks": false,
         "large": false,
-        "overrides_applied": []
+        "overrides_applied": [
+          "player_intro"
+        ]
       }
     }
   },
@@ -2988,6 +2991,7 @@
               "appears_as": null,
               "page": "Goblin.md",
               "intro": "Small, grotesque humanoids with pallid, earth-coloured skin and glowing, red eyes. Dwell underground.",
+              "player_intro": "Small, ugly humanoids with dull, earth-brown skin and red eyes that glow.",
               "ac": 6,
               "ac_ascending": 13,
               "ac_alternates": [],
@@ -3144,7 +3148,9 @@
               "intelligent": null,
               "always_attacks": false,
               "large": false,
-              "overrides_applied": []
+              "overrides_applied": [
+                "player_intro"
+              ]
             },
             "max_hp": 4,
             "current_hp": 4,
@@ -5045,6 +5051,87 @@
     }
   },
   {
+    "name": "adventure_sizes",
+    "operation": "list_adventure_sizes",
+    "summary": "List every size",
+    "request": {
+      "method": "GET",
+      "path": "/v1/generate/adventure-sizes"
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/generate/adventure-sizes",
+      "status": 200,
+      "response": {
+        "items": [
+          {
+            "size": "small",
+            "level_count": 1,
+            "layout": {
+              "style": "accretion",
+              "width": 30,
+              "height": 30,
+              "room_count": 13,
+              "hidden_rooms": null,
+              "loops": null,
+              "loop_min_path": 12,
+              "wings": null,
+              "dead_end_passages": null,
+              "alcoves": null,
+              "stuck_door_chance_pct": 14,
+              "stuck_door_between_rooms_chance_pct": 6,
+              "locked_door_chance_pct": 17,
+              "secret_door_chance_pct": 10
+            }
+          },
+          {
+            "size": "medium",
+            "level_count": 2,
+            "layout": {
+              "style": "accretion",
+              "width": 32,
+              "height": 32,
+              "room_count": 17,
+              "hidden_rooms": null,
+              "loops": null,
+              "loop_min_path": 12,
+              "wings": null,
+              "dead_end_passages": null,
+              "alcoves": null,
+              "stuck_door_chance_pct": 14,
+              "stuck_door_between_rooms_chance_pct": 6,
+              "locked_door_chance_pct": 17,
+              "secret_door_chance_pct": 10
+            }
+          },
+          {
+            "size": "large",
+            "level_count": 3,
+            "layout": {
+              "style": "accretion",
+              "width": 40,
+              "height": 40,
+              "room_count": 25,
+              "hidden_rooms": null,
+              "loops": null,
+              "loop_min_path": 12,
+              "wings": null,
+              "dead_end_passages": null,
+              "alcoves": null,
+              "stuck_door_chance_pct": 14,
+              "stuck_door_between_rooms_chance_pct": 6,
+              "locked_door_chance_pct": 17,
+              "secret_door_chance_pct": 10
+            }
+          }
+        ],
+        "total": 3,
+        "limit": 50,
+        "offset": 0
+      }
+    }
+  },
+  {
     "name": "small_adventure",
     "operation": "generate_adventure",
     "summary": "Generate a small adventure",
@@ -5090,7 +5177,7 @@
         "document": {
           "kind": "adventure",
           "schema_version": 5,
-          "engine_version": "2.35.0",
+          "engine_version": "2.36.0",
           "payload": {
             "name": "The Sunken Vault",
             "description": "",
@@ -7556,7 +7643,7 @@
       "body": {
         "kind": "character",
         "schema_version": 5,
-        "engine_version": "2.35.0",
+        "engine_version": "2.36.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -9435,7 +9522,7 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.35.0",
+        "engine_version": "2.36.0",
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-01T00:00:00Z"
       }
@@ -9469,7 +9556,7 @@
               "days": 0
             },
             "schema_version": 5,
-            "engine_version": "2.35.0",
+            "engine_version": "2.36.0",
             "created_at": "2026-01-01T00:00:00Z",
             "updated_at": "2026-01-01T00:00:00Z"
           }
@@ -9506,7 +9593,7 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.35.0",
+        "engine_version": "2.36.0",
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-01T00:00:00Z"
       }
@@ -9544,7 +9631,7 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.35.0",
+        "engine_version": "2.36.0",
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-01T00:00:00Z"
       }
@@ -10266,7 +10353,8 @@
                 "name": "Bring it home",
                 "state": "incomplete"
               }
-            ]
+            ],
+            "status": "active"
           }
         ],
         "encounter": null,
@@ -10338,7 +10426,8 @@
           "retainer_xp_pct": 50,
           "retainer_peril_checks": true,
           "companion_control": "referee",
-          "retainer_adventure_checks": true
+          "retainer_adventure_checks": true,
+          "forced_doors_stay_unstuck": false
         },
         "party": {
           "members": [
@@ -10957,6 +11046,7 @@
                 },
                 "conditions": []
               },
+              "failure": null,
               "objectives": [
                 {
                   "id": "recover-idol",
@@ -10977,6 +11067,7 @@
                     "offer": "",
                     "progress": "The idol comes up out of the hollow, cold as well-water.",
                     "completion": "",
+                    "failure": "",
                     "journal": "",
                     "guidance": "",
                     "speaker": ""
@@ -11007,6 +11098,7 @@
                     "offer": "",
                     "progress": "Startingdale's gate shuts behind you with the idol inside it.",
                     "completion": "",
+                    "failure": "",
                     "journal": "",
                     "guidance": "",
                     "speaker": ""
@@ -11050,6 +11142,7 @@
                 "offer": "The temple wants the Jade Idol off the barrow king's altar and back on its own.",
                 "progress": "",
                 "completion": "The almoner counts out the reward without looking up. The idol is home.",
+                "failure": "",
                 "journal": "",
                 "guidance": "",
                 "speaker": "the temple almoner"
@@ -11440,7 +11533,7 @@
       "response": {
         "kind": "save",
         "schema_version": 5,
-        "engine_version": "2.35.0",
+        "engine_version": "2.36.0",
         "payload": {
           "master_seed": 4127730658136791,
           "ruleset": {
@@ -11467,7 +11560,8 @@
             "retainer_xp_pct": 50,
             "retainer_peril_checks": true,
             "companion_control": "referee",
-            "retainer_adventure_checks": true
+            "retainer_adventure_checks": true,
+            "forced_doors_stay_unstuck": false
           },
           "party": {
             "members": [
@@ -12086,6 +12180,7 @@
                   },
                   "conditions": []
                 },
+                "failure": null,
                 "objectives": [
                   {
                     "id": "recover-idol",
@@ -12106,6 +12201,7 @@
                       "offer": "",
                       "progress": "The idol comes up out of the hollow, cold as well-water.",
                       "completion": "",
+                      "failure": "",
                       "journal": "",
                       "guidance": "",
                       "speaker": ""
@@ -12136,6 +12232,7 @@
                       "offer": "",
                       "progress": "Startingdale's gate shuts behind you with the idol inside it.",
                       "completion": "",
+                      "failure": "",
                       "journal": "",
                       "guidance": "",
                       "speaker": ""
@@ -12179,6 +12276,7 @@
                   "offer": "The temple wants the Jade Idol off the barrow king's altar and back on its own.",
                   "progress": "",
                   "completion": "The almoner counts out the reward without looking up. The idol is home.",
+                  "failure": "",
                   "journal": "",
                   "guidance": "",
                   "speaker": "the temple almoner"
@@ -12375,7 +12473,7 @@
       "body": {
         "kind": "save",
         "schema_version": 5,
-        "engine_version": "2.35.0",
+        "engine_version": "2.36.0",
         "payload": {
           "master_seed": 4127730658136791,
           "ruleset": {
@@ -12402,7 +12500,8 @@
             "retainer_xp_pct": 50,
             "retainer_peril_checks": true,
             "companion_control": "referee",
-            "retainer_adventure_checks": true
+            "retainer_adventure_checks": true,
+            "forced_doors_stay_unstuck": false
           },
           "party": {
             "members": [
@@ -13021,6 +13120,7 @@
                   },
                   "conditions": []
                 },
+                "failure": null,
                 "objectives": [
                   {
                     "id": "recover-idol",
@@ -13041,6 +13141,7 @@
                       "offer": "",
                       "progress": "The idol comes up out of the hollow, cold as well-water.",
                       "completion": "",
+                      "failure": "",
                       "journal": "",
                       "guidance": "",
                       "speaker": ""
@@ -13071,6 +13172,7 @@
                       "offer": "",
                       "progress": "Startingdale's gate shuts behind you with the idol inside it.",
                       "completion": "",
+                      "failure": "",
                       "journal": "",
                       "guidance": "",
                       "speaker": ""
@@ -13114,6 +13216,7 @@
                   "offer": "The temple wants the Jade Idol off the barrow king's altar and back on its own.",
                   "progress": "",
                   "completion": "The almoner counts out the reward without looking up. The idol is home.",
+                  "failure": "",
                   "journal": "",
                   "guidance": "",
                   "speaker": "the temple almoner"
@@ -13341,7 +13444,7 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.35.0",
+        "engine_version": "2.36.0",
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-01T00:00:00Z"
       }
@@ -13435,7 +13538,7 @@
               2
             ],
             "group_intros": [
-              "Small, grotesque humanoids with pallid, earth-coloured skin and glowing, red eyes. Dwell underground."
+              "Small, ugly humanoids with dull, earth-brown skin and red eyes that glow."
             ],
             "monster_ids": [
               "monster-0001",
@@ -13977,7 +14080,8 @@
                   "name": "Bring it home",
                   "state": "incomplete"
                 }
-              ]
+              ],
+              "status": "active"
             }
           ],
           "encounter": {
@@ -13990,7 +14094,7 @@
                 "categories": [
                   "person"
                 ],
-                "intro": "Small, grotesque humanoids with pallid, earth-coloured skin and glowing, red eyes. Dwell underground.",
+                "intro": "Small, ugly humanoids with dull, earth-brown skin and red eyes that glow.",
                 "count": 2,
                 "distance_feet": 5,
                 "visible_conditions": [],
@@ -15994,7 +16098,7 @@
       "body": {
         "kind": "character",
         "schema_version": 5,
-        "engine_version": "2.35.0",
+        "engine_version": "2.36.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -16111,7 +16215,7 @@
       "body": {
         "kind": "adventure",
         "schema_version": 5,
-        "engine_version": "2.35.0",
+        "engine_version": "2.36.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -16228,7 +16332,7 @@
       "body": {
         "kind": "character",
         "schema_version": 99,
-        "engine_version": "2.35.0",
+        "engine_version": "2.36.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -16768,7 +16872,7 @@
       "body": {
         "kind": "adventure",
         "schema_version": 99,
-        "engine_version": "2.35.0",
+        "engine_version": "2.36.0",
         "payload": {}
       },
       "status": 409,
@@ -17002,7 +17106,7 @@
         "party_document": {
           "kind": "character",
           "schema_version": 5,
-          "engine_version": "2.35.0",
+          "engine_version": "2.36.0",
           "payload": {
             "id": null,
             "name": "Aldric",
@@ -17572,7 +17676,7 @@
       "body": {
         "kind": "save",
         "schema_version": 5,
-        "engine_version": "2.35.0",
+        "engine_version": "2.36.0",
         "payload": {
           "master_seed": 4127730658136791,
           "ruleset": {
@@ -17599,7 +17703,8 @@
             "retainer_xp_pct": 50,
             "retainer_peril_checks": true,
             "companion_control": "referee",
-            "retainer_adventure_checks": true
+            "retainer_adventure_checks": true,
+            "forced_doors_stay_unstuck": false
           },
           "party": {
             "members": [
@@ -18218,6 +18323,7 @@
                   },
                   "conditions": []
                 },
+                "failure": null,
                 "objectives": [
                   {
                     "id": "recover-idol",
@@ -18238,6 +18344,7 @@
                       "offer": "",
                       "progress": "The idol comes up out of the hollow, cold as well-water.",
                       "completion": "",
+                      "failure": "",
                       "journal": "",
                       "guidance": "",
                       "speaker": ""
@@ -18268,6 +18375,7 @@
                       "offer": "",
                       "progress": "Startingdale's gate shuts behind you with the idol inside it.",
                       "completion": "",
+                      "failure": "",
                       "journal": "",
                       "guidance": "",
                       "speaker": ""
@@ -18311,6 +18419,7 @@
                   "offer": "The temple wants the Jade Idol off the barrow king's altar and back on its own.",
                   "progress": "",
                   "completion": "The almoner counts out the reward without looking up. The idol is home.",
+                  "failure": "",
                   "journal": "",
                   "guidance": "",
                   "speaker": "the temple almoner"
@@ -18521,7 +18630,7 @@
       "body": {
         "kind": "character",
         "schema_version": 5,
-        "engine_version": "2.35.0",
+        "engine_version": "2.36.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -18638,7 +18747,7 @@
       "body": {
         "kind": "save",
         "schema_version": 99,
-        "engine_version": "2.35.0",
+        "engine_version": "2.36.0",
         "payload": {}
       },
       "status": 409,
@@ -19239,7 +19348,8 @@
                   "name": "Bring it home",
                   "state": "incomplete"
                 }
-              ]
+              ],
+              "status": "active"
             }
           ],
           "encounter": null,
@@ -19539,7 +19649,7 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.35.0",
+        "engine_version": "2.36.0",
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-01T00:00:00Z"
       }
@@ -21263,7 +21373,7 @@
       "body": {
         "kind": "character",
         "schema_version": 5,
-        "engine_version": "2.35.0",
+        "engine_version": "2.36.0",
         "payload": {
           "id": null,
           "name": "Osric",
@@ -21717,7 +21827,7 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.35.0",
+        "engine_version": "2.36.0",
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-01T00:00:00Z"
       }
@@ -22216,7 +22326,7 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.35.0",
+        "engine_version": "2.36.0",
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-01T00:00:00Z"
       }
@@ -22570,7 +22680,7 @@
               3
             ],
             "group_intros": [
-              "Small, grotesque humanoids with pallid, earth-coloured skin and glowing, red eyes. Dwell underground."
+              "Small, ugly humanoids with dull, earth-brown skin and red eyes that glow."
             ],
             "monster_ids": [
               "monster-0001",
@@ -23907,7 +24017,8 @@
                 "name": "Bring it home",
                 "state": "incomplete"
               }
-            ]
+            ],
+            "status": "active"
           }
         ],
         "encounter": {
@@ -23920,7 +24031,7 @@
               "categories": [
                 "person"
               ],
-              "intro": "Small, grotesque humanoids with pallid, earth-coloured skin and glowing, red eyes. Dwell underground.",
+              "intro": "Small, ugly humanoids with dull, earth-brown skin and red eyes that glow.",
               "count": 3,
               "distance_feet": 15,
               "visible_conditions": [],
@@ -25989,6 +26100,56 @@
         "mode": "town",
         "ended": false,
         "revision": 5
+      }
+    }
+  },
+  {
+    "name": "damage_dice_too_high",
+    "operation": "send_command",
+    "summary": "Deal more damage than the command allows",
+    "role": "referee",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{mage_session.id}/commands",
+      "body": {
+        "command_type": "damage_member",
+        "character_id": "character-0001",
+        "amount_dice": "100d100"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_7KIQsZ-tZgSCI1R_TwwnDg/commands",
+      "body": {
+        "command_type": "damage_member",
+        "character_id": "character-0001",
+        "amount_dice": "100d100"
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "The request failed validation. See `errors` for each field.",
+        "code": "validation_error",
+        "request_id": "req_zYX6lW_Zmfur3GdRYsKRzw",
+        "errors": [
+          {
+            "loc": [
+              "body",
+              "damage_member",
+              "amount_dice"
+            ],
+            "msg": "'100d100' can roll 10000, and the damage is at most 1,000",
+            "type": "dice_out_of_range",
+            "ctx": {
+              "highest": 10000,
+              "limit": 1000,
+              "minimum": 1
+            }
+          }
+        ],
+        "error_count": 1
       }
     }
   },

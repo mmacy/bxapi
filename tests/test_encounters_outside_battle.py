@@ -145,3 +145,17 @@ def test_a_turning_that_turns_every_monster_ends_the_encounter_outside_a_battle(
     assert "monster_escaped" not in {event["event_type"] for event in outcome["events"]}
     assert [record[0] for record in defeated(play)] == ["routed", "routed"]
     assert play.view()["mode"] == "exploring"
+
+
+def test_a_turning_at_npc_adventurers_fails_and_play_goes_on(player: TestClient, referee: TestClient) -> None:
+    play = Scenario(player, referee, [character_at("Hild", "fighter", 3), character_at("Cleric", "cleric", 3)], seed=2)
+    npcs = {
+        "command_type": "spawn_npc_party",
+        "party_kind": "basic",
+        "count_fixed": 2,
+        "distance_feet": 30,
+        "stance": "indifferent",
+    }
+    play.play(ENTER, EAST, npcs)
+    outcome = play.accept({"command_type": "turn_undead", "character_id": play.members[1]})
+    assert ended(outcome) == []

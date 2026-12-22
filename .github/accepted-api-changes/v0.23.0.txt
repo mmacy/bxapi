@@ -1,0 +1,18 @@
+Changes to the API since v0.23.0 that oasdiff reports as errors and that this release makes on purpose.
+
+scripts/check-api-compatibility.sh reads this file only while v0.23.0 is the latest release. Each line that
+starts with a method and a path accepts one change, in oasdiff's words, and any other breaking change still fails.
+
+bxapi returns osrlib's models unchanged, and osrlib 2.36 adds values to the models that responses contain: the
+`failed` status of a quest and the event that announces it, `confused` as a reason that a declaration is dropped,
+and an option of the ruleset for forced doors. Nothing that a client sends changes, and no field is removed or
+renamed.
+
+GET /v1/sessions/{session_id}/events added `#/components/schemas/QuestFailedEvent` to the `events/items/anyOf[subschema #1]` response property `oneOf` list for the response status `200`
+GET /v1/sessions/{session_id}/events added the new `confused` enum value to the `events/items/anyOf[subschema #1]/oneOf[subschema #143: DeclarationDroppedEvent -> subschema #144: DeclarationDroppedEvent]/cause` response property for the response status `200`
+GET /v1/sessions/{session_id}/referee-view added the new `failed` enum value to the `quests/additionalProperties/status` response property for the response status `200`
+GET /v1/sessions/{session_id}/referee-view added the optional property `ruleset/forced_doors_stay_unstuck` to the response with the `200` status
+POST /v1/sessions/{session_id}/commands added `#/components/schemas/QuestFailedEvent` to the `events/items` response property `oneOf` list for the response status `200`
+POST /v1/sessions/{session_id}/commands added the new `confused` enum value to the `events/items/oneOf[subschema #143: DeclarationDroppedEvent -> subschema #144: DeclarationDroppedEvent]/cause` response property for the response status `200`
+POST /v1/sessions/{session_id}/members added `#/components/schemas/QuestFailedEvent` to the `events/items` response property `oneOf` list for the response status `200`
+POST /v1/sessions/{session_id}/members added the new `confused` enum value to the `events/items/oneOf[subschema #143: DeclarationDroppedEvent -> subschema #144: DeclarationDroppedEvent]/cause` response property for the response status `200`

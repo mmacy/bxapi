@@ -34,9 +34,16 @@ MIMIC = (
 WARDEN = (
     load_monsters()
     .get("goblin")
-    .model_copy(update={"id": "barrow_warden", "name": "Warden", "intro": "A warden in grey mail bars the way."})
+    .model_copy(
+        update={
+            "id": "barrow_warden",
+            "name": "Warden",
+            "intro": "The baron's murdered brother, who guards the barrow out of guilt.",
+            "player_intro": "A warden in grey mail bars the way.",
+        }
+    )
 )
-"""A bundled monster with no disguise and an `intro` that its author wrote."""
+"""A bundled monster with no disguise, whose author wrote an `intro` for the referee and another for the players."""
 DISGUISED = Adventure.model_validate(
     barrow_with_guard_room(
         encounter=GUARDS.model_copy(
@@ -89,7 +96,7 @@ def test_a_player_sees_a_disguise_until_the_creature_dies(player: TestClient, re
         list(goblin.categories),
     )
     # The players read the description of the creature they see, and the mimic's own stays with the referee.
-    assert goblin.intro and group["intro"] == goblin.intro
+    assert goblin.player_intro and group["intro"] == goblin.player_intro
     declarers = outcome["view"]["encounter"]["declarers"]
     declarations = [
         {"character_id": member, "action": "attack", "move": "close", "target_group_id": group["id"]}
@@ -132,23 +139,24 @@ def test_a_player_sees_a_disguise_until_the_creature_dies(player: TestClient, re
 
 
 def test_a_player_reads_the_intro_of_a_bundled_monster(player: TestClient, referee: TestClient) -> None:
-    # osrlib shows a template's `intro` to the players when the party meets the creature, so an author writes it for
-    # them. The server returns osrlib's view and events unchanged.
+    # osrlib shows a bundled template's `player_intro` to the players when the party meets the creature, and keeps its
+    # `intro` for the referee. The server returns osrlib's view and events unchanged.
     uploaded = ok(referee.post("/v1/adventures", json=adventure_document(WARDED)), 201)
     session_id = start(referee, adventure_id=uploaded["id"])["id"]
     oracle = Oracle(roll_characters(), adventure=WARDED)
     # No player reads the text before the party meets the creature.
     before = [player.get(f"/v1/adventures/{uploaded['id']}").text, *player_bodies(player, session_id)]
-    assert WARDEN.intro not in "\n".join(before)
+    assert WARDEN.player_intro not in "\n".join(before)
     started = []
     for command in TO_BATTLE:
         outcome = send(player, session_id, command, include="view")
         assert unhandled(outcome) == unhandled(oracle.execute(command) | {"view": oracle.view()})
         started += [event for event in outcome["events"] if event["event_type"] == "encounter_started"]
     [opening] = started
-    assert opening["group_intros"] == [WARDEN.intro]
+    assert opening["group_intros"] == [WARDEN.player_intro]
     [group] = outcome["view"]["encounter"]["groups"]
-    assert group["intro"] == WARDEN.intro
+    assert group["intro"] == WARDEN.player_intro
+    assert WARDEN.intro not in "\n".join([*before, *player_bodies(player, session_id)])
 
 
 def test_a_leader_line_and_a_lair_reach_no_player(player: TestClient, referee: TestClient) -> None:
