@@ -1058,7 +1058,8 @@ def send_command(
       `party_invalid`.
     - **Paying and losing retainers (`settle_retainers`, `dismiss_retainer`, `promote_retainer`):** After an adventure,
       the session refuses `enter_dungeon` with `town.retainers.unsettled` until you send `settle_retainers`, which
-      pays what each retainer is owed and an optional bonus from `bonuses`. A retainer's pay is in `party[i].retainer`.
+      pays what each retainer is owed and an optional bonus from `bonuses`. A retainer's pay is in `party[i].retainer`,
+      whose `loyalty_bonus_cp` is the smallest bonus that makes them more loyal, or `null` when no bonus would.
       `dismiss_retainer` lets one go in town. When a player's character dies, `promote_retainer` makes one of that
       character's retainers a player character.
     - **A normal human's class (`choose_class`):** A `normal_human` who has gained experience becomes a 1st-level
@@ -1079,7 +1080,9 @@ def send_command(
       with both or neither gets 422 `validation_error`. The dice form's outcome starts with a `dice_rolled` event
       that has referee visibility. `heal_member`'s `healing_source` is `"magical"`, the default, or `"natural"`.
       `advance_time` takes the same choice between `n` and `n_dice`, a dice expression such as `"1d4"` for the
-      number of `unit`s, with the same 422, and its `dice_rolled` event comes first.
+      number of `unit`s, with the same 422, and its `dice_rolled` event comes first. Dice the command can't use get
+      a 422 `validation_error` whose entry in `errors` has the `type` `dice_invalid` or `dice_out_of_range`, and a
+      `loc` that ends in the field's name.
 
     When osrlib refuses a command under the B/X rules, this operation still returns HTTP 200 with `accepted` set to
     `false` and rule `rejections`, leaving the session and `revision` unchanged. When accepted, the server persists
@@ -1772,7 +1775,8 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       free for each member in `encounter.tactical.acting` in `tactical` mode. It's empty in every other case, and on
       a grid the turn preview's `magic` lists the `ready_item` actions. A group of a disguised creature shows the
       `label`, `family_id`, and `categories` of the template it appears as until the creature dies.
-      A group's `intro` is the description of the creature the players are shown, or `""` when it has none.
+      A group's `intro` is the description of the creature the players are shown, or `""` when it has none. For a
+      monster the adventure bundles, that's the `player_intro` its author wrote.
       `ranks` lists every row of living members toward the nearest group, nearest row first, each row in marching
       order, and its first row is `front_rank`. To find catalog templates matching a group's `family_id`, search
       `GET /v1/rules/monsters` with `q` and check `family_id` on `GET /v1/rules/monsters/{monster_id}`. In
@@ -1790,8 +1794,10 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       encounter opens when the party walks into the area, not on a step inside it, and a return visit meets the
       survivors. A party that evades or escapes a keyed area's monsters goes back to the cell it entered the area
       from, and a `party_moved` event is the last event of that command.
-    - `journal` and `quests`: discovered journal entries and active or completed quests. Each journal entry and
-      quest has a `speaker`, the attribution the author wrote, or `null`.
+    - `journal` and `quests`: discovered journal entries, and active and failed quests. A quest's `status` is
+      `"active"`, or `"failed"` once the party can no longer complete it, so show the two apart. A completed quest
+      leaves the list. Each journal entry has a `speaker`, the attribution the author wrote, or `null`, and a quest's
+      `speaker` is `""` when the author gave none.
     - `supplies`: how long the party's light and food last, in rounds and days, so a client can show "light left"
       and "food left" without counting items. `light_reserve_usable` says whether the party has what a
       `light_source` for a carried torch or lantern needs. The party eats and drinks from what it carries together,

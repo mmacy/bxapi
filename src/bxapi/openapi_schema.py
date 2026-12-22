@@ -313,7 +313,7 @@ Roll first-level characters, treasure hoards, NPC parties, stocked dungeon rooms
 groups from the B/X tables without storing anything. Use these stateless endpoints for referee
 tools, adventure preparation, or previews.
 
-Every operation accepts an optional *seed* (an integer from 0 to 2^53 - 1 that determines every
+Every `POST` operation accepts an optional *seed* (an integer from 0 to 2^53 - 1 that determines every
 random roll) from any caller and returns the `seed` it used. Sending the same request body with
 that `seed` reproduces the exact result on the same osrlib version.
 
@@ -328,6 +328,8 @@ that `seed` reproduces the exact result on the same osrlib version.
   contents, treasure presence, and any encounter.
 - `POST /v1/generate/monsters`: takes a `monster_id` from `GET /v1/rules/monsters` and `count` (1
   to 100), and returns monster instances with rolled hit points.
+- `GET /v1/generate/adventure-sizes`: the levels and rooms that each `size` of
+  `POST /v1/generate/adventure` builds. It rolls nothing and takes no seed.
 """,
     },
     {

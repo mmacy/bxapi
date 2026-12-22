@@ -575,7 +575,7 @@ def test_an_adventure_runs_a_meeting_with_monsters_with_no_referee(player: TestC
     play = at_the_mill(player, referee, EAST, EAST)
     met = play.accept(EAST)
     assert met["mode"] == "encounter"
-    intro = load_monsters().get("goblin").intro
+    intro = load_monsters().get("goblin").player_intro
     [group] = play.view()["encounter"]["groups"]
     goblins = [member["id"] for member in group["members"]]
     assert intro and group["intro"] == intro and len(goblins) == 2

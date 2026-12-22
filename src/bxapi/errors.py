@@ -57,6 +57,7 @@ __all__ = [
     "PROBLEM_MEDIA_TYPE",
     "VALIDATION_ERROR",
     "ApiError",
+    "DiceRange",
     "FieldError",
     "PayloadValidationError",
     "Problem",
@@ -140,6 +141,20 @@ def shorten(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 3] + "..."
 
 
+class DiceRange(BaseModel):
+    """The numbers behind a `dice_out_of_range` error: what the dice can roll, and what the field accepts."""
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    highest: int
+    """Highest total the expression can roll."""
+    limit: int
+    """Most that `highest` may be. When `highest` is more than `limit`, the dice roll too high."""
+    minimum: int | None
+    """Least that `highest` may be, which is 1, or `null` for a field that accepts dice that never roll above 0, such
+    as the `count_dice` of `spawn_monsters`."""
+
+
 class FieldError(BaseModel):
     """One part of a request, or of an adventure document, that failed validation."""
 
@@ -156,7 +171,12 @@ class FieldError(BaseModel):
     `detail` has the same message after the location."""
     type: str
     """Machine-readable validation error identifier, such as `missing`, `extra_forbidden`,
-    `string_control_character`, or `value_error` for a check that osrlib makes on a value."""
+    `string_control_character`, or `value_error` for a check that osrlib makes on a value. A dice expression in a
+    command has `dice_invalid` when osrlib can't read it, and `dice_out_of_range` when its highest total is one the
+    field doesn't accept."""
+    ctx: DiceRange | SkipJsonSchema[None] = left_out_when_none()
+    """Present on `dice_out_of_range`: the highest total the dice can roll and the range the field accepts, so you can
+    word the error without parsing `msg`."""
 
 
 class Problem(BaseModel):
@@ -284,7 +304,7 @@ class PayloadValidationError(ContentValidationError):
     Args:
         detail: Every problem as one message, for the problem document's `detail`.
         entries: pydantic's errors for the payload, as `ValidationError.errors()` lists them. Each is a mapping
-            with `type`, `loc`, and `msg`.
+            with `type`, `loc`, and `msg`, and optionally `ctx`.
 
     Attributes:
         errors: The first [`MAX_FIELD_ERRORS`][bxapi.errors.MAX_FIELD_ERRORS] problems. Each `loc` starts at the
@@ -306,12 +326,7 @@ class PayloadValidationError(ContentValidationError):
     def __init__(self, detail: str, entries: Sequence[Any]) -> None:
         super().__init__(detail)
         self.errors = [
-            FieldError(
-                loc=_location(entry),
-                msg=shorten(str(entry["msg"]), MAX_CONTENT_MESSAGE_LENGTH),
-                type=str(entry["type"]),
-            )
-            for entry in entries[:MAX_FIELD_ERRORS]
+            _field_error(entry, str(entry["msg"]), MAX_CONTENT_MESSAGE_LENGTH) for entry in entries[:MAX_FIELD_ERRORS]
         ]
         self.error_count = len(entries)
 
@@ -412,7 +427,7 @@ def validation_error(entries: Sequence[Any]) -> ApiError:
         422,
         "validation_error",
         "The request failed validation. See `errors` for each field.",
-        errors=[_field_error(entry) for entry in entries[:MAX_FIELD_ERRORS]],
+        errors=[_field_error(entry, _message(entry), _MAX_TEXT_SHOWN) for entry in entries[:MAX_FIELD_ERRORS]],
         error_count=len(entries),
     )
 
@@ -624,8 +639,11 @@ def _location(entry: Any) -> list[str | int]:
     return [part if isinstance(part, int) else shorten(str(part), _MAX_TEXT_SHOWN) for part in entry["loc"]]
 
 
-def _field_error(entry: Any) -> FieldError:
-    return FieldError(loc=_location(entry), msg=shorten(_message(entry), _MAX_TEXT_SHOWN), type=str(entry["type"]))
+def _field_error(entry: Any, message: str, limit: int) -> FieldError:
+    # Pydantic's own `ctx` can hold an exception or part of the request, so only osrlib's dice numbers are sent.
+    kind = str(entry["type"])
+    ctx = DiceRange.model_validate(entry["ctx"]) if kind == "dice_out_of_range" else None
+    return FieldError(loc=_location(entry), msg=shorten(message, limit), type=kind, ctx=ctx)
 
 
 def _is_busy(error: BaseException) -> bool:

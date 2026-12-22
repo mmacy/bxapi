@@ -74,6 +74,40 @@ def test_a_dice_ruling_rolls_where_only_a_referee_sees(player: TestClient, refer
 
 
 @pytest.mark.parametrize(
+    ("command", "kind", "ctx"),
+    [
+        ({"command_type": "damage_member", "character_id": ASH, "amount_dice": "abc"}, "dice_invalid", None),
+        ({"command_type": "advance_time", "n_dice": "1000d1000", "unit": "turn"}, "dice_invalid", None),
+        (
+            {"command_type": "damage_member", "character_id": ASH, "amount_dice": "100d100"},
+            "dice_out_of_range",
+            {"highest": 10_000, "limit": 1_000, "minimum": 1},
+        ),
+        (
+            {"command_type": "advance_time", "n_dice": "100d100", "unit": "turn"},
+            "dice_out_of_range",
+            {"highest": 10_000, "limit": 4_032, "minimum": 1},
+        ),
+        (
+            {"command_type": "spawn_monsters", "template_id": "goblin", "count_dice": "100d100", "distance_feet": 30},
+            "dice_out_of_range",
+            {"highest": 10_000, "limit": 100, "minimum": None},
+        ),
+    ],
+)
+def test_dice_a_command_cannot_use_name_their_field_and_their_range(
+    referee: TestClient, command: dict[str, Any], kind: str, ctx: dict[str, Any] | None
+) -> None:
+    session_id = start(referee)["id"]
+    refused = problem(referee.post(f"/v1/sessions/{session_id}/commands", json=command), 422, "validation_error")
+    [entry] = refused["errors"]
+    [field] = [name for name in command if name.endswith("_dice")]
+    assert entry["loc"] == ["body", command["command_type"], field]
+    assert (entry["type"], entry.get("ctx")) == (kind, ctx)
+    assert ("ctx" in entry) == (ctx is not None), "the server leaves ctx out instead of sending null"
+
+
+@pytest.mark.parametrize(
     "command",
     [
         {"command_type": "grant_coins", "character_id": ASH, "coins": {"gp": 5}, "coins_dice": "1d6"},

@@ -140,7 +140,8 @@ class AdventureGenerationFields(RequestModel):
     time."""
     size: Literal["small", "medium", "large"] = "small"
     """`"small"` (the default) is 1 level of 13 rooms on a 30 by 30 grid, `"medium"` is 2 levels of 17 rooms on 32
-    by 32, and `"large"` is 3 levels of 25 rooms on 40 by 40."""
+    by 32, and `"large"` is 3 levels of 25 rooms on 40 by 40. `GET /v1/generate/adventure-sizes` returns these numbers
+    as data."""
     top_level: int = Field(default=1, ge=1, le=MAX_TOP_LEVEL)
     """The number of the dungeon's top level, from 1 to 100. The levels below it are numbered on from it. A level's
     number picks its encounter table and its unguarded treasure, and the adventure's `party` is the range of level

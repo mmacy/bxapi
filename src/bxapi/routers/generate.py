@@ -14,6 +14,7 @@ from osrlib.core.treasure import StockingTable
 from osrlib.crawl import generation as osr_generation
 from osrlib.crawl import stocking as osr_stocking
 from osrlib.crawl.dungeon import LevelSpec
+from osrlib.crawl.generation import AdventureSize
 from osrlib.data import load_monsters, load_treasure_tables
 from pydantic import Field, model_validator
 
@@ -34,6 +35,7 @@ from bxapi.idempotency import IdempotentRoute
 from bxapi.json_body import accepts_document
 from bxapi.licensing import LINKS_LICENSE
 from bxapi.models import ApiModel, NameText, RequestModel
+from bxapi.pagination import Page, PageQuery, paginate
 from bxapi.seeds import Seed, seed_or_draw
 
 __all__ = [
@@ -521,9 +523,8 @@ def generate_dungeon(body: DungeonRequest) -> DungeonResponse:
 
     `POST /v1/generate/adventure` lays out its map from the same streams of the seed. So with `layout` set to the
     settings of an adventure `size` and `levels` set to its level count, and the same `seed`, `top_level`,
-    `dungeon_id`, and `name`, this map has the cells, edges, transitions, and room ids of that adventure's map. The
-    sizes are `"small"`, 1 level of 13 rooms on a 30 by 30 grid, `"medium"`, 2 levels of 17 rooms on 32 by 32, and
-    `"large"`, 3 levels of 25 rooms on 40 by 40.
+    `dungeon_id`, and `name`, this map has the cells, edges, transitions, and room ids of that adventure's map.
+    `GET /v1/generate/adventure-sizes` lists the settings and the level count of each size.
 
     The server limits each level as `POST /v1/generate/level` does, `levels` to 10, and `levels * layout.room_count`
     to 75 rooms. A request over a limit gets 422 `validation_error`. A dungeon at the limits takes up to about 0.2
@@ -594,6 +595,24 @@ def generate_stocked_level(body: StockedLevelRequest) -> StockedLevelResponse:
     except ValueError as error:
         raise invalid("content_invalid", str(error)) from error
     return StockedLevelResponse(seed=seed, stocked=stocked)
+
+
+@router.get(
+    "/adventure-sizes",
+    summary="List the sizes of a generated adventure",
+    response_description="A page of osrlib's `AdventureSize` entries, smallest first.",
+)
+def list_adventure_sizes(page: PageQuery) -> Page[AdventureSize]:
+    """Return what each `size` of `POST /v1/generate/adventure` builds: its number of levels, and each level's layout.
+
+    Use it to label a choice of sizes, such as "Medium: 2 levels of 17 rooms". Each level has exactly
+    `layout.room_count` rooms on a grid of `layout.width` by `layout.height` cells, so the adventure has `level_count`
+    times `layout.room_count` rooms. Pass an entry's `size` as the `size` of `POST /v1/generate/adventure`.
+
+    To build the same map without an adventure, pass an entry's `layout` as `layout` and its `level_count` as `levels`
+    to `POST /v1/generate/dungeon`. To build a map of another size, change the layout first.
+    """
+    return paginate(list(osr_generation.ADVENTURE_SIZES.values()), page)
 
 
 @router.post(
