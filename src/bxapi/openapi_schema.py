@@ -336,7 +336,7 @@ that `seed` reproduces the exact result on the same osrlib version.
     {
         "name": "characters",
         "description": """
-Create, import, inspect, and delete stored player characters for starting game sessions. Each
+Create, generate, import, inspect, rename, and delete stored player characters for starting game sessions. Each
 session copies its party members when it starts, so play never modifies a stored character and one
 stored character can start any number of sessions.
 
@@ -357,9 +357,14 @@ starting gold from the same seed, so retrying after an invalid choice keeps the 
    freshly rolled scores) and the player's choices.
 5. `POST /v1/sessions` starts a game session with the character's `id` in `character_ids`.
 
+For players who want to start at once, `POST /v1/characters/generate-party` generates and stores a
+whole party, outfitted and with spells memorized, or fills the places left in one. Its characters
+have the level the adventure calls for, or the `level` you send.
+
 `GET /v1/characters` lists your client's stored characters, `GET /v1/characters/{character_id}`
-returns one character with its derived stats, and `DELETE /v1/characters/{character_id}` deletes
-one without affecting active sessions. A referee can import an osrlib *character document* (`kind`,
+returns one character with its derived stats, `PATCH /v1/characters/{character_id}` renames one,
+and `DELETE /v1/characters/{character_id}` deletes one. Neither a rename nor a delete affects a
+session that already has the character. A referee can import an osrlib *character document* (`kind`,
 `schema_version`, `engine_version`, and `payload`) with `POST /v1/characters/import`. To roll a
 character from new scores without storing it, call `POST /v1/generate/character`.
 """,

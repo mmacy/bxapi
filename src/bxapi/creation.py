@@ -16,6 +16,8 @@ If a step refuses a choice, creation stops there with 422 `character_invalid`. W
 returns `Rejection` records for the step, the problem document includes them as `rejections`.
 When the server refuses one input with no rejections from osrlib, like an unknown class id, the
 problem document has `field`, `index` for a list, and `id`, which locate the input.
+
+[`find_character`][bxapi.creation.find_character] reads back a character that the server stored.
 """
 
 from collections.abc import Mapping, Sequence
@@ -44,7 +46,7 @@ from osrlib.core.character import (
     validate_extra_languages,
     validate_starting_spells,
 )
-from osrlib.core.classes import ClassDefinition, SavingThrows, level_title, xp_modifier_pct
+from osrlib.core.classes import ClassDefinition, LevelUpResult, SavingThrows, level_title, xp_modifier_pct
 from osrlib.core.dice import RollResult
 from osrlib.core.items import Inventory, ItemInstance, equip, purchase, validate_equip, validate_purchase
 from osrlib.core.rng import RngStream, RngStreams
@@ -53,7 +55,8 @@ from osrlib.core.validation import Rejection
 from osrlib.data import load_ability_tables, load_classes, load_equipment, load_spells
 from pydantic import Field, TypeAdapter
 
-from bxapi.errors import ApiError, conflict, invalid
+from bxapi.db import Database
+from bxapi.errors import ApiError, conflict, invalid, not_found
 from bxapi.models import ApiModel, NameText, RequestModel
 
 __all__ = [
@@ -62,6 +65,7 @@ __all__ = [
     "CreationRolls",
     "DerivedValues",
     "GeneratedCharacter",
+    "PartyMemberRolls",
     "Purchase",
     "MAX_NAME_LENGTH",
     "MAX_QUANTITY",
@@ -71,6 +75,7 @@ __all__ = [
     "creation_stream",
     "derive",
     "eligible_class_ids",
+    "find_character",
     "roll_character",
     "scores_from_json",
 ]
@@ -164,6 +169,15 @@ class CreationRolls(ApiModel):
     die's size plus the modifier, and `rolls` still lists every die thrown."""
     gold_roll: RollResult
     """Starting gold roll (3d6 x 10 gp). Its `total` is the gold pieces before `purchases`."""
+
+
+class PartyMemberRolls(CreationRolls):
+    """Dice rolled by osrlib while generating a character for a party, at any level."""
+
+    level_ups: list[LevelUpResult]
+    """osrlib's `LevelUpResult` for each level after the first, in order: the `new_level`, the hit die in `hp_roll`
+    before the Constitution modifier (or `null` for a level that adds no hit die), and the hit points added in
+    `hp_gained`. Empty for a first-level character."""
 
 
 class DerivedValues(ApiModel):
@@ -520,6 +534,31 @@ def ability_score_method(stored: str) -> AbilityScoreMethod:
         ```
     """
     return _ABILITY_SCORE_METHOD.validate_python(stored)
+
+
+def find_character(db: Database, client: str, character_id: str) -> Character:
+    """Return the stored character with an id.
+
+    Call it to put a stored character in a party. The function parses the stored document again, so
+    the installed osrlib checks a character that was stored under an older one.
+
+    Args:
+        db: The database.
+        client: The name of the caller's client application.
+        character_id: The id from the request.
+
+    Returns:
+        The character, which the caller can change without changing the stored one.
+
+    Raises:
+        ApiError: With status 404 and the code `not_found`, if the client has no character with the id.
+        osrlib.errors.ContentValidationError: If the stored document no longer passes the installed
+            osrlib's checks.
+    """
+    row = db.get_character(client, character_id)
+    if row is None:
+        raise not_found("character", character_id)
+    return Character.from_document(row.document)
 
 
 def derive(character: Character) -> DerivedValues:

@@ -1,36 +1,45 @@
 """Stored characters, the ability score rolls that a character starts from, and the stateless character generator."""
 
+from dataclasses import replace
 from typing import Annotated, Any, Self
 
 from fastapi import APIRouter, Body, Path, Query, Request, Response
 from osrlib.core.abilities import AbilityScore, AdjustmentLimits
+from osrlib.core.alignment import Alignment
 from osrlib.core.character import AbilityScoreRolls, Character, roll_ability_scores
 from osrlib.core.ruleset import Ruleset
-from pydantic import model_validator
+from osrlib.crawl import party_generation
+from pydantic import AfterValidator, Field, model_validator
+from pydantic_core import PydanticCustomError
 
+from bxapi.adventures import find_adventure
 from bxapi.auth import CurrentPrincipal, RefereePrincipal
 from bxapi.creation import (
+    MAX_NAME_LENGTH,
     AbilityScoreMethod,
     CharacterChoices,
     CreationRolls,
     DerivedValues,
+    PartyMemberRolls,
     ability_score_method,
     character_from_roll,
     class_adjustment_limits,
     creation_stream,
     derive,
     eligible_class_ids,
+    find_character,
     roll_character,
     scores_from_json,
 )
-from bxapi.db import AbilityRollRow, CharacterDocumentRow, Database, fits_integer_column
+from bxapi.db import AbilityRollRow, CharacterDocumentRow, CharacterFields, Database, fits_integer_column
 from bxapi.errors import VALIDATION_ERROR, ApiError, conflict, invalid, not_found, problem_responses
 from bxapi.idempotency import IdempotentRoute
 from bxapi.json_body import accepts_document
 from bxapi.licensing import LINKS_LICENSE
-from bxapi.models import ApiModel, RequestModel, has_control_character
+from bxapi.models import ApiModel, NameText, RequestModel, has_control_character
 from bxapi.pagination import Page, PageQuery
 from bxapi.seeds import Seed, referee_seed, seed_or_draw
+from bxapi.session_manager import MAX_PARTY_SIZE, party_too_large
 
 __all__ = [
     "AbilityRoll",
@@ -40,12 +49,21 @@ __all__ = [
     "CharacterRequest",
     "CharacterSummary",
     "GenerateCharacterRequest",
+    "GeneratePartyRequest",
     "GeneratedCharacterResponse",
+    "GeneratedPartyMember",
+    "GeneratedPartyResponse",
+    "MAX_GENERATED_LEVEL",
+    "RenameCharacterRequest",
     "StoredCharacter",
     "router",
 ]
 
 router = APIRouter(route_class=IdempotentRoute)
+
+MAX_GENERATED_LEVEL = 14
+"""The highest `level` osrlib's `generate_party` accepts. osrlib exports no name for it, and
+`tests/test_party_generation.py` checks that the two agree."""
 
 _SEED_FORBIDDEN = (
     "`referee_required`: A player sent `seed`. Omit `seed` so the server draws one, or call with a `referee` key."
@@ -71,7 +89,7 @@ CharacterId = Annotated[
     str,
     Path(
         description="Character `id` (`chr_` followed by 22 characters), from `POST /v1/characters`, "
-        "`POST /v1/characters/import`, or `GET /v1/characters`."
+        "`POST /v1/characters/generate-party`, `POST /v1/characters/import`, or `GET /v1/characters`."
     ),
 ]
 """The character routes. The router sets no tag, because the character generator is in the
@@ -157,6 +175,63 @@ class GenerateCharacterRequest(CharacterChoices):
     the character, or omit it to let the server draw one."""
 
 
+def _not_blank(name: str) -> str:
+    if not name.strip():
+        raise PydanticCustomError("string_blank", "The name can't be only spaces.")
+    return name
+
+
+class GeneratePartyRequest(RequestModel):
+    """Optional size, level, and existing members for `POST /v1/characters/generate-party`."""
+
+    adventure_id: str | None = Field(default=None, min_length=1, max_length=128)
+    """Adventure `id` from `GET /v1/adventures` or `POST /v1/adventures`, such as `"builtin-barrow"`. Its
+    `party`, osrlib's `PartySpec`, decides the party's size when you omit `count`, and the new characters' level
+    when you omit `level`. Omit or set to `null` for a first-level party of 6."""
+    count: int | None = Field(default=None, ge=0, le=MAX_PARTY_SIZE)
+    """How many characters to add, 0 to 20. The new characters and `character_ids` together can be at most 20 too,
+    or the request gets 422 `party_invalid`. `0` is valid only when you send `character_ids`. Omit or set to `null` to
+    add as many as it takes to bring the living characters in `character_ids` up to the party size of the
+    adventure: its `party.min_size`, or without one, 6 or a lower `party.max_size`."""
+    level: int | None = Field(default=None, ge=1, le=MAX_GENERATED_LEVEL)
+    """Level of every new character, 1 to 14, which any role may choose. Omit or set to `null` for the adventure's
+    `party.min_level` (at most 14), or 1 when the adventure has no `party` or you omit `adventure_id`."""
+    character_ids: list[str] = Field(default=[], max_length=MAX_PARTY_SIZE)
+    """Stored character `id` values from `POST /v1/characters` or `GET /v1/characters` who are already in the
+    party, at most 20. osrlib gives the new characters the classes the living ones lack. These characters don't
+    change, and the response doesn't include them."""
+    alignment: Alignment = Alignment.LAWFUL
+    """Alignment of every new character: `lawful` (the default), `neutral`, or `chaotic`."""
+    names: list[Annotated[NameText, Field(min_length=1, max_length=MAX_NAME_LENGTH), AfterValidator(_not_blank)]] = (
+        Field(default=[], max_length=MAX_PARTY_SIZE)
+    )
+    """Names for the new characters, at most 20, each 1 to 100 characters without control characters and not only
+    spaces. osrlib gives them out in the order it rolls the characters, which isn't the marching order of the
+    response. A character beyond the end of the list gets a name from osrlib's own list, and extra names aren't
+    used."""
+    ruleset: Ruleset | None = None
+    """Optional rules for the creation rolls, as osrlib's `Ruleset`. Send the ruleset of the table the party is
+    for, the one you pass to `POST /v1/sessions`. The rolls read `ability_score_method`,
+    `hp_reroll_at_first_level`, and `max_hp_at_first_level`, and the other fields change nothing here. Omit or
+    set to `null` for the rules as written."""
+    seed: Seed | None = None
+    """Referee only. Seed (0 to 2^53 - 1) for every roll. Omit to let the server draw one. The server never
+    returns `seed`."""
+
+    @model_validator(mode="after")
+    def _somebody_in_the_party(self) -> Self:
+        if self.count == 0 and not self.character_ids:
+            raise ValueError("count must be 1 or more when character_ids is empty")
+        return self
+
+
+class RenameCharacterRequest(RequestModel):
+    """New name for `PATCH /v1/characters/{character_id}`."""
+
+    name: NameText = Field(min_length=1, max_length=MAX_NAME_LENGTH)
+    """New character name, 1 to 100 characters, without control characters such as tabs or newlines."""
+
+
 class StoredCharacter(ApiModel):
     """Stored character record with osrlib's `Character` model and computed stats."""
 
@@ -168,7 +243,8 @@ class StoredCharacter(ApiModel):
     class_id: str
     """Character class `id`, such as `"fighter"`."""
     level: int
-    """Character experience level (1 for newly created characters, or higher when imported)."""
+    """Character experience level: 1 for a character from `POST /v1/characters` (0 for a `normal_human`), or 1 to
+    14 for one from `POST /v1/characters/generate-party`. An imported character keeps its level."""
     created_at: str
     """UTC timestamp when the server stored the character, in RFC 3339 format such as
     `"2026-11-20T22:01:05Z"`."""
@@ -176,6 +252,25 @@ class StoredCharacter(ApiModel):
     """Full osrlib `Character` model: ability scores, hit points, inventory, spells, and conditions."""
     derived: DerivedValues
     """Combat, saving throw, modifier, and language values computed by osrlib from `character`."""
+
+
+class GeneratedPartyMember(StoredCharacter):
+    """Stored character that `POST /v1/characters/generate-party` created, with its creation dice."""
+
+    rolls: PartyMemberRolls
+    """Individual dice rolled for ability scores, hit points at each level, and starting gold. Only this response
+    has them, because the server doesn't store them."""
+
+
+class GeneratedPartyResponse(ApiModel):
+    """New stored characters of a generated party, in marching order, and the alignment they share."""
+
+    alignment: Alignment
+    """Alignment of every new character: `lawful`, `neutral`, or `chaotic`."""
+    characters: list[GeneratedPartyMember]
+    """New characters in osrlib's marching order, front first: the best armour class, then the most hit points.
+    Pass each `id` in `character_ids` to `POST /v1/sessions` in the same order. Empty when `count` is 0, or when
+    you omit `count` and the party already has enough living characters."""
 
 
 class CharacterSummary(ApiModel):
@@ -280,16 +375,21 @@ def _stored(row: CharacterDocumentRow, character: Character, derived: DerivedVal
     )
 
 
+def _fields(character: Character) -> CharacterFields:
+    return CharacterFields(
+        name=character.name,
+        class_id=character.class_id,
+        level=character.level,
+        max_hp=character.max_hp,
+        document=character.to_document(),
+    )
+
+
 def _store(db: Database, client: str, character: Character, roll_id: str | None = None) -> StoredCharacter:
     derived = derive(character)
-    name, class_id, level, max_hp = character.name, character.class_id, character.level, character.max_hp
-    document = character.to_document()
     if roll_id is None:
-        row = db.insert_character(client, name=name, class_id=class_id, level=level, max_hp=max_hp, document=document)
-        return _stored(row, character, derived)
-    created = db.insert_character_from_ability_roll(
-        client, roll_id, name=name, class_id=class_id, level=level, max_hp=max_hp, document=document
-    )
+        return _stored(db.insert_character(client, **_fields(character)), character, derived)
+    created = db.insert_character_from_ability_roll(client, roll_id, **_fields(character))
     if created is None:
         if db.get_ability_roll(client, roll_id) is None:
             raise not_found("ability roll", roll_id)
@@ -578,6 +678,113 @@ def create_character(request: Request, principal: CurrentPrincipal, body: Charac
 
 
 @router.post(
+    "/characters/generate-party",
+    dependencies=[LINKS_LICENSE],
+    status_code=201,
+    tags=["characters"],
+    summary="Generate a party",
+    response_description="New stored characters in marching order, each with its `chr_` id, derived stats, and dice.",
+    responses=problem_responses(
+        {
+            403: [_SEED_FORBIDDEN],
+            404: [
+                "`not_found`: Your client has no adventure or stored character matching an id in the request. "
+                "`resource` is `adventure` or `character`, and `id` identifies the missing entry. Check "
+                "`GET /v1/adventures` and `GET /v1/characters`."
+            ],
+            422: [
+                VALIDATION_ERROR + " A `count` of 0 without `character_ids`, or a name of only spaces, returns this "
+                "code too.",
+                "`party_invalid`: The characters in `character_ids` and the new ones together are more than 20, the "
+                "`max_party_size` that `GET /v1/meta` returns. Send a lower `count`. An adventure whose "
+                "`party.min_size` is above 20 needs a `count`.",
+                "`content_invalid`: The server's osrlib refuses the stored adventure or a character in "
+                "`character_ids`, which an older osrlib version accepted. `detail` has osrlib's reason. Upload a fixed "
+                "adventure via `POST /v1/adventures`, or leave the character out.",
+            ],
+        }
+    ),
+)
+def generate_party(
+    request: Request,
+    principal: CurrentPrincipal,
+    body: Annotated[GeneratePartyRequest, Body(default_factory=GeneratePartyRequest)],
+) -> GeneratedPartyResponse:
+    """Generate characters who are ready to play with osrlib's `generate_party`, and store each one.
+
+    Use it for players who want to start at once, or to fill the places left when some players bring a character.
+    osrlib rolls each character, picks a class the party lacks, buys the equipment, and memorizes the spells. Pass the
+    `id` of each entry in `characters`, in order, in `character_ids` to `POST /v1/sessions`. To let a player make
+    those choices, call `POST /v1/ability-rolls` and then `POST /v1/characters` instead.
+
+    The request body is optional. With no body, osrlib makes six first-level characters. Send the `adventure_id` you
+    plan to play to get a party of the size and level in that adventure's `party`, which
+    `GET /v1/adventures/{adventure_id}` returns. A new party of four or more has a fighter, a cleric, a magic-user, and
+    a thief.
+
+    To fill in a party, send the stored characters it already has in `character_ids`. Without `count`, osrlib adds
+    enough characters to bring the living ones up to the party's size, which can be none.
+
+    Any role may choose the `level`, because a party's level is part of setting up a game, like the choice of adventure.
+    `GET /v1/characters` and `GET /v1/characters/{character_id}` return each character's `level`, so whoever starts a
+    session can see the level of every character they put in it. Only a referee may send `seed`.
+
+    A character above first level has the experience its level starts at and the equipment that its 3d6 x 10 gp of
+    starting gold buys, with no magic items.
+
+    `rolls` on each character has the dice osrlib rolled: `ability_rolls`, `hit_point_roll`, `gold_roll`, and
+    `level_ups` for the levels after the first. The server doesn't store the dice, so show or keep them now.
+    `GET /v1/characters/{character_id}` returns the rest of the entry later. To change a name, call
+    `PATCH /v1/characters/{character_id}`.
+
+    The server stores every new character or none of them. When your client's storage limit leaves no room for all of
+    them, the request gets 507 `storage_full`, even if `used_bytes` is still below `max_bytes`.
+    """
+    seed = referee_seed(body.seed, principal)
+    # An adventure's party spec decides a missing count, so the server checks that size after osrlib generates.
+    if len(body.character_ids) + (body.count or 0) > MAX_PARTY_SIZE:
+        raise party_too_large()
+    db, client = _db(request), principal.client
+    adventure = None if body.adventure_id is None else find_adventure(db, client, body.adventure_id)
+    members = [find_character(db, client, character_id) for character_id in body.character_ids]
+    generated = party_generation.generate_party(
+        body.count,
+        body.level,
+        ruleset=body.ruleset or Ruleset(),
+        stream=creation_stream(seed),
+        party_spec=None if adventure is None else adventure.party,
+        members=members,
+        alignment=body.alignment,
+        names=body.names,
+    )
+    if len(members) + len(generated.members) > MAX_PARTY_SIZE:
+        raise party_too_large()
+    derived = [derive(character) for character in generated.characters]
+    rows = db.insert_characters(client, [_fields(character) for character in generated.characters])
+    return GeneratedPartyResponse(
+        alignment=generated.alignment,
+        characters=[
+            GeneratedPartyMember(
+                id=row.id,
+                name=row.name,
+                class_id=row.class_id,
+                level=row.level,
+                created_at=row.created_at,
+                character=member.character,
+                derived=values,
+                rolls=PartyMemberRolls(
+                    ability_rolls=member.ability_rolls,
+                    hit_point_roll=member.hit_point_roll,
+                    gold_roll=member.gold_roll,
+                    level_ups=list(member.level_ups),
+                ),
+            )
+            for row, member, values in zip(rows, generated.members, derived, strict=True)
+        ],
+    )
+
+
+@router.post(
     "/characters/import",
     dependencies=[LINKS_LICENSE],
     status_code=201,
@@ -614,8 +821,8 @@ def import_character(
     """Requires a `referee` API key. Validate and store a character from an osrlib character document.
 
     Pass the returned `id` in `character_ids` to `POST /v1/sessions`. Use this operation to migrate characters
-    between servers, import characters built with osrlib, or store characters above level 1 that
-    `POST /v1/characters` doesn't create.
+    between servers, or to import characters built with osrlib, such as a higher-level character with magic items.
+    To generate higher-level characters, call `POST /v1/characters/generate-party` instead.
 
     Send an envelope object with `kind` set to `"character"`, `schema_version` (at most the `schema_version` from
     `GET /v1/meta`), `engine_version`, and an osrlib `Character` in `payload` (matching `character` on
@@ -671,6 +878,13 @@ def list_characters(request: Request, principal: CurrentPrincipal, page: PageQue
     return Page(items=items, total=rows.total, limit=page.limit, offset=page.offset)
 
 
+_STORED_CHARACTER_REFUSED = (
+    "`content_invalid`: The server's osrlib refuses the stored character, which an older osrlib version "
+    "accepted, such as a character whose custom class casts from two spell lists. `detail` has osrlib's "
+    "reason. Delete the character, and import a fixed document via `POST /v1/characters/import`."
+)
+
+
 @router.get(
     "/characters/{character_id}",
     dependencies=[LINKS_LICENSE],
@@ -682,11 +896,7 @@ def list_characters(request: Request, principal: CurrentPrincipal, page: PageQue
             404: [
                 "`not_found`: Your client has no character with this id. `GET /v1/characters` lists your characters."
             ],
-            422: [
-                "`content_invalid`: The server's osrlib refuses the stored character, which an older osrlib version "
-                "accepted, such as a character whose custom class casts from two spell lists. `detail` has osrlib's "
-                "reason. Delete the character, and import a fixed document via `POST /v1/characters/import`."
-            ],
+            422: [_STORED_CHARACTER_REFUSED],
         }
     ),
 )
@@ -703,6 +913,46 @@ def get_character(request: Request, principal: CurrentPrincipal, character_id: C
         raise not_found("character", character_id)
     character = Character.from_document(row.document)
     return _stored(row, character, derive(character))
+
+
+@router.patch(
+    "/characters/{character_id}",
+    dependencies=[LINKS_LICENSE],
+    tags=["characters"],
+    summary="Rename a stored character",
+    response_description="Stored character with its new name.",
+    responses=problem_responses(
+        {
+            404: [
+                "`not_found`: Your client has no character with this id. `GET /v1/characters` lists your characters."
+            ],
+            422: [VALIDATION_ERROR, _STORED_CHARACTER_REFUSED],
+        }
+    ),
+)
+def rename_character(
+    request: Request, principal: CurrentPrincipal, character_id: CharacterId, body: RenameCharacterRequest
+) -> StoredCharacter:
+    """Change a stored character's name, and return the character.
+
+    Use it to name a character from `POST /v1/characters/generate-party`, or to fix a name. The new name is in both
+    `name` and `character.name`. Nothing else about the character changes, and no operation changes the rest of a
+    stored character.
+
+    A session copies its characters when they join it, so a character already in a session keeps the name it had
+    there. Sessions that you start later use the new name. Repeating the request has the same result, so it needs no
+    `Idempotency-Key`. Renaming works while your client is at its storage limit.
+    """
+    db = _db(request)
+    row = db.get_character(principal.client, character_id)
+    if row is None:
+        raise not_found("character", character_id)
+    document = row.document | {"payload": row.document["payload"] | {"name": body.name}}
+    character = Character.from_document(document)
+    derived = derive(character)
+    if not db.rename_character(principal.client, character_id, name=body.name, document=document):
+        raise not_found("character", character_id)
+    return _stored(replace(row, name=body.name, document=document), character, derived)
 
 
 @router.delete(

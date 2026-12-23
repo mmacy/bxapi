@@ -7967,6 +7967,1237 @@
     }
   },
   {
+    "name": "barrow_party",
+    "operation": "generate_party",
+    "summary": "Generate a party for an adventure",
+    "request": {
+      "method": "POST",
+      "path": "/v1/characters/generate-party",
+      "body": {
+        "adventure_id": "builtin-barrow"
+      }
+    },
+    "trim": {
+      "/characters": 2
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/characters/generate-party",
+      "body": {
+        "adventure_id": "builtin-barrow"
+      },
+      "status": 201,
+      "response": {
+        "alignment": "lawful",
+        "characters": [
+          {
+            "id": "chr_mn_74U1icRfeQyyz2uxZHg",
+            "name": "Morcant",
+            "class_id": "cleric",
+            "level": 1,
+            "created_at": "2026-01-01T00:00:00Z",
+            "character": {
+              "id": null,
+              "name": "Morcant",
+              "class_id": "cleric",
+              "custom_class": null,
+              "race": "human",
+              "level": 1,
+              "xp": 0,
+              "scores": {
+                "str": 9,
+                "int": 9,
+                "wis": 12,
+                "dex": 15,
+                "con": 12,
+                "cha": 5
+              },
+              "alignment": "lawful",
+              "extra_languages": [],
+              "max_hp": 2,
+              "current_hp": 2,
+              "nonregen_damage": 0,
+              "inventory": {
+                "items": [
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "gear",
+                      "id": "holy_symbol",
+                      "name": "Holy symbol",
+                      "display_name": "holy symbol",
+                      "display_name_plural": "holy symbols",
+                      "cost_gp": 25,
+                      "lot_size": 1,
+                      "capacity_coins": null,
+                      "combat": null,
+                      "params": {},
+                      "overrides_applied": []
+                    },
+                    "quantity": 1
+                  },
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "gear",
+                      "id": "torch",
+                      "name": "Torches (6)",
+                      "display_name": "torch",
+                      "display_name_plural": "torches",
+                      "cost_gp": 1,
+                      "lot_size": 6,
+                      "capacity_coins": null,
+                      "combat": {
+                        "damage": "1d4",
+                        "qualities": [
+                          "melee"
+                        ],
+                        "missile_ranges": null
+                      },
+                      "params": {
+                        "brightness": "flame",
+                        "burn_turns": 6,
+                        "light_radius_feet": 30
+                      },
+                      "overrides_applied": [
+                        "display_name",
+                        "display_name_plural"
+                      ]
+                    },
+                    "quantity": 6
+                  },
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "gear",
+                      "id": "tinder_box",
+                      "name": "Tinder box (flint & steel)",
+                      "display_name": "tinder box",
+                      "display_name_plural": "tinder boxes",
+                      "cost_gp": 3,
+                      "lot_size": 1,
+                      "capacity_coins": null,
+                      "combat": null,
+                      "params": {
+                        "light_chance_in_six": 2
+                      },
+                      "overrides_applied": []
+                    },
+                    "quantity": 1
+                  },
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "gear",
+                      "id": "rations_standard",
+                      "name": "Rations (standard, 7 days)",
+                      "display_name": "standard ration",
+                      "display_name_plural": "standard rations",
+                      "cost_gp": 5,
+                      "lot_size": 7,
+                      "capacity_coins": null,
+                      "combat": null,
+                      "params": {
+                        "ration": true
+                      },
+                      "overrides_applied": [
+                        "display_name",
+                        "display_name_plural"
+                      ]
+                    },
+                    "quantity": 7
+                  },
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "gear",
+                      "id": "waterskin",
+                      "name": "Waterskin",
+                      "display_name": "waterskin",
+                      "display_name_plural": "waterskins",
+                      "cost_gp": 1,
+                      "lot_size": 1,
+                      "capacity_coins": null,
+                      "combat": null,
+                      "params": {
+                        "water_container": true
+                      },
+                      "overrides_applied": []
+                    },
+                    "quantity": 1
+                  }
+                ],
+                "purse": {
+                  "pp": 0,
+                  "gp": 0,
+                  "ep": 0,
+                  "sp": 0,
+                  "cp": 0
+                },
+                "valuables": [],
+                "worn_armour": {
+                  "instance_type": "item",
+                  "template": {
+                    "item_type": "armour",
+                    "id": "plate_mail",
+                    "name": "Plate mail",
+                    "display_name": "suit of plate mail",
+                    "display_name_plural": "suits of plate mail",
+                    "cost_gp": 60,
+                    "weight_coins": 500,
+                    "ac": 3,
+                    "ac_ascending": 16,
+                    "ac_bonus": null,
+                    "category": "heavy",
+                    "overrides_applied": []
+                  },
+                  "quantity": 1
+                },
+                "shield": {
+                  "instance_type": "item",
+                  "template": {
+                    "item_type": "armour",
+                    "id": "shield",
+                    "name": "Shield",
+                    "display_name": "shield",
+                    "display_name_plural": "shields",
+                    "cost_gp": 10,
+                    "weight_coins": 100,
+                    "ac": null,
+                    "ac_ascending": null,
+                    "ac_bonus": 1,
+                    "category": null,
+                    "overrides_applied": []
+                  },
+                  "quantity": 1
+                },
+                "wielded": [
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "weapon",
+                      "id": "mace",
+                      "name": "Mace",
+                      "display_name": "mace",
+                      "display_name_plural": "maces",
+                      "cost_gp": 5,
+                      "weight_coins": 30,
+                      "damage": "1d6",
+                      "qualities": [
+                        "blunt",
+                        "melee"
+                      ],
+                      "missile_ranges": null,
+                      "material": "standard",
+                      "overrides_applied": []
+                    },
+                    "quantity": 1
+                  }
+                ],
+                "rings": []
+              },
+              "carrying_treasure": false,
+              "conditions": [],
+              "stat_modifiers": [],
+              "spell_book": [],
+              "memorized_spells": []
+            },
+            "derived": {
+              "thac0": 19,
+              "attack_bonus": 0,
+              "armour_class": 1,
+              "armour_class_ascending": 18,
+              "saves": {
+                "death": 11,
+                "wands": 12,
+                "paralysis": 14,
+                "breath": 16,
+                "spells": 15
+              },
+              "melee_modifier": 0,
+              "open_doors_chance": 2,
+              "missile_modifier": 1,
+              "initiative_modifier": 1,
+              "hit_point_modifier": 0,
+              "magic_save_modifier": 0,
+              "npc_reaction_modifier": -1,
+              "xp_modifier_pct": 0,
+              "level_title": "Acolyte",
+              "alignment_tongue": "alignment_lawful",
+              "languages": [
+                "alignment_lawful",
+                "common"
+              ]
+            },
+            "rolls": {
+              "ability_rolls": {
+                "scores": {
+                  "str": 9,
+                  "int": 9,
+                  "wis": 12,
+                  "dex": 15,
+                  "con": 12,
+                  "cha": 5
+                },
+                "rolls": {
+                  "str": [
+                    1,
+                    6,
+                    2
+                  ],
+                  "int": [
+                    4,
+                    2,
+                    3
+                  ],
+                  "wis": [
+                    4,
+                    4,
+                    4
+                  ],
+                  "dex": [
+                    5,
+                    5,
+                    5
+                  ],
+                  "con": [
+                    4,
+                    2,
+                    6
+                  ],
+                  "cha": [
+                    1,
+                    2,
+                    2
+                  ]
+                },
+                "dropped": {},
+                "sub_par": false
+              },
+              "hit_point_roll": {
+                "rolls": [
+                  2
+                ],
+                "hit_points": 2,
+                "maximized": false
+              },
+              "gold_roll": {
+                "rolls": [
+                  4,
+                  4,
+                  3
+                ],
+                "modifier": 0,
+                "multiplier": 10,
+                "total": 110
+              },
+              "level_ups": []
+            }
+          },
+          {
+            "id": "chr_Yr8--ay47_sXCBEslOwAqQ",
+            "name": "Sunniva",
+            "class_id": "fighter",
+            "level": 1,
+            "created_at": "2026-01-01T00:00:00Z",
+            "character": {
+              "id": null,
+              "name": "Sunniva",
+              "class_id": "fighter",
+              "custom_class": null,
+              "race": "human",
+              "level": 1,
+              "xp": 0,
+              "scores": {
+                "str": 6,
+                "int": 8,
+                "wis": 11,
+                "dex": 8,
+                "con": 13,
+                "cha": 6
+              },
+              "alignment": "lawful",
+              "extra_languages": [],
+              "max_hp": 2,
+              "current_hp": 2,
+              "nonregen_damage": 0,
+              "inventory": {
+                "items": [
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "gear",
+                      "id": "torch",
+                      "name": "Torches (6)",
+                      "display_name": "torch",
+                      "display_name_plural": "torches",
+                      "cost_gp": 1,
+                      "lot_size": 6,
+                      "capacity_coins": null,
+                      "combat": {
+                        "damage": "1d4",
+                        "qualities": [
+                          "melee"
+                        ],
+                        "missile_ranges": null
+                      },
+                      "params": {
+                        "brightness": "flame",
+                        "burn_turns": 6,
+                        "light_radius_feet": 30
+                      },
+                      "overrides_applied": [
+                        "display_name",
+                        "display_name_plural"
+                      ]
+                    },
+                    "quantity": 6
+                  },
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "gear",
+                      "id": "tinder_box",
+                      "name": "Tinder box (flint & steel)",
+                      "display_name": "tinder box",
+                      "display_name_plural": "tinder boxes",
+                      "cost_gp": 3,
+                      "lot_size": 1,
+                      "capacity_coins": null,
+                      "combat": null,
+                      "params": {
+                        "light_chance_in_six": 2
+                      },
+                      "overrides_applied": []
+                    },
+                    "quantity": 1
+                  },
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "gear",
+                      "id": "rations_standard",
+                      "name": "Rations (standard, 7 days)",
+                      "display_name": "standard ration",
+                      "display_name_plural": "standard rations",
+                      "cost_gp": 5,
+                      "lot_size": 7,
+                      "capacity_coins": null,
+                      "combat": null,
+                      "params": {
+                        "ration": true
+                      },
+                      "overrides_applied": [
+                        "display_name",
+                        "display_name_plural"
+                      ]
+                    },
+                    "quantity": 7
+                  },
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "gear",
+                      "id": "waterskin",
+                      "name": "Waterskin",
+                      "display_name": "waterskin",
+                      "display_name_plural": "waterskins",
+                      "cost_gp": 1,
+                      "lot_size": 1,
+                      "capacity_coins": null,
+                      "combat": null,
+                      "params": {
+                        "water_container": true
+                      },
+                      "overrides_applied": []
+                    },
+                    "quantity": 1
+                  }
+                ],
+                "purse": {
+                  "pp": 0,
+                  "gp": 0,
+                  "ep": 0,
+                  "sp": 0,
+                  "cp": 0
+                },
+                "valuables": [],
+                "worn_armour": {
+                  "instance_type": "item",
+                  "template": {
+                    "item_type": "armour",
+                    "id": "plate_mail",
+                    "name": "Plate mail",
+                    "display_name": "suit of plate mail",
+                    "display_name_plural": "suits of plate mail",
+                    "cost_gp": 60,
+                    "weight_coins": 500,
+                    "ac": 3,
+                    "ac_ascending": 16,
+                    "ac_bonus": null,
+                    "category": "heavy",
+                    "overrides_applied": []
+                  },
+                  "quantity": 1
+                },
+                "shield": null,
+                "wielded": [
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "weapon",
+                      "id": "sword",
+                      "name": "Sword",
+                      "display_name": "sword",
+                      "display_name_plural": "swords",
+                      "cost_gp": 10,
+                      "weight_coins": 60,
+                      "damage": "1d8",
+                      "qualities": [
+                        "melee"
+                      ],
+                      "missile_ranges": null,
+                      "material": "standard",
+                      "overrides_applied": []
+                    },
+                    "quantity": 1
+                  }
+                ],
+                "rings": []
+              },
+              "carrying_treasure": false,
+              "conditions": [],
+              "stat_modifiers": [],
+              "spell_book": [],
+              "memorized_spells": []
+            },
+            "derived": {
+              "thac0": 19,
+              "attack_bonus": 0,
+              "armour_class": 4,
+              "armour_class_ascending": 15,
+              "saves": {
+                "death": 12,
+                "wands": 13,
+                "paralysis": 14,
+                "breath": 15,
+                "spells": 16
+              },
+              "melee_modifier": -1,
+              "open_doors_chance": 1,
+              "missile_modifier": -1,
+              "initiative_modifier": -1,
+              "hit_point_modifier": 1,
+              "magic_save_modifier": 0,
+              "npc_reaction_modifier": -1,
+              "xp_modifier_pct": -10,
+              "level_title": "Veteran",
+              "alignment_tongue": "alignment_lawful",
+              "languages": [
+                "alignment_lawful",
+                "common"
+              ]
+            },
+            "rolls": {
+              "ability_rolls": {
+                "scores": {
+                  "str": 6,
+                  "int": 8,
+                  "wis": 11,
+                  "dex": 8,
+                  "con": 13,
+                  "cha": 6
+                },
+                "rolls": {
+                  "str": [
+                    3,
+                    2,
+                    1
+                  ],
+                  "int": [
+                    1,
+                    6,
+                    1
+                  ],
+                  "wis": [
+                    5,
+                    3,
+                    3
+                  ],
+                  "dex": [
+                    1,
+                    6,
+                    1
+                  ],
+                  "con": [
+                    3,
+                    5,
+                    5
+                  ],
+                  "cha": [
+                    1,
+                    4,
+                    1
+                  ]
+                },
+                "dropped": {},
+                "sub_par": false
+              },
+              "hit_point_roll": {
+                "rolls": [
+                  1
+                ],
+                "hit_points": 2,
+                "maximized": false
+              },
+              "gold_roll": {
+                "rolls": [
+                  2,
+                  1,
+                  5
+                ],
+                "modifier": 0,
+                "multiplier": 10,
+                "total": 80
+              },
+              "level_ups": []
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "join_aldric",
+    "operation": "generate_party",
+    "summary": "Generate two third-level characters to join a stored character",
+    "request": {
+      "method": "POST",
+      "path": "/v1/characters/generate-party",
+      "body": {
+        "count": 2,
+        "level": 3,
+        "character_ids": [
+          "{fighter_from_roll.id}"
+        ],
+        "names": [
+          "Wren",
+          "Osric"
+        ]
+      }
+    },
+    "trim": {
+      "/characters": 1
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/characters/generate-party",
+      "body": {
+        "count": 2,
+        "level": 3,
+        "character_ids": [
+          "chr_0luNY5osnoEcroJIp9pJfw"
+        ],
+        "names": [
+          "Wren",
+          "Osric"
+        ]
+      },
+      "status": 201,
+      "response": {
+        "alignment": "lawful",
+        "characters": [
+          {
+            "id": "chr_GnsbRWepjio_jqJpZ4hH1A",
+            "name": "Wren",
+            "class_id": "cleric",
+            "level": 3,
+            "created_at": "2026-01-01T00:00:00Z",
+            "character": {
+              "id": null,
+              "name": "Wren",
+              "class_id": "cleric",
+              "custom_class": null,
+              "race": "human",
+              "level": 3,
+              "xp": 3000,
+              "scores": {
+                "str": 9,
+                "int": 9,
+                "wis": 12,
+                "dex": 15,
+                "con": 12,
+                "cha": 5
+              },
+              "alignment": "lawful",
+              "extra_languages": [],
+              "max_hp": 6,
+              "current_hp": 6,
+              "nonregen_damage": 0,
+              "inventory": {
+                "items": [
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "gear",
+                      "id": "holy_symbol",
+                      "name": "Holy symbol",
+                      "display_name": "holy symbol",
+                      "display_name_plural": "holy symbols",
+                      "cost_gp": 25,
+                      "lot_size": 1,
+                      "capacity_coins": null,
+                      "combat": null,
+                      "params": {},
+                      "overrides_applied": []
+                    },
+                    "quantity": 1
+                  },
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "gear",
+                      "id": "torch",
+                      "name": "Torches (6)",
+                      "display_name": "torch",
+                      "display_name_plural": "torches",
+                      "cost_gp": 1,
+                      "lot_size": 6,
+                      "capacity_coins": null,
+                      "combat": {
+                        "damage": "1d4",
+                        "qualities": [
+                          "melee"
+                        ],
+                        "missile_ranges": null
+                      },
+                      "params": {
+                        "brightness": "flame",
+                        "burn_turns": 6,
+                        "light_radius_feet": 30
+                      },
+                      "overrides_applied": [
+                        "display_name",
+                        "display_name_plural"
+                      ]
+                    },
+                    "quantity": 6
+                  },
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "gear",
+                      "id": "tinder_box",
+                      "name": "Tinder box (flint & steel)",
+                      "display_name": "tinder box",
+                      "display_name_plural": "tinder boxes",
+                      "cost_gp": 3,
+                      "lot_size": 1,
+                      "capacity_coins": null,
+                      "combat": null,
+                      "params": {
+                        "light_chance_in_six": 2
+                      },
+                      "overrides_applied": []
+                    },
+                    "quantity": 1
+                  },
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "gear",
+                      "id": "rations_standard",
+                      "name": "Rations (standard, 7 days)",
+                      "display_name": "standard ration",
+                      "display_name_plural": "standard rations",
+                      "cost_gp": 5,
+                      "lot_size": 7,
+                      "capacity_coins": null,
+                      "combat": null,
+                      "params": {
+                        "ration": true
+                      },
+                      "overrides_applied": [
+                        "display_name",
+                        "display_name_plural"
+                      ]
+                    },
+                    "quantity": 7
+                  },
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "gear",
+                      "id": "waterskin",
+                      "name": "Waterskin",
+                      "display_name": "waterskin",
+                      "display_name_plural": "waterskins",
+                      "cost_gp": 1,
+                      "lot_size": 1,
+                      "capacity_coins": null,
+                      "combat": null,
+                      "params": {
+                        "water_container": true
+                      },
+                      "overrides_applied": []
+                    },
+                    "quantity": 1
+                  }
+                ],
+                "purse": {
+                  "pp": 0,
+                  "gp": 0,
+                  "ep": 0,
+                  "sp": 0,
+                  "cp": 0
+                },
+                "valuables": [],
+                "worn_armour": {
+                  "instance_type": "item",
+                  "template": {
+                    "item_type": "armour",
+                    "id": "plate_mail",
+                    "name": "Plate mail",
+                    "display_name": "suit of plate mail",
+                    "display_name_plural": "suits of plate mail",
+                    "cost_gp": 60,
+                    "weight_coins": 500,
+                    "ac": 3,
+                    "ac_ascending": 16,
+                    "ac_bonus": null,
+                    "category": "heavy",
+                    "overrides_applied": []
+                  },
+                  "quantity": 1
+                },
+                "shield": {
+                  "instance_type": "item",
+                  "template": {
+                    "item_type": "armour",
+                    "id": "shield",
+                    "name": "Shield",
+                    "display_name": "shield",
+                    "display_name_plural": "shields",
+                    "cost_gp": 10,
+                    "weight_coins": 100,
+                    "ac": null,
+                    "ac_ascending": null,
+                    "ac_bonus": 1,
+                    "category": null,
+                    "overrides_applied": []
+                  },
+                  "quantity": 1
+                },
+                "wielded": [
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "weapon",
+                      "id": "mace",
+                      "name": "Mace",
+                      "display_name": "mace",
+                      "display_name_plural": "maces",
+                      "cost_gp": 5,
+                      "weight_coins": 30,
+                      "damage": "1d6",
+                      "qualities": [
+                        "blunt",
+                        "melee"
+                      ],
+                      "missile_ranges": null,
+                      "material": "standard",
+                      "overrides_applied": []
+                    },
+                    "quantity": 1
+                  }
+                ],
+                "rings": []
+              },
+              "carrying_treasure": false,
+              "conditions": [],
+              "stat_modifiers": [],
+              "spell_book": [],
+              "memorized_spells": [
+                {
+                  "spell_id": "cure_light_wounds",
+                  "reversed": false
+                },
+                {
+                  "spell_id": "resist_cold",
+                  "reversed": false
+                }
+              ]
+            },
+            "derived": {
+              "thac0": 19,
+              "attack_bonus": 0,
+              "armour_class": 1,
+              "armour_class_ascending": 18,
+              "saves": {
+                "death": 11,
+                "wands": 12,
+                "paralysis": 14,
+                "breath": 16,
+                "spells": 15
+              },
+              "melee_modifier": 0,
+              "open_doors_chance": 2,
+              "missile_modifier": 1,
+              "initiative_modifier": 1,
+              "hit_point_modifier": 0,
+              "magic_save_modifier": 0,
+              "npc_reaction_modifier": -1,
+              "xp_modifier_pct": 0,
+              "level_title": "Priest(ess)",
+              "alignment_tongue": "alignment_lawful",
+              "languages": [
+                "alignment_lawful",
+                "common"
+              ]
+            },
+            "rolls": {
+              "ability_rolls": {
+                "scores": {
+                  "str": 9,
+                  "int": 9,
+                  "wis": 12,
+                  "dex": 15,
+                  "con": 12,
+                  "cha": 5
+                },
+                "rolls": {
+                  "str": [
+                    1,
+                    6,
+                    2
+                  ],
+                  "int": [
+                    4,
+                    2,
+                    3
+                  ],
+                  "wis": [
+                    4,
+                    4,
+                    4
+                  ],
+                  "dex": [
+                    5,
+                    5,
+                    5
+                  ],
+                  "con": [
+                    4,
+                    2,
+                    6
+                  ],
+                  "cha": [
+                    1,
+                    2,
+                    2
+                  ]
+                },
+                "dropped": {},
+                "sub_par": false
+              },
+              "hit_point_roll": {
+                "rolls": [
+                  3
+                ],
+                "hit_points": 3,
+                "maximized": false
+              },
+              "gold_roll": {
+                "rolls": [
+                  4,
+                  4,
+                  3
+                ],
+                "modifier": 0,
+                "multiplier": 10,
+                "total": 110
+              },
+              "level_ups": [
+                {
+                  "new_level": 2,
+                  "hp_roll": 2,
+                  "hp_gained": 2,
+                  "con_applied": true
+                },
+                {
+                  "new_level": 3,
+                  "hp_roll": 1,
+                  "hp_gained": 1,
+                  "con_applied": true
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "rename_generated_character",
+    "operation": "rename_character",
+    "summary": "Name a generated character",
+    "request": {
+      "method": "PATCH",
+      "path": "/v1/characters/{barrow_party.characters.0.id}",
+      "body": {
+        "name": "Hild"
+      }
+    },
+    "recorded": {
+      "method": "PATCH",
+      "path": "/v1/characters/chr_mn_74U1icRfeQyyz2uxZHg",
+      "body": {
+        "name": "Hild"
+      },
+      "status": 200,
+      "response": {
+        "id": "chr_mn_74U1icRfeQyyz2uxZHg",
+        "name": "Hild",
+        "class_id": "cleric",
+        "level": 1,
+        "created_at": "2026-01-01T00:00:00Z",
+        "character": {
+          "id": null,
+          "name": "Hild",
+          "class_id": "cleric",
+          "custom_class": null,
+          "race": "human",
+          "level": 1,
+          "xp": 0,
+          "scores": {
+            "str": 9,
+            "int": 9,
+            "wis": 12,
+            "dex": 15,
+            "con": 12,
+            "cha": 5
+          },
+          "alignment": "lawful",
+          "extra_languages": [],
+          "max_hp": 2,
+          "current_hp": 2,
+          "nonregen_damage": 0,
+          "inventory": {
+            "items": [
+              {
+                "instance_type": "item",
+                "template": {
+                  "item_type": "gear",
+                  "id": "holy_symbol",
+                  "name": "Holy symbol",
+                  "display_name": "holy symbol",
+                  "display_name_plural": "holy symbols",
+                  "cost_gp": 25,
+                  "lot_size": 1,
+                  "capacity_coins": null,
+                  "combat": null,
+                  "params": {},
+                  "overrides_applied": []
+                },
+                "quantity": 1
+              },
+              {
+                "instance_type": "item",
+                "template": {
+                  "item_type": "gear",
+                  "id": "torch",
+                  "name": "Torches (6)",
+                  "display_name": "torch",
+                  "display_name_plural": "torches",
+                  "cost_gp": 1,
+                  "lot_size": 6,
+                  "capacity_coins": null,
+                  "combat": {
+                    "damage": "1d4",
+                    "qualities": [
+                      "melee"
+                    ],
+                    "missile_ranges": null
+                  },
+                  "params": {
+                    "brightness": "flame",
+                    "burn_turns": 6,
+                    "light_radius_feet": 30
+                  },
+                  "overrides_applied": [
+                    "display_name",
+                    "display_name_plural"
+                  ]
+                },
+                "quantity": 6
+              },
+              {
+                "instance_type": "item",
+                "template": {
+                  "item_type": "gear",
+                  "id": "tinder_box",
+                  "name": "Tinder box (flint & steel)",
+                  "display_name": "tinder box",
+                  "display_name_plural": "tinder boxes",
+                  "cost_gp": 3,
+                  "lot_size": 1,
+                  "capacity_coins": null,
+                  "combat": null,
+                  "params": {
+                    "light_chance_in_six": 2
+                  },
+                  "overrides_applied": []
+                },
+                "quantity": 1
+              },
+              {
+                "instance_type": "item",
+                "template": {
+                  "item_type": "gear",
+                  "id": "rations_standard",
+                  "name": "Rations (standard, 7 days)",
+                  "display_name": "standard ration",
+                  "display_name_plural": "standard rations",
+                  "cost_gp": 5,
+                  "lot_size": 7,
+                  "capacity_coins": null,
+                  "combat": null,
+                  "params": {
+                    "ration": true
+                  },
+                  "overrides_applied": [
+                    "display_name",
+                    "display_name_plural"
+                  ]
+                },
+                "quantity": 7
+              },
+              {
+                "instance_type": "item",
+                "template": {
+                  "item_type": "gear",
+                  "id": "waterskin",
+                  "name": "Waterskin",
+                  "display_name": "waterskin",
+                  "display_name_plural": "waterskins",
+                  "cost_gp": 1,
+                  "lot_size": 1,
+                  "capacity_coins": null,
+                  "combat": null,
+                  "params": {
+                    "water_container": true
+                  },
+                  "overrides_applied": []
+                },
+                "quantity": 1
+              }
+            ],
+            "purse": {
+              "pp": 0,
+              "gp": 0,
+              "ep": 0,
+              "sp": 0,
+              "cp": 0
+            },
+            "valuables": [],
+            "worn_armour": {
+              "instance_type": "item",
+              "template": {
+                "item_type": "armour",
+                "id": "plate_mail",
+                "name": "Plate mail",
+                "display_name": "suit of plate mail",
+                "display_name_plural": "suits of plate mail",
+                "cost_gp": 60,
+                "weight_coins": 500,
+                "ac": 3,
+                "ac_ascending": 16,
+                "ac_bonus": null,
+                "category": "heavy",
+                "overrides_applied": []
+              },
+              "quantity": 1
+            },
+            "shield": {
+              "instance_type": "item",
+              "template": {
+                "item_type": "armour",
+                "id": "shield",
+                "name": "Shield",
+                "display_name": "shield",
+                "display_name_plural": "shields",
+                "cost_gp": 10,
+                "weight_coins": 100,
+                "ac": null,
+                "ac_ascending": null,
+                "ac_bonus": 1,
+                "category": null,
+                "overrides_applied": []
+              },
+              "quantity": 1
+            },
+            "wielded": [
+              {
+                "instance_type": "item",
+                "template": {
+                  "item_type": "weapon",
+                  "id": "mace",
+                  "name": "Mace",
+                  "display_name": "mace",
+                  "display_name_plural": "maces",
+                  "cost_gp": 5,
+                  "weight_coins": 30,
+                  "damage": "1d6",
+                  "qualities": [
+                    "blunt",
+                    "melee"
+                  ],
+                  "missile_ranges": null,
+                  "material": "standard",
+                  "overrides_applied": []
+                },
+                "quantity": 1
+              }
+            ],
+            "rings": []
+          },
+          "carrying_treasure": false,
+          "conditions": [],
+          "stat_modifiers": [],
+          "spell_book": [],
+          "memorized_spells": []
+        },
+        "derived": {
+          "thac0": 19,
+          "attack_bonus": 0,
+          "armour_class": 1,
+          "armour_class_ascending": 18,
+          "saves": {
+            "death": 11,
+            "wands": 12,
+            "paralysis": 14,
+            "breath": 16,
+            "spells": 15
+          },
+          "melee_modifier": 0,
+          "open_doors_chance": 2,
+          "missile_modifier": 1,
+          "initiative_modifier": 1,
+          "hit_point_modifier": 0,
+          "magic_save_modifier": 0,
+          "npc_reaction_modifier": -1,
+          "xp_modifier_pct": 0,
+          "level_title": "Acolyte",
+          "alignment_tongue": "alignment_lawful",
+          "languages": [
+            "alignment_lawful",
+            "common"
+          ]
+        }
+      }
+    }
+  },
+  {
     "name": "barrow_document",
     "operation": "get_adventure_document",
     "summary": "Read the built-in adventure's document",
@@ -16110,6 +17341,140 @@
     }
   },
   {
+    "name": "player_party_seed",
+    "operation": "generate_party",
+    "summary": "Choose a seed with a player key",
+    "request": {
+      "method": "POST",
+      "path": "/v1/characters/generate-party",
+      "body": {
+        "seed": 20261120
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/characters/generate-party",
+      "body": {
+        "seed": 20261120
+      },
+      "status": 403,
+      "response": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "Only an API key with the referee role can choose a seed.",
+        "code": "referee_required",
+        "request_id": "req_X8wRQRxwDTuprf2RovpDPw"
+      }
+    }
+  },
+  {
+    "name": "party_with_missing_character",
+    "operation": "generate_party",
+    "summary": "Name a character that doesn't exist",
+    "request": {
+      "method": "POST",
+      "path": "/v1/characters/generate-party",
+      "body": {
+        "character_ids": [
+          "chr_5mJq0nY2bXr8TzW4cH1eKd"
+        ]
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/characters/generate-party",
+      "body": {
+        "character_ids": [
+          "chr_5mJq0nY2bXr8TzW4cH1eKd"
+        ]
+      },
+      "status": 404,
+      "response": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "No character has the id 'chr_5mJq0nY2bXr8TzW4cH1eKd'.",
+        "code": "not_found",
+        "request_id": "req_VIcGEm54dZmWw7l5aio1Ew",
+        "resource": "character",
+        "id": "chr_5mJq0nY2bXr8TzW4cH1eKd"
+      }
+    }
+  },
+  {
+    "name": "nobody_in_the_party",
+    "operation": "generate_party",
+    "summary": "Ask for no characters and name none",
+    "request": {
+      "method": "POST",
+      "path": "/v1/characters/generate-party",
+      "body": {
+        "count": 0
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/characters/generate-party",
+      "body": {
+        "count": 0
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "The request failed validation. See `errors` for each field.",
+        "code": "validation_error",
+        "request_id": "req_jaZlfjMkU6oVyfTeWu0Riw",
+        "errors": [
+          {
+            "loc": [
+              "body"
+            ],
+            "msg": "Value error, count must be 1 or more when character_ids is empty",
+            "type": "value_error"
+          }
+        ],
+        "error_count": 1
+      }
+    }
+  },
+  {
+    "name": "party_too_large",
+    "operation": "generate_party",
+    "summary": "Ask for more characters than a party can have",
+    "request": {
+      "method": "POST",
+      "path": "/v1/characters/generate-party",
+      "body": {
+        "count": 20,
+        "character_ids": [
+          "{fighter_from_roll.id}"
+        ]
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/characters/generate-party",
+      "body": {
+        "count": 20,
+        "character_ids": [
+          "chr_0luNY5osnoEcroJIp9pJfw"
+        ]
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "A party on this server has at most 20 members.",
+        "code": "party_invalid",
+        "request_id": "req_9FuGlRTE2S8RPXMMZsGjiQ"
+      }
+    }
+  },
+  {
     "name": "preview_missing_roll",
     "operation": "preview_character",
     "summary": "Preview a character from a roll that doesn't exist",
@@ -16743,6 +18108,36 @@
         "detail": "No character has the id 'chr__nGocml5f0Bb7qaC7wlHUg'.",
         "code": "not_found",
         "request_id": "req_pwoSk7uCDjaeDLlw2dkZvg",
+        "resource": "character",
+        "id": "chr__nGocml5f0Bb7qaC7wlHUg"
+      }
+    }
+  },
+  {
+    "name": "rename_deleted_character",
+    "operation": "rename_character",
+    "summary": "Rename a deleted character",
+    "request": {
+      "method": "PATCH",
+      "path": "/v1/characters/{import_aldric.id}",
+      "body": {
+        "name": "Aldric"
+      }
+    },
+    "recorded": {
+      "method": "PATCH",
+      "path": "/v1/characters/chr__nGocml5f0Bb7qaC7wlHUg",
+      "body": {
+        "name": "Aldric"
+      },
+      "status": 404,
+      "response": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "No character has the id 'chr__nGocml5f0Bb7qaC7wlHUg'.",
+        "code": "not_found",
+        "request_id": "req_zGw2L7byZTU5USbvgkw8jQ",
         "resource": "character",
         "id": "chr__nGocml5f0Bb7qaC7wlHUg"
       }
