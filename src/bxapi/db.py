@@ -14,22 +14,27 @@ table, and a `Database` opened with a limit refuses to store more for a client t
 it. [`StorageFull`][bxapi.db.StorageFull] describes the count and the check.
 """
 
+import contextlib
+import errno
 import json
 import os
 import sqlite3
+import tempfile
 import threading
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, fields
 from datetime import UTC, datetime
-from typing import Any, TypedDict, Unpack
+from pathlib import Path
+from typing import Any, Protocol, TypedDict, Unpack
 
 from bxapi.ids import new_id
 
 __all__ = [
     "BUSY_TIMEOUT_SECONDS",
     "LAYOUT_VERSION",
+    "PREVIOUS_LAYOUT_VERSION",
     "SQLITE_INTEGER_MAX",
     "SQLITE_INTEGER_MIN",
     "AbilityRollRow",
@@ -38,7 +43,9 @@ __all__ = [
     "CharacterFields",
     "CharacterRow",
     "Database",
+    "DatabaseConversionError",
     "DatabaseOpenError",
+    "DocumentReader",
     "IdempotencyRow",
     "JsonObject",
     "RowPage",
@@ -46,6 +53,7 @@ __all__ = [
     "SessionDocumentRow",
     "SessionRow",
     "StorageFull",
+    "convert_previous_layout",
     "fits_integer_column",
     "utc_now",
 ]
@@ -59,8 +67,14 @@ BUSY_TIMEOUT_SECONDS = 5.0
 LAYOUT_VERSION = 5
 """The version of the table layout, which the server writes to the file's `PRAGMA user_version`.
 
-A server opens only a file with this version, or an empty file. The server has no migrations, so a
-change to the tables changes this number."""
+A server opens only a file with this version, or an empty file. A change to the tables changes this number, and
+[`convert_previous_layout`][bxapi.db.convert_previous_layout] then converts a file of the layout before it. The server
+itself never converts a file."""
+
+PREVIOUS_LAYOUT_VERSION = 4
+"""The table layout that [`convert_previous_layout`][bxapi.db.convert_previous_layout] reads, which bxapi 0.24.0
+wrote. Layout 5 added the `ruleset` column of `sessions`, and six members to the JSON of the `info` column of
+`adventures`."""
 
 
 SQLITE_INTEGER_MIN = -(2**63)
@@ -185,6 +199,11 @@ def _usage_triggers() -> list[str]:
     return statements
 
 
+def _layout_statements() -> list[str]:
+    """Return the statements that create the tables, the indexes, and the triggers in an empty file."""
+    return [statement for statement in [*_SCHEMA.split(";"), *_usage_triggers()] if statement.strip()]
+
+
 class DatabaseOpenError(Exception):
     """The server can't use a database file.
 
@@ -192,6 +211,39 @@ class DatabaseOpenError(Exception):
     isn't a SQLite database, and when the file's table layout version isn't
     [`LAYOUT_VERSION`][bxapi.db.LAYOUT_VERSION]. The message states the path.
     """
+
+
+class DatabaseConversionError(Exception):
+    """A database file can't be converted to this server's table layout.
+
+    [`convert_previous_layout`][bxapi.db.convert_previous_layout] raises it. The message states the path and the
+    cause.
+    """
+
+
+class DocumentReader(Protocol):
+    """What [`convert_previous_layout`][bxapi.db.convert_previous_layout] asks about the documents it copies.
+
+    The conversion calls one method for each stored document, with the row's id and the document as decoded JSON.
+    It copies the document itself unchanged. A method that raises stops the conversion, so a reader that wants the
+    other rows converted returns a value for a document it can't read.
+    """
+
+    def session_ruleset(self, session_id: str, document: JsonObject) -> JsonObject:
+        """Return the value of the new `ruleset` column for a session: its ruleset as osrlib's `Ruleset` writes it."""
+        ...
+
+    def adventure_info(self, adventure_id: str, document: JsonObject) -> JsonObject | None:
+        """Return the new value of an adventure's `info` column, or `None` to leave the adventure out."""
+        ...
+
+    def see_character(self, character_id: str, document: JsonObject) -> None:
+        """Look at a character document, which the conversion copies whatever this method does."""
+        ...
+
+    def see_save(self, save_id: str, document: JsonObject) -> None:
+        """Look at a save document, which the conversion copies whatever this method does."""
+        ...
 
 
 class StorageFull(Exception):
@@ -579,9 +631,8 @@ class Database:
                     f"The database file {path!r} has table layout version {found}, and this server uses version "
                     f"{LAYOUT_VERSION}. Point BXAPI_DATABASE at a new file, or at a file this version of bxapi created."
                 )
-            for statement in [*_SCHEMA.split(";"), *_usage_triggers()]:
-                if statement.strip():
-                    connection.execute(statement)
+            for statement in _layout_statements():
+                connection.execute(statement)
             connection.execute(f"PRAGMA user_version = {LAYOUT_VERSION}")
 
     def _layout_version(self) -> int:
@@ -1204,3 +1255,213 @@ class Database:
                 yield self._connection
             finally:
                 self._connection.execute("COMMIT")
+
+
+type _RowChange = Callable[[dict[str, Any]], dict[str, Any] | None]
+
+
+def _row_changes(reader: DocumentReader) -> dict[str, _RowChange]:
+    """Return, for each table the conversion copies, the function that turns an old row into a new one.
+
+    The tables are in the order the conversion copies them. It doesn't copy `client_usage`, because the triggers of
+    the new file count each row as it arrives. A function that returns `None` leaves its row out.
+    """
+
+    def unchanged(row: dict[str, Any]) -> dict[str, Any]:
+        return row
+
+    def character(row: dict[str, Any]) -> dict[str, Any]:
+        reader.see_character(row["id"], json.loads(row["document"]))
+        return row
+
+    def adventure(row: dict[str, Any]) -> dict[str, Any] | None:
+        info = reader.adventure_info(row["id"], json.loads(row["document"]))
+        return None if info is None else row | {"info": _dumps(info)}
+
+    def session(row: dict[str, Any]) -> dict[str, Any]:
+        return row | {"ruleset": _dumps(reader.session_ruleset(row["id"], json.loads(row["document"])))}
+
+    def save(row: dict[str, Any]) -> dict[str, Any]:
+        reader.see_save(row["id"], json.loads(row["document"]))
+        return row
+
+    return {
+        "ability_rolls": unchanged,
+        "characters": character,
+        "adventures": adventure,
+        "sessions": session,
+        "saves": save,
+        "idempotency_keys": unchanged,
+    }
+
+
+def _copy_table(old: sqlite3.Connection, new: sqlite3.Connection, table: str, change: _RowChange) -> int:
+    # The cursor reads one row at a time, so the conversion holds one document in memory however many the file has.
+    written = 0
+    for row in old.execute(f"SELECT * FROM {table}"):
+        try:
+            values = change(dict(row))
+        except json.JSONDecodeError as error:
+            raise DatabaseConversionError(
+                f"The row {row['id']!r} of the table {table!r} holds a document that isn't JSON, which no bxapi "
+                f"writes, so the file can't be converted: {error}"
+            ) from error
+        if values is None:
+            continue
+        placeholders = ", ".join("?" for _ in values)
+        new.execute(f"INSERT INTO {table} ({', '.join(values)}) VALUES ({placeholders})", list(values.values()))
+        written += 1
+    return written
+
+
+def _write_this_layout(old: sqlite3.Connection, path: str, reader: DocumentReader) -> dict[str, int]:
+    """Fill an empty file with the tables of this layout and the converted rows, in one transaction."""
+    new = sqlite3.connect(path, autocommit=True)
+    try:
+        # One read transaction gives every table the same snapshot, even while a server still writes the old file.
+        old.execute("BEGIN")
+        new.execute("BEGIN IMMEDIATE")
+        for statement in _layout_statements():
+            new.execute(statement)
+        counts = {table: _copy_table(old, new, table, change) for table, change in _row_changes(reader).items()}
+        # The version is the last write, so a file that a failed conversion leaves never passes for a finished one.
+        new.execute(f"PRAGMA user_version = {LAYOUT_VERSION}")
+        new.execute("COMMIT")
+        old.execute("COMMIT")
+        found = new.execute("PRAGMA integrity_check").fetchone()[0]
+        if found != "ok":
+            raise sqlite3.DatabaseError(f"SQLite's integrity check of the new file says {found!r}")
+    finally:
+        new.close()
+    return counts
+
+
+def _read_only(path: str) -> sqlite3.Connection:
+    # The `ro` mode reads a write-ahead log beside the file and never writes to the file itself.
+    uri = f"{Path(path).absolute().as_uri()}?mode=ro"
+    connection = sqlite3.connect(uri, uri=True, timeout=BUSY_TIMEOUT_SECONDS, autocommit=True)
+    connection.row_factory = sqlite3.Row
+    return connection
+
+
+def _layout_of(path: str) -> int:
+    """Return the table layout version of a database file, or raise `sqlite3.Error` for a file that isn't one."""
+    connection = _read_only(path)
+    try:
+        return connection.execute("PRAGMA user_version").fetchone()[0]
+    finally:
+        connection.close()
+
+
+def _already_converted(source: str, target: str) -> None:
+    """Check that an existing target is a file of this layout, which the conversion then leaves as it is."""
+    if os.path.exists(source) and os.path.samefile(source, target):
+        raise DatabaseConversionError(
+            f"The source and the target are both {target!r}. The conversion writes a new file and leaves the old one "
+            "as it is, so give the new file another path."
+        )
+    try:
+        found = _layout_of(target)
+    except sqlite3.Error as error:
+        raise DatabaseConversionError(f"{target!r} exists and isn't a database file bxapi can read: {error}") from error
+    if found != LAYOUT_VERSION:
+        raise DatabaseConversionError(
+            f"{target!r} exists and has table layout version {found}, not {LAYOUT_VERSION}. bxapi doesn't replace a "
+            "file, so move it away or give the new file another path."
+        )
+
+
+def _publish(temporary: str, target: str) -> bool:
+    """Give the finished file its name, unless a file already has the name. Return whether it did."""
+    try:
+        # A hard link fails when the name is taken, so two conversions at once can't replace each other's file.
+        os.link(temporary, target)
+    except FileExistsError:
+        return False
+    except OSError as error:
+        if error.errno not in (errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP, errno.EACCES):
+            raise
+        # The file system has no hard links.
+        if os.path.lexists(target):
+            return False
+        os.rename(temporary, target)
+    directory = os.path.dirname(os.path.abspath(target))
+    with contextlib.suppress(OSError):
+        descriptor = os.open(directory, os.O_RDONLY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+    return True
+
+
+def convert_previous_layout(source: str, target: str, reader: DocumentReader) -> dict[str, int] | None:
+    """Write the contents of a database file of the previous table layout to a new file of this layout.
+
+    Use it to move a server to the release that changed the layout. The function reads a file with layout
+    [`PREVIOUS_LAYOUT_VERSION`][bxapi.db.PREVIOUS_LAYOUT_VERSION] and writes one with layout
+    [`LAYOUT_VERSION`][bxapi.db.LAYOUT_VERSION]. Every row keeps its id, its client, its times, and its place in a
+    list, and every stored document is copied byte for byte. The function fills the columns that the new layout
+    adds or changes from `reader`. It counts each client's stored bytes again, because the new columns change them.
+
+    The function never writes to the old file. It reads it through a read-only connection, in one transaction, so it
+    includes what a write-ahead log beside the file holds, and it reads a consistent copy even while a server uses
+    the file. SQLite can create empty `-wal` and `-shm` files beside the old file to do so. Stop the old server
+    first, or the new file lacks what the server writes afterward.
+
+    It builds the new file under a temporary name in the target's directory, readable and writable only by its
+    owner, and gives it the target's name once it's complete. A failure removes the temporary file and leaves no
+    file at `target`. The function holds one document in memory at a time.
+
+    Args:
+        source: The path of the database file to read.
+        target: The path of the file to write. Its directory must exist.
+        reader: The values for the new columns, as [`DocumentReader`][bxapi.db.DocumentReader] describes.
+
+    Returns:
+        The number of rows written to each table, by table name. `None` if `target` already exists with layout
+        [`LAYOUT_VERSION`][bxapi.db.LAYOUT_VERSION]: the function then reads nothing and writes nothing, so a
+        second run is safe.
+
+    Raises:
+        DatabaseConversionError: If `source` can't be opened, isn't a SQLite database, or has a layout other than
+            [`PREVIOUS_LAYOUT_VERSION`][bxapi.db.PREVIOUS_LAYOUT_VERSION]. Also if `target` exists and isn't a file
+            of this layout, if the new file can't be written, if a stored document isn't JSON, or if SQLite
+            fails while it copies a row.
+    """
+    if os.path.lexists(target):
+        return _already_converted(source, target)
+    try:
+        old = _read_only(source)
+    except sqlite3.Error as error:
+        raise DatabaseConversionError(f"bxapi can't open the database file {source!r}: {error}") from error
+    temporary = None
+    try:
+        found = old.execute("PRAGMA user_version").fetchone()[0]
+        if found == LAYOUT_VERSION:
+            raise DatabaseConversionError(
+                f"The database file {source!r} already has table layout version {LAYOUT_VERSION}, so it needs no "
+                "conversion. Point BXAPI_DATABASE at it."
+            )
+        if found != PREVIOUS_LAYOUT_VERSION:
+            raise DatabaseConversionError(
+                f"The database file {source!r} has table layout version {found}. This version of bxapi converts a "
+                f"file with version {PREVIOUS_LAYOUT_VERSION} only, to version {LAYOUT_VERSION}."
+            )
+        directory = os.path.dirname(os.path.abspath(target))
+        descriptor, temporary = tempfile.mkstemp(prefix=".bxapi-convert-", suffix=".tmp", dir=directory)
+        os.close(descriptor)
+        counts = _write_this_layout(old, temporary, reader)
+        if not _publish(temporary, target):
+            return _already_converted(source, target)
+        return counts
+    except sqlite3.Error as error:
+        raise DatabaseConversionError(f"bxapi can't convert the database file {source!r}: {error}") from error
+    except OSError as error:
+        raise DatabaseConversionError(f"bxapi can't write the new database file {target!r}: {error}") from error
+    finally:
+        old.close()
+        if temporary is not None:
+            for leftover in (temporary, temporary + "-journal"):
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(leftover)
