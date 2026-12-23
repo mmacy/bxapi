@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from fastapi import APIRouter, Body, Path, Query, Request, Response
-from osrlib.core.character import Character, party_from_document
+from osrlib.core.character import party_from_document
 from osrlib.core.classes import ClassDefinition
 from osrlib.core.clock import GameClock
 from osrlib.core.events import Event, Visibility
@@ -40,6 +40,7 @@ from pydantic.json_schema import SkipJsonSchema
 
 from bxapi.adventures import find_adventure
 from bxapi.auth import CurrentPrincipal, Principal, RefereePrincipal
+from bxapi.creation import find_character
 from bxapi.db import Database, JsonObject, SaveRow, SessionRow
 from bxapi.errors import (
     INTERNAL_ERROR,
@@ -569,12 +570,7 @@ def _party(db: Database, principal: Principal, body: CreateSessionRequest) -> Pa
             raise party_too_large()
         members = party_from_document(body.party_document)
     else:
-        members = []
-        for character_id in body.character_ids or ():
-            row = db.get_character(principal.client, character_id)
-            if row is None:
-                raise not_found("character", character_id)
-            members.append(Character.from_document(row.document))
+        members = [find_character(db, principal.client, character_id) for character_id in body.character_ids or ()]
     if len(members) > MAX_PARTY_SIZE:
         raise party_too_large()
     try:
@@ -1256,10 +1252,7 @@ def add_session_member(
     each event. Send an `Idempotency-Key` or pass `expected_revision` to retry safely
     after a lost connection.
     """
-    row = _db(request).get_character(principal.client, body.character_id)
-    if row is None:
-        raise not_found("character", body.character_id)
-    command = AddMember(character=Character.from_document(row.document))
+    command = AddMember(character=find_character(_db(request), principal.client, body.character_id))
     return _run(
         request,
         principal,

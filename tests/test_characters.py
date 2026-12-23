@@ -1021,15 +1021,17 @@ def test_the_openapi_document_names_and_tags_the_operations(client: TestClient) 
         ("/v1/ability-rolls/{roll_id}/preview", "post"): "preview_character",
         ("/v1/characters", "post"): "create_character",
         ("/v1/characters", "get"): "list_characters",
+        ("/v1/characters/generate-party", "post"): "generate_party",
         ("/v1/characters/import", "post"): "import_character",
         ("/v1/characters/{character_id}", "get"): "get_character",
+        ("/v1/characters/{character_id}", "patch"): "rename_character",
         ("/v1/characters/{character_id}", "delete"): "delete_character",
         ("/v1/generate/character", "post"): "generate_character",
     }
     for (path, method), operation_id in operations.items():
         operation = paths[path][method]
         assert operation["operationId"] == operation_id
-        assert operation["tags"] == (["generate"] if "generate" in path else ["characters"])
+        assert operation["tags"] == (["generate"] if path.startswith("/v1/generate") else ["characters"])
         assert operation["summary"] and operation["description"]
 
 

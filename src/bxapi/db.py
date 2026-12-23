@@ -23,7 +23,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, fields
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, TypedDict, Unpack
 
 from bxapi.ids import new_id
 
@@ -35,6 +35,7 @@ __all__ = [
     "AbilityRollRow",
     "AdventureRow",
     "CharacterDocumentRow",
+    "CharacterFields",
     "CharacterRow",
     "Database",
     "DatabaseOpenError",
@@ -207,7 +208,9 @@ class StorageFull(Exception):
     stores a document, when the client's count is already at the limit or over it. The method
     then stores nothing. The check doesn't count the document the method is about to store, so
     a client can pass the limit by the size of one document, and can't store anything more until
-    it deletes something.
+    it deletes something. [`insert_characters`][bxapi.db.Database.insert_characters] stores several
+    documents, and it counts all of them but the last. It can raise this exception for a client whose
+    count is still under the limit.
 
     Args:
         used_bytes: The bytes the server stores for the client.
@@ -323,6 +326,21 @@ class CharacterRow:
 class CharacterDocumentRow(CharacterRow):
     """A row of `characters` with its document."""
 
+    document: JsonObject
+    """The character document."""
+
+
+class CharacterFields(TypedDict):
+    """The fields of a new character to store: a row of `characters` without the id and the time."""
+
+    name: str
+    """The character's name."""
+    class_id: str
+    """The character's class."""
+    level: int
+    """The character's level."""
+    max_hp: int
+    """The character's maximum hit points."""
     document: JsonObject
     """The character document."""
 
@@ -448,16 +466,8 @@ def _ability_roll(row: sqlite3.Row) -> AbilityRollRow:
     return AbilityRollRow(**values)
 
 
-def _character_row(*, name: str, class_id: str, level: int, max_hp: int, document: JsonObject) -> CharacterDocumentRow:
-    return CharacterDocumentRow(
-        id=new_id("chr"),
-        name=name,
-        class_id=class_id,
-        level=level,
-        max_hp=max_hp,
-        created_at=utc_now(),
-        document=document,
-    )
+def _character_row(fields: CharacterFields) -> CharacterDocumentRow:
+    return CharacterDocumentRow(id=new_id("chr"), created_at=utc_now(), **fields)
 
 
 def _character_values(row: CharacterDocumentRow) -> dict[str, Any]:
@@ -609,9 +619,9 @@ class Database:
         row = self._connection.execute("SELECT bytes FROM client_usage WHERE client = ?", (client,)).fetchone()
         return 0 if row is None else row["bytes"]
 
-    def _require_room(self, client: str) -> None:
-        # The caller holds the lock.
-        if self._max_client_bytes and (used := self._usage(client)) >= self._max_client_bytes:
+    def _require_room(self, client: str, adding: int = 0) -> None:
+        # The caller holds the lock. `adding` is the bytes to store before the last document.
+        if self._max_client_bytes and (used := self._usage(client)) + adding >= self._max_client_bytes:
             raise StorageFull(used, self._max_client_bytes)
 
     # Ability rolls
@@ -651,28 +661,58 @@ class Database:
 
     # Characters
 
-    def insert_character(
-        self, client: str, *, name: str, class_id: str, level: int, max_hp: int, document: JsonObject
-    ) -> CharacterDocumentRow:
+    def insert_character(self, client: str, **character: Unpack[CharacterFields]) -> CharacterDocumentRow:
         """Store a new character.
 
         Args:
             client: The client the character belongs to.
-            name: The character's name.
-            class_id: The character's class.
-            level: The character's level.
-            max_hp: The character's maximum hit points.
-            document: The character document.
+            **character: The character's [`CharacterFields`][bxapi.db.CharacterFields].
 
         Returns:
             The stored character, with a new id.
         """
-        row = _character_row(name=name, class_id=class_id, level=level, max_hp=max_hp, document=document)
+        row = _character_row(character)
         self._insert("characters", client, _character_values(row))
         return row
 
+    def insert_characters(self, client: str, characters: Sequence[CharacterFields]) -> list[CharacterDocumentRow]:
+        """Store several new characters in one transaction: all of them, or none.
+
+        Args:
+            client: The client the characters belong to.
+            characters: The characters to store. An empty sequence stores nothing.
+
+        Returns:
+            The stored characters in the same order, each with a new id.
+
+        Raises:
+            StorageFull: If the client would reach the limit on its stored bytes before the last
+                character is stored. The method then stores none of them.
+
+        Examples:
+            ```python
+            from bxapi.db import CharacterFields, Database
+
+            db = Database(":memory:")
+            hild = CharacterFields(name="Hild", class_id="fighter", level=1, max_hp=8, document={})
+            wren = CharacterFields(name="Wren", class_id="thief", level=1, max_hp=4, document={})
+            assert [row.name for row in db.insert_characters("local", [hild, wren])] == ["Hild", "Wren"]
+            db.close()
+            ```
+        """
+        rows = [_character_row(character) for character in characters]
+        if not rows:
+            return rows
+        stored = [_character_values(row) for row in rows]
+        with self._write_transaction() as connection:
+            # Every character of JSON text is one byte, because `_dumps` escapes characters outside ASCII.
+            self._require_room(client, adding=sum(len(values["document"]) for values in stored[:-1]))
+            for values in stored:
+                connection.execute(*_insert_statement("characters", client, values))
+        return rows
+
     def insert_character_from_ability_roll(
-        self, client: str, roll_id: str, *, name: str, class_id: str, level: int, max_hp: int, document: JsonObject
+        self, client: str, roll_id: str, **character: Unpack[CharacterFields]
     ) -> CharacterDocumentRow | None:
         """Mark an unused ability roll used and store the character created from it, in one transaction.
 
@@ -685,17 +725,13 @@ class Database:
         Args:
             client: The client the roll and the character belong to.
             roll_id: The roll's id.
-            name: The character's name.
-            class_id: The character's class.
-            level: The character's level.
-            max_hp: The character's maximum hit points.
-            document: The character document.
+            **character: The character's [`CharacterFields`][bxapi.db.CharacterFields].
 
         Returns:
             The stored character, with a new id. `None` if the roll was already used, or the
             client has no roll with that id. In that case the method stores nothing.
         """
-        row = _character_row(name=name, class_id=class_id, level=level, max_hp=max_hp, document=document)
+        row = _character_row(character)
         insert, params = _insert_statement("characters", client, _character_values(row))
         with self._write_transaction() as connection:
             self._require_room(client)
@@ -727,6 +763,27 @@ class Database:
         """
         rows, total = self._page(_columns(CharacterRow), "characters", "client = ?", [client], limit, offset)
         return RowPage(items=[CharacterRow(**dict(row)) for row in rows], total=total)
+
+    def rename_character(self, client: str, character_id: str, *, name: str, document: JsonObject) -> bool:
+        """Change a character's name. Return `False` if the client has no character with that id.
+
+        The name is in the row and in the document, so the call writes both in one statement. It works for
+        a client at the limit on its stored bytes, and the client's count changes by the difference in the
+        document's size.
+
+        Args:
+            client: The client the character belongs to.
+            character_id: The character's id.
+            name: The new name.
+            document: The character document with the new name in it, and no other change.
+        """
+        return self._change(
+            "UPDATE characters SET name = ?, document = ? WHERE id = ? AND client = ?",
+            name,
+            _dumps(document),
+            character_id,
+            client,
+        )
 
     def delete_character(self, client: str, character_id: str) -> bool:
         """Delete a character. Return `False` if the client has no character with that id."""
