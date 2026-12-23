@@ -383,7 +383,7 @@ WRONG_TYPES_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
     "event_log is a map": wrong_type("event_log", value={}),
     "a listener_state entry is a list of pairs": (
         wrong_type("listener_state", "osrlib.interpreter", value=[["a", 1]])[0],
-        "listener_state.`osrlib.interpreter`",
+        "listener_state.osrlib.interpreter",
     ),
     "noise_since_check is a number": wrong_type("exploration", "noise_since_check", value=7),
 }

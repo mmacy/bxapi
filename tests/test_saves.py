@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from osrlib.core.character import party_to_document
 from osrlib.core.events import Visibility
 from osrlib.crawl.interpreter import Interpreter
+from osrlib.crawl.party import MAX_PARTY_MEMBERS
 from osrlib.errors import ContentValidationError
 from osrlib.persistence import load_game, save_game
 from osrlib.versioning import SCHEMA_VERSION
@@ -354,6 +355,19 @@ def test_import_refuses_a_party_larger_than_the_server_allows(referee: TestClien
     assert ok(referee.get("/v1/saves"))["total"] == 1
 
 
+def test_import_refuses_a_party_larger_than_osrlib_allows(referee: TestClient) -> None:
+    """A save can claim any number of joined characters, which raises the server's limit, so osrlib's limit decides."""
+    character = roll_characters()[0]
+    document = save_game(Oracle([character.model_copy(deep=True) for _ in range(MAX_PARTY_SIZE)]).game)
+    members = document["payload"]["party"]["members"]
+    for number in range(MAX_PARTY_MEMBERS + 1 - len(members)):
+        members.append(members[0] | {"id": f"joined-{number:04d}"})
+    document["payload"]["joined_characters"] = {member["id"]: member["id"] for member in members[MAX_PARTY_SIZE:]}
+    refused = problem(referee.post("/v1/saves/import", json=document), 422, "content_invalid")
+    assert f"at most {MAX_PARTY_MEMBERS}" in refused["detail"]
+    assert ok(referee.get("/v1/saves"))["total"] == 0
+
+
 def test_a_stored_save_osrlib_cannot_load_is_unreadable_without_details(
     referee: TestClient, keyed_settings: Settings, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -367,5 +381,5 @@ def test_a_stored_save_osrlib_cannot_load_is_unreadable_without_details(
     problem(response, 500, "session_unreadable")
     assert problem_without_id(response) == session_unreadable("save").problem().model_dump(mode="json")
     assert "SECRET" not in response.text
-    assert created["id"] in caplog.text and "SECRET-TRAP-AT-3,4" in caplog.text
+    assert created["id"] in caplog.text and "mode: Input should be" in caplog.text
     assert ok(referee.get("/v1/sessions"))["total"] == 1
