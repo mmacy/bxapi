@@ -30,7 +30,7 @@
       "status": 200,
       "response": {
         "api_version": "0.25.0",
-        "engine_version": "2.37.0",
+        "engine_version": "2.38.0",
         "schema_version": 5,
         "auth_enabled": true,
         "client": "my-game",
@@ -5200,7 +5200,7 @@
         "document": {
           "kind": "adventure",
           "schema_version": 5,
-          "engine_version": "2.37.0",
+          "engine_version": "2.38.0",
           "payload": {
             "name": "The Sunken Vault",
             "description": "",
@@ -7684,7 +7684,7 @@
       "body": {
         "kind": "character",
         "schema_version": 5,
-        "engine_version": "2.37.0",
+        "engine_version": "2.38.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -11375,7 +11375,7 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.37.0",
+        "engine_version": "2.38.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -11437,7 +11437,7 @@
               "days": 0
             },
             "schema_version": 5,
-            "engine_version": "2.37.0",
+            "engine_version": "2.38.0",
             "ruleset": {
               "hp_reroll_at_first_level": false,
               "max_hp_at_first_level": false,
@@ -11502,7 +11502,7 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.37.0",
+        "engine_version": "2.38.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -11568,7 +11568,7 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.37.0",
+        "engine_version": "2.38.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -13576,7 +13576,7 @@
       "response": {
         "kind": "save",
         "schema_version": 5,
-        "engine_version": "2.37.0",
+        "engine_version": "2.38.0",
         "payload": {
           "master_seed": 4127730658136791,
           "ruleset": {
@@ -14521,7 +14521,7 @@
       "body": {
         "kind": "save",
         "schema_version": 5,
-        "engine_version": "2.37.0",
+        "engine_version": "2.38.0",
         "payload": {
           "master_seed": 4127730658136791,
           "ruleset": {
@@ -15497,7 +15497,7 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.37.0",
+        "engine_version": "2.38.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -18338,7 +18338,7 @@
       "body": {
         "kind": "character",
         "schema_version": 5,
-        "engine_version": "2.37.0",
+        "engine_version": "2.38.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -18455,7 +18455,7 @@
       "body": {
         "kind": "adventure",
         "schema_version": 5,
-        "engine_version": "2.37.0",
+        "engine_version": "2.38.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -18572,7 +18572,7 @@
       "body": {
         "kind": "character",
         "schema_version": 99,
-        "engine_version": "2.37.0",
+        "engine_version": "2.38.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -19142,7 +19142,7 @@
       "body": {
         "kind": "adventure",
         "schema_version": 99,
-        "engine_version": "2.37.0",
+        "engine_version": "2.38.0",
         "payload": {}
       },
       "status": 409,
@@ -19439,7 +19439,7 @@
         "party_document": {
           "kind": "character",
           "schema_version": 5,
-          "engine_version": "2.37.0",
+          "engine_version": "2.38.0",
           "payload": {
             "id": null,
             "name": "Aldric",
@@ -20009,7 +20009,7 @@
       "body": {
         "kind": "save",
         "schema_version": 5,
-        "engine_version": "2.37.0",
+        "engine_version": "2.38.0",
         "payload": {
           "master_seed": 4127730658136791,
           "ruleset": {
@@ -20968,7 +20968,7 @@
       "body": {
         "kind": "character",
         "schema_version": 5,
-        "engine_version": "2.37.0",
+        "engine_version": "2.38.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -21085,7 +21085,7 @@
       "body": {
         "kind": "save",
         "schema_version": 99,
-        "engine_version": "2.37.0",
+        "engine_version": "2.38.0",
         "payload": {}
       },
       "status": 409,
@@ -22044,7 +22044,7 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.37.0",
+        "engine_version": "2.38.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -23862,7 +23862,7 @@
       "body": {
         "kind": "character",
         "schema_version": 5,
-        "engine_version": "2.37.0",
+        "engine_version": "2.38.0",
         "payload": {
           "id": null,
           "name": "Osric",
@@ -24316,7 +24316,7 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.37.0",
+        "engine_version": "2.38.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -24849,7 +24849,7 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.37.0",
+        "engine_version": "2.38.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,

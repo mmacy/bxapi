@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from osrlib.core.character import party_to_document
 from osrlib.core.events import Visibility
 from osrlib.crawl.interpreter import Interpreter
+from osrlib.crawl.party import MAX_PARTY_MEMBERS
 from osrlib.errors import ContentValidationError
 from osrlib.persistence import load_game, save_game
 from osrlib.versioning import SCHEMA_VERSION
@@ -352,6 +353,19 @@ def test_import_refuses_a_party_larger_than_the_server_allows(referee: TestClien
     refused = problem(referee.post("/v1/saves/import", json=save_game(crowd)), 422, "content_invalid")
     assert str(MAX_PARTY_SIZE) in refused["detail"]
     assert ok(referee.get("/v1/saves"))["total"] == 1
+
+
+def test_import_refuses_a_party_larger_than_osrlib_allows(referee: TestClient) -> None:
+    """A save can claim any number of joined characters, which raises the server's limit, so osrlib's limit decides."""
+    character = roll_characters()[0]
+    document = save_game(Oracle([character.model_copy(deep=True) for _ in range(MAX_PARTY_SIZE)]).game)
+    members = document["payload"]["party"]["members"]
+    for number in range(MAX_PARTY_MEMBERS + 1 - len(members)):
+        members.append(members[0] | {"id": f"joined-{number:04d}"})
+    document["payload"]["joined_characters"] = {member["id"]: member["id"] for member in members[MAX_PARTY_SIZE:]}
+    refused = problem(referee.post("/v1/saves/import", json=document), 422, "content_invalid")
+    assert f"at most {MAX_PARTY_MEMBERS}" in refused["detail"]
+    assert ok(referee.get("/v1/saves"))["total"] == 0
 
 
 def test_a_stored_save_osrlib_cannot_load_is_unreadable_without_details(
