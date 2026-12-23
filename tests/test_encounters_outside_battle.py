@@ -65,19 +65,31 @@ def test_a_wand_that_kills_the_last_monster_outside_a_battle_wins_the_encounter(
     assert [event["xp"] for event in outcome["events"] if event["event_type"] == "monster_defeated"] == [0, 0]
 
 
-def test_monsters_frightened_outside_a_battle_escape_and_the_last_kill_wins_the_encounter(
-    player: TestClient, referee: TestClient
-) -> None:
+def test_a_monster_that_resists_a_wand_outside_a_battle_attacks(player: TestClient, referee: TestClient) -> None:
     play, wren = encounter_with_wands(player, referee, 13)
     frightened = play.accept(use(wren, FEAR_ID))
-    # One goblin saves, and the other runs away as the round closes. The encounter goes on with the one that stayed.
+    # One goblin saves, and the other runs away as the round closes. The one that stayed turns hostile and attacks.
     [escaped] = [event for event in frightened["events"] if event["event_type"] == "monster_escaped"]
     assert (escaped["label"], escaped["count"]) == ("goblin", 1)
-    assert ended(frightened) == []
+    [turned] = [event for event in frightened["events"] if event["event_type"] == "stance_changed"]
+    assert (turned["stance"], turned["cause"]) == ("hostile", "attacked")
+    assert ended(frightened) == [] and frightened["mode"] == "battle"
     stayed = [group["id"] for group in play.view()["encounter"]["groups"] if not group["fled"]]
     assert stayed == ["group-0001"]
 
-    outcome = play.accept(use(wren, LIGHTNING_ID, stayed[0]))
+
+def test_monsters_frightened_outside_a_battle_escape_and_the_last_kill_wins_the_encounter(
+    player: TestClient, referee: TestClient
+) -> None:
+    # The seed surprises the goblins, so the one that saves can't attack before the party's next command.
+    play, wren = encounter_with_wands(player, referee, 24)
+    frightened = play.accept(use(wren, FEAR_ID))
+    assert ended(frightened) == [] and frightened["mode"] == "encounter"
+    encounter = play.view()["encounter"]
+    assert encounter["stance"] == "hostile" and [group["count"] for group in encounter["groups"]] == [1, 1]
+
+    outcome = play.accept(use(wren, LIGHTNING_ID))
+    assert [event["event_type"] for event in outcome["events"]].count("monster_escaped") == 1
     assert ended(outcome) == ["victory"]
     assert sorted(event["outcome"] for event in outcome["events"] if event["event_type"] == "monster_defeated") == [
         "routed",
