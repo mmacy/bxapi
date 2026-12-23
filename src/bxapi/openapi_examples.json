@@ -29,8 +29,8 @@
       "path": "/v1/meta",
       "status": 200,
       "response": {
-        "api_version": "0.24.0",
-        "engine_version": "2.36.0",
+        "api_version": "0.25.0",
+        "engine_version": "2.37.0",
         "schema_version": 5,
         "auth_enabled": true,
         "client": "my-game",
@@ -2070,6 +2070,9 @@
           {
             "command_type": "reorder_party",
             "kind": "play",
+            "order": "party",
+            "order_fields": [],
+            "town_service": null,
             "allowed_modes": [
               "exploring",
               "town"
@@ -2079,6 +2082,11 @@
           {
             "command_type": "give_items",
             "kind": "play",
+            "order": "member",
+            "order_fields": [
+              "character_id"
+            ],
+            "town_service": null,
             "allowed_modes": [
               "encounter",
               "exploring",
@@ -2089,6 +2097,11 @@
           {
             "command_type": "light_source",
             "kind": "play",
+            "order": "member",
+            "order_fields": [
+              "character_id"
+            ],
+            "town_service": null,
             "allowed_modes": [
               "exploring",
               "town"
@@ -2098,6 +2111,11 @@
           {
             "command_type": "extinguish_source",
             "kind": "play",
+            "order": "member",
+            "order_fields": [
+              "character_id"
+            ],
+            "town_service": null,
             "allowed_modes": [
               "exploring",
               "town"
@@ -2105,7 +2123,7 @@
             "summary": "Put out every torch and lantern one member has burning (takes no game time)."
           }
         ],
-        "total": 25,
+        "total": 29,
         "limit": 4,
         "offset": 0
       }
@@ -2126,6 +2144,9 @@
       "response": {
         "command_type": "move_party",
         "kind": "play",
+        "order": "party",
+        "order_fields": [],
+        "town_service": null,
         "allowed_modes": [
           "exploring"
         ],
@@ -3232,7 +3253,9 @@
             "party_aware": false,
             "stance_fixed": false,
             "distance_feet": null,
-            "in_lair": false
+            "in_lair": false,
+            "description": "",
+            "description_when": []
           },
           "npc_party": null,
           "treasure": null
@@ -5177,7 +5200,7 @@
         "document": {
           "kind": "adventure",
           "schema_version": 5,
-          "engine_version": "2.36.0",
+          "engine_version": "2.37.0",
           "payload": {
             "name": "The Sunken Vault",
             "description": "",
@@ -5390,7 +5413,9 @@
                           "party_aware": false,
                           "stance_fixed": false,
                           "distance_feet": null,
-                          "in_lair": false
+                          "in_lair": false,
+                          "description": "",
+                          "description_when": []
                         },
                         "features": [],
                         "trap": null,
@@ -5524,7 +5549,9 @@
                           "party_aware": false,
                           "stance_fixed": false,
                           "distance_feet": null,
-                          "in_lair": false
+                          "in_lair": false,
+                          "description": "",
+                          "description_when": []
                         },
                         "features": [],
                         "trap": null,
@@ -5603,11 +5630,14 @@
                             "condition_duration_unit": null,
                             "fall_feet": null,
                             "transition": null,
+                            "modifier": null,
                             "manual": null
                           },
                           "affects": "triggerer",
                           "chance_in_six": 2,
-                          "resets": false
+                          "resets": false,
+                          "sprung_text": "",
+                          "found_text": ""
                         },
                         "treasure": {
                           "letters": [],
@@ -5835,7 +5865,9 @@
                     "party_aware": false,
                     "stance_fixed": false,
                     "distance_feet": null,
-                    "in_lair": false
+                    "in_lair": false,
+                    "description": "",
+                    "description_when": []
                   },
                   "features": [],
                   "trap": null,
@@ -5969,7 +6001,9 @@
                     "party_aware": false,
                     "stance_fixed": false,
                     "distance_feet": null,
-                    "in_lair": false
+                    "in_lair": false,
+                    "description": "",
+                    "description_when": []
                   },
                   "features": [],
                   "trap": null,
@@ -6048,11 +6082,14 @@
                       "condition_duration_unit": null,
                       "fall_feet": null,
                       "transition": null,
+                      "modifier": null,
                       "manual": null
                     },
                     "affects": "triggerer",
                     "chance_in_six": 2,
-                    "resets": false
+                    "resets": false,
+                    "sprung_text": "",
+                    "found_text": ""
                   },
                   "treasure": {
                     "letters": [],
@@ -6117,7 +6154,9 @@
                     "party_aware": false,
                     "stance_fixed": false,
                     "distance_feet": null,
-                    "in_lair": false
+                    "in_lair": false,
+                    "description": "",
+                    "description_when": []
                   },
                   "npc_party": null,
                   "treasure": null
@@ -6159,7 +6198,9 @@
                     "party_aware": false,
                     "stance_fixed": false,
                     "distance_feet": null,
-                    "in_lair": false
+                    "in_lair": false,
+                    "description": "",
+                    "description_when": []
                   },
                   "npc_party": null,
                   "treasure": null
@@ -7643,7 +7684,7 @@
       "body": {
         "kind": "character",
         "schema_version": 5,
-        "engine_version": "2.36.0",
+        "engine_version": "2.37.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -9445,7 +9486,9 @@
                       "party_aware": false,
                       "stance_fixed": false,
                       "distance_feet": null,
-                      "in_lair": false
+                      "in_lair": false,
+                      "description": "",
+                      "description_when": []
                     },
                     "features": [],
                     "trap": null,
@@ -9522,7 +9565,35 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.36.0",
+        "engine_version": "2.37.0",
+        "ruleset": {
+          "hp_reroll_at_first_level": false,
+          "max_hp_at_first_level": false,
+          "ability_score_method": "3d6",
+          "encumbrance": "basic",
+          "variable_weapon_damage": true,
+          "individual_initiative": false,
+          "thac0_arithmetic": false,
+          "weapon_reload": false,
+          "hd5_counts_as_magical": false,
+          "magic_item_death_save": true,
+          "xp_award_timing": "on_return",
+          "deprivation_penalties": false,
+          "aoe_friendly_fire": true,
+          "formation_width_limit": true,
+          "failed_trap_removal_springs": true,
+          "back_stab_engaged_foe": true,
+          "back_stab_needs_both_skills": true,
+          "combat_mode": "abstract",
+          "tactical_side_turns": "phases",
+          "readying_takes_action": true,
+          "retainer_xp_pct": 50,
+          "retainer_peril_checks": true,
+          "companion_control": "referee",
+          "referee": "present",
+          "retainer_adventure_checks": true,
+          "forced_doors_stay_unstuck": false
+        },
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-01T00:00:00Z"
       }
@@ -9556,7 +9627,35 @@
               "days": 0
             },
             "schema_version": 5,
-            "engine_version": "2.36.0",
+            "engine_version": "2.37.0",
+            "ruleset": {
+              "hp_reroll_at_first_level": false,
+              "max_hp_at_first_level": false,
+              "ability_score_method": "3d6",
+              "encumbrance": "basic",
+              "variable_weapon_damage": true,
+              "individual_initiative": false,
+              "thac0_arithmetic": false,
+              "weapon_reload": false,
+              "hd5_counts_as_magical": false,
+              "magic_item_death_save": true,
+              "xp_award_timing": "on_return",
+              "deprivation_penalties": false,
+              "aoe_friendly_fire": true,
+              "formation_width_limit": true,
+              "failed_trap_removal_springs": true,
+              "back_stab_engaged_foe": true,
+              "back_stab_needs_both_skills": true,
+              "combat_mode": "abstract",
+              "tactical_side_turns": "phases",
+              "readying_takes_action": true,
+              "retainer_xp_pct": 50,
+              "retainer_peril_checks": true,
+              "companion_control": "referee",
+              "referee": "present",
+              "retainer_adventure_checks": true,
+              "forced_doors_stay_unstuck": false
+            },
             "created_at": "2026-01-01T00:00:00Z",
             "updated_at": "2026-01-01T00:00:00Z"
           }
@@ -9593,7 +9692,35 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.36.0",
+        "engine_version": "2.37.0",
+        "ruleset": {
+          "hp_reroll_at_first_level": false,
+          "max_hp_at_first_level": false,
+          "ability_score_method": "3d6",
+          "encumbrance": "basic",
+          "variable_weapon_damage": true,
+          "individual_initiative": false,
+          "thac0_arithmetic": false,
+          "weapon_reload": false,
+          "hd5_counts_as_magical": false,
+          "magic_item_death_save": true,
+          "xp_award_timing": "on_return",
+          "deprivation_penalties": false,
+          "aoe_friendly_fire": true,
+          "formation_width_limit": true,
+          "failed_trap_removal_springs": true,
+          "back_stab_engaged_foe": true,
+          "back_stab_needs_both_skills": true,
+          "combat_mode": "abstract",
+          "tactical_side_turns": "phases",
+          "readying_takes_action": true,
+          "retainer_xp_pct": 50,
+          "retainer_peril_checks": true,
+          "companion_control": "referee",
+          "referee": "present",
+          "retainer_adventure_checks": true,
+          "forced_doors_stay_unstuck": false
+        },
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-01T00:00:00Z"
       }
@@ -9631,7 +9758,35 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.36.0",
+        "engine_version": "2.37.0",
+        "ruleset": {
+          "hp_reroll_at_first_level": false,
+          "max_hp_at_first_level": false,
+          "ability_score_method": "3d6",
+          "encumbrance": "basic",
+          "variable_weapon_damage": true,
+          "individual_initiative": false,
+          "thac0_arithmetic": false,
+          "weapon_reload": false,
+          "hd5_counts_as_magical": false,
+          "magic_item_death_save": true,
+          "xp_award_timing": "on_return",
+          "deprivation_penalties": false,
+          "aoe_friendly_fire": true,
+          "formation_width_limit": true,
+          "failed_trap_removal_springs": true,
+          "back_stab_engaged_foe": true,
+          "back_stab_needs_both_skills": true,
+          "combat_mode": "abstract",
+          "tactical_side_turns": "phases",
+          "readying_takes_action": true,
+          "retainer_xp_pct": 50,
+          "retainer_peril_checks": true,
+          "companion_control": "referee",
+          "referee": "present",
+          "retainer_adventure_checks": true,
+          "forced_doors_stay_unstuck": false
+        },
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-01T00:00:00Z"
       }
@@ -9726,6 +9881,10 @@
             "kind": "play"
           },
           {
+            "command_type": "use_feature",
+            "kind": "play"
+          },
+          {
             "command_type": "seek_retainers",
             "kind": "play"
           },
@@ -9751,6 +9910,18 @@
           },
           {
             "command_type": "choose_class",
+            "kind": "play"
+          },
+          {
+            "command_type": "leave_behind",
+            "kind": "play"
+          },
+          {
+            "command_type": "roll_recruit",
+            "kind": "play"
+          },
+          {
+            "command_type": "enrol_recruit",
             "kind": "play"
           }
         ]
@@ -9973,6 +10144,16 @@
           "temple healing",
           "treasure buyers"
         ],
+        "town_offered_services": [],
+        "town_service_kinds": [
+          "outfitter",
+          "treasure_buyer",
+          "money_changer",
+          "temple",
+          "hiring_hall"
+        ],
+        "town_features": [],
+        "town_sell_rejections": {},
         "town_healing_prices": {
           "cure_light_wounds": 25,
           "cure_serious_wounds": 100,
@@ -10011,6 +10192,10 @@
             }
           ]
         },
+        "town_leave_behind_rejections": {},
+        "town_recruit": null,
+        "town_roll_recruit_rejections": [],
+        "town_enrol_recruit_rejections": {},
         "town_enter_dungeon_rejections": [],
         "party": [
           {
@@ -10139,6 +10324,7 @@
             "thief_skills": {},
             "kind": "player_character",
             "controller_id": "character-0001",
+            "ordered_by": "character-0001",
             "retainer": null,
             "retainer_limit": 2,
             "reputation": 0
@@ -10166,6 +10352,48 @@
         },
         "clock_rounds": 120,
         "hour": 8,
+        "start_hour": 8,
+        "rests": [
+          {
+            "kind": "turn",
+            "rounds": 60,
+            "ends_clock_rounds": 180,
+            "ends_hour": 8,
+            "counts_as_sleep": false,
+            "clears_fatigue": false,
+            "clears_exhaustion": false,
+            "heals": [],
+            "healing_dice": null,
+            "feedings": 0,
+            "can_be_interrupted": true
+          },
+          {
+            "kind": "night",
+            "rounds": 2880,
+            "ends_clock_rounds": 3000,
+            "ends_hour": 16,
+            "counts_as_sleep": true,
+            "clears_fatigue": false,
+            "clears_exhaustion": false,
+            "heals": [],
+            "healing_dice": null,
+            "feedings": 0,
+            "can_be_interrupted": true
+          },
+          {
+            "kind": "day",
+            "rounds": 8640,
+            "ends_clock_rounds": 8760,
+            "ends_hour": 8,
+            "counts_as_sleep": true,
+            "clears_fatigue": false,
+            "clears_exhaustion": false,
+            "heals": [],
+            "healing_dice": null,
+            "feedings": 1,
+            "can_be_interrupted": true
+          }
+        ],
         "daytime": true,
         "mode": "exploring",
         "explored": [
@@ -10426,6 +10654,7 @@
           "retainer_xp_pct": 50,
           "retainer_peril_checks": true,
           "companion_control": "referee",
+          "referee": "present",
           "retainer_adventure_checks": true,
           "forced_doors_stay_unstuck": false
         },
@@ -10606,7 +10835,9 @@
                         "party_aware": false,
                         "stance_fixed": false,
                         "distance_feet": null,
-                        "in_lair": false
+                        "in_lair": false,
+                        "description": "",
+                        "description_when": []
                       },
                       "features": [],
                       "trap": null,
@@ -10653,7 +10884,9 @@
                           "trap": null,
                           "hidden": false,
                           "guarded": true,
-                          "use": null
+                          "use": null,
+                          "uses": [],
+                          "shown_when": []
                         }
                       ],
                       "trap": null,
@@ -11533,7 +11766,7 @@
       "response": {
         "kind": "save",
         "schema_version": 5,
-        "engine_version": "2.36.0",
+        "engine_version": "2.37.0",
         "payload": {
           "master_seed": 4127730658136791,
           "ruleset": {
@@ -11560,6 +11793,7 @@
             "retainer_xp_pct": 50,
             "retainer_peril_checks": true,
             "companion_control": "referee",
+            "referee": "present",
             "retainer_adventure_checks": true,
             "forced_doors_stay_unstuck": false
           },
@@ -11740,7 +11974,9 @@
                           "party_aware": false,
                           "stance_fixed": false,
                           "distance_feet": null,
-                          "in_lair": false
+                          "in_lair": false,
+                          "description": "",
+                          "description_when": []
                         },
                         "features": [],
                         "trap": null,
@@ -11787,7 +12023,9 @@
                             "trap": null,
                             "hidden": false,
                             "guarded": true,
-                            "use": null
+                            "use": null,
+                            "uses": [],
+                            "shown_when": []
                           }
                         ],
                         "trap": null,
@@ -12473,7 +12711,7 @@
       "body": {
         "kind": "save",
         "schema_version": 5,
-        "engine_version": "2.36.0",
+        "engine_version": "2.37.0",
         "payload": {
           "master_seed": 4127730658136791,
           "ruleset": {
@@ -12500,6 +12738,7 @@
             "retainer_xp_pct": 50,
             "retainer_peril_checks": true,
             "companion_control": "referee",
+            "referee": "present",
             "retainer_adventure_checks": true,
             "forced_doors_stay_unstuck": false
           },
@@ -12680,7 +12919,9 @@
                           "party_aware": false,
                           "stance_fixed": false,
                           "distance_feet": null,
-                          "in_lair": false
+                          "in_lair": false,
+                          "description": "",
+                          "description_when": []
                         },
                         "features": [],
                         "trap": null,
@@ -12727,7 +12968,9 @@
                             "trap": null,
                             "hidden": false,
                             "guarded": true,
-                            "use": null
+                            "use": null,
+                            "uses": [],
+                            "shown_when": []
                           }
                         ],
                         "trap": null,
@@ -13444,7 +13687,35 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.36.0",
+        "engine_version": "2.37.0",
+        "ruleset": {
+          "hp_reroll_at_first_level": false,
+          "max_hp_at_first_level": false,
+          "ability_score_method": "3d6",
+          "encumbrance": "basic",
+          "variable_weapon_damage": true,
+          "individual_initiative": false,
+          "thac0_arithmetic": false,
+          "weapon_reload": false,
+          "hd5_counts_as_magical": false,
+          "magic_item_death_save": true,
+          "xp_award_timing": "on_return",
+          "deprivation_penalties": false,
+          "aoe_friendly_fire": true,
+          "formation_width_limit": true,
+          "failed_trap_removal_springs": true,
+          "back_stab_engaged_foe": true,
+          "back_stab_needs_both_skills": true,
+          "combat_mode": "abstract",
+          "tactical_side_turns": "phases",
+          "readying_takes_action": true,
+          "retainer_xp_pct": 50,
+          "retainer_peril_checks": true,
+          "companion_control": "referee",
+          "referee": "present",
+          "retainer_adventure_checks": true,
+          "forced_doors_stay_unstuck": false
+        },
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-01T00:00:00Z"
       }
@@ -13544,7 +13815,8 @@
               "monster-0001",
               "monster-0002"
             ],
-            "area_ref": "barrow:1:guard_room"
+            "area_ref": "barrow:1:guard_room",
+            "description": ""
           },
           {
             "code": "encounter.stance.changed",
@@ -13673,6 +13945,16 @@
             "temple healing",
             "treasure buyers"
           ],
+          "town_offered_services": [],
+          "town_service_kinds": [
+            "outfitter",
+            "treasure_buyer",
+            "money_changer",
+            "temple",
+            "hiring_hall"
+          ],
+          "town_features": [],
+          "town_sell_rejections": {},
           "town_healing_prices": {
             "cure_light_wounds": 25,
             "cure_serious_wounds": 100,
@@ -13701,6 +13983,10 @@
           "town_settle_funds_cp": 8000,
           "town_dismiss_rejections": {},
           "promote_rejections": {},
+          "town_leave_behind_rejections": {},
+          "town_recruit": null,
+          "town_roll_recruit_rejections": [],
+          "town_enrol_recruit_rejections": {},
           "town_enter_dungeon_rejections": [],
           "party": [
             {
@@ -13829,6 +14115,7 @@
               "thief_skills": {},
               "kind": "player_character",
               "controller_id": "character-0001",
+              "ordered_by": "character-0001",
               "retainer": null,
               "retainer_limit": 2,
               "reputation": 0
@@ -13872,6 +14159,8 @@
           },
           "clock_rounds": 122,
           "hour": 8,
+          "start_hour": 8,
+          "rests": [],
           "daytime": true,
           "mode": "battle",
           "explored": [
@@ -14008,7 +14297,9 @@
                     ]
                   ],
                   "handle": "area:6de0a3eeaa67f7fcf64ced1654c9c341cad6d93b929bf526745c9a1801fb020f",
-                  "trap_state": null
+                  "trap_state": null,
+                  "groups": [],
+                  "groups_description": ""
                 }
               ],
               "features": [],
@@ -14125,6 +14416,7 @@
               }
             ],
             "stance": "hostile",
+            "description": "",
             "in_battle": true,
             "battle_round": 1,
             "pursuit_gap_feet": null,
@@ -14166,6 +14458,10 @@
             },
             "readying_takes_action": true,
             "engage_rejections": [],
+            "evade_returns_to": [
+              1,
+              0
+            ],
             "tactical": null
           },
           "supplies": {
@@ -16098,7 +16394,7 @@
       "body": {
         "kind": "character",
         "schema_version": 5,
-        "engine_version": "2.36.0",
+        "engine_version": "2.37.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -16215,7 +16511,7 @@
       "body": {
         "kind": "adventure",
         "schema_version": 5,
-        "engine_version": "2.36.0",
+        "engine_version": "2.37.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -16332,7 +16628,7 @@
       "body": {
         "kind": "character",
         "schema_version": 99,
-        "engine_version": "2.36.0",
+        "engine_version": "2.37.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -16872,7 +17168,7 @@
       "body": {
         "kind": "adventure",
         "schema_version": 99,
-        "engine_version": "2.36.0",
+        "engine_version": "2.37.0",
         "payload": {}
       },
       "status": 409,
@@ -17106,7 +17402,7 @@
         "party_document": {
           "kind": "character",
           "schema_version": 5,
-          "engine_version": "2.36.0",
+          "engine_version": "2.37.0",
           "payload": {
             "id": null,
             "name": "Aldric",
@@ -17676,7 +17972,7 @@
       "body": {
         "kind": "save",
         "schema_version": 5,
-        "engine_version": "2.36.0",
+        "engine_version": "2.37.0",
         "payload": {
           "master_seed": 4127730658136791,
           "ruleset": {
@@ -17703,6 +17999,7 @@
             "retainer_xp_pct": 50,
             "retainer_peril_checks": true,
             "companion_control": "referee",
+            "referee": "present",
             "retainer_adventure_checks": true,
             "forced_doors_stay_unstuck": false
           },
@@ -17883,7 +18180,9 @@
                           "party_aware": false,
                           "stance_fixed": false,
                           "distance_feet": null,
-                          "in_lair": false
+                          "in_lair": false,
+                          "description": "",
+                          "description_when": []
                         },
                         "features": [],
                         "trap": null,
@@ -17930,7 +18229,9 @@
                             "trap": null,
                             "hidden": false,
                             "guarded": true,
-                            "use": null
+                            "use": null,
+                            "uses": [],
+                            "shown_when": []
                           }
                         ],
                         "trap": null,
@@ -18630,7 +18931,7 @@
       "body": {
         "kind": "character",
         "schema_version": 5,
-        "engine_version": "2.36.0",
+        "engine_version": "2.37.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -18747,7 +19048,7 @@
       "body": {
         "kind": "save",
         "schema_version": 99,
-        "engine_version": "2.36.0",
+        "engine_version": "2.37.0",
         "payload": {}
       },
       "status": 409,
@@ -18968,6 +19269,16 @@
             "temple healing",
             "treasure buyers"
           ],
+          "town_offered_services": [],
+          "town_service_kinds": [
+            "outfitter",
+            "treasure_buyer",
+            "money_changer",
+            "temple",
+            "hiring_hall"
+          ],
+          "town_features": [],
+          "town_sell_rejections": {},
           "town_healing_prices": {
             "cure_light_wounds": 25,
             "cure_serious_wounds": 100,
@@ -19006,6 +19317,10 @@
               }
             ]
           },
+          "town_leave_behind_rejections": {},
+          "town_recruit": null,
+          "town_roll_recruit_rejections": [],
+          "town_enrol_recruit_rejections": {},
           "town_enter_dungeon_rejections": [],
           "party": [
             {
@@ -19134,6 +19449,7 @@
               "thief_skills": {},
               "kind": "player_character",
               "controller_id": "character-0001",
+              "ordered_by": "character-0001",
               "retainer": null,
               "retainer_limit": 2,
               "reputation": 0
@@ -19161,6 +19477,48 @@
           },
           "clock_rounds": 120,
           "hour": 8,
+          "start_hour": 8,
+          "rests": [
+            {
+              "kind": "turn",
+              "rounds": 60,
+              "ends_clock_rounds": 180,
+              "ends_hour": 8,
+              "counts_as_sleep": false,
+              "clears_fatigue": false,
+              "clears_exhaustion": false,
+              "heals": [],
+              "healing_dice": null,
+              "feedings": 0,
+              "can_be_interrupted": true
+            },
+            {
+              "kind": "night",
+              "rounds": 2880,
+              "ends_clock_rounds": 3000,
+              "ends_hour": 16,
+              "counts_as_sleep": true,
+              "clears_fatigue": false,
+              "clears_exhaustion": false,
+              "heals": [],
+              "healing_dice": null,
+              "feedings": 0,
+              "can_be_interrupted": true
+            },
+            {
+              "kind": "day",
+              "rounds": 8640,
+              "ends_clock_rounds": 8760,
+              "ends_hour": 8,
+              "counts_as_sleep": true,
+              "clears_fatigue": false,
+              "clears_exhaustion": false,
+              "heals": [],
+              "healing_dice": null,
+              "feedings": 1,
+              "can_be_interrupted": true
+            }
+          ],
           "daytime": true,
           "mode": "exploring",
           "explored": [
@@ -19649,7 +20007,35 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.36.0",
+        "engine_version": "2.37.0",
+        "ruleset": {
+          "hp_reroll_at_first_level": false,
+          "max_hp_at_first_level": false,
+          "ability_score_method": "3d6",
+          "encumbrance": "basic",
+          "variable_weapon_damage": true,
+          "individual_initiative": false,
+          "thac0_arithmetic": false,
+          "weapon_reload": false,
+          "hd5_counts_as_magical": false,
+          "magic_item_death_save": true,
+          "xp_award_timing": "on_return",
+          "deprivation_penalties": false,
+          "aoe_friendly_fire": true,
+          "formation_width_limit": true,
+          "failed_trap_removal_springs": true,
+          "back_stab_engaged_foe": true,
+          "back_stab_needs_both_skills": true,
+          "combat_mode": "abstract",
+          "tactical_side_turns": "phases",
+          "readying_takes_action": true,
+          "retainer_xp_pct": 50,
+          "retainer_peril_checks": true,
+          "companion_control": "referee",
+          "referee": "present",
+          "retainer_adventure_checks": true,
+          "forced_doors_stay_unstuck": false
+        },
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-01T00:00:00Z"
       }
@@ -20305,6 +20691,16 @@
           "temple healing",
           "treasure buyers"
         ],
+        "town_offered_services": [],
+        "town_service_kinds": [
+          "outfitter",
+          "treasure_buyer",
+          "money_changer",
+          "temple",
+          "hiring_hall"
+        ],
+        "town_features": [],
+        "town_sell_rejections": {},
         "town_healing_prices": {
           "cure_light_wounds": 25,
           "cure_serious_wounds": 100,
@@ -20450,6 +20846,19 @@
             }
           ]
         },
+        "town_leave_behind_rejections": {
+          "character-0001": [
+            {
+              "code": "party.leave_behind.last_player_character",
+              "params": {
+                "character": "character-0001"
+              }
+            }
+          ]
+        },
+        "town_recruit": null,
+        "town_roll_recruit_rejections": [],
+        "town_enrol_recruit_rejections": {},
         "town_enter_dungeon_rejections": [],
         "party": [
           {
@@ -20548,6 +20957,7 @@
             "thief_skills": {},
             "kind": "player_character",
             "controller_id": "character-0001",
+            "ordered_by": "character-0001",
             "retainer": null,
             "retainer_limit": 2,
             "reputation": 0
@@ -20572,6 +20982,48 @@
         },
         "clock_rounds": 0,
         "hour": 8,
+        "start_hour": 8,
+        "rests": [
+          {
+            "kind": "turn",
+            "rounds": 60,
+            "ends_clock_rounds": 60,
+            "ends_hour": 8,
+            "counts_as_sleep": false,
+            "clears_fatigue": false,
+            "clears_exhaustion": false,
+            "heals": [],
+            "healing_dice": null,
+            "feedings": 0,
+            "can_be_interrupted": false
+          },
+          {
+            "kind": "night",
+            "rounds": 2880,
+            "ends_clock_rounds": 2880,
+            "ends_hour": 16,
+            "counts_as_sleep": true,
+            "clears_fatigue": false,
+            "clears_exhaustion": false,
+            "heals": [],
+            "healing_dice": null,
+            "feedings": 0,
+            "can_be_interrupted": false
+          },
+          {
+            "kind": "day",
+            "rounds": 8640,
+            "ends_clock_rounds": 8640,
+            "ends_hour": 8,
+            "counts_as_sleep": true,
+            "clears_fatigue": false,
+            "clears_exhaustion": false,
+            "heals": [],
+            "healing_dice": null,
+            "feedings": 1,
+            "can_be_interrupted": false
+          }
+        ],
         "daytime": true,
         "mode": "town",
         "explored": [],
@@ -21373,7 +21825,7 @@
       "body": {
         "kind": "character",
         "schema_version": 5,
-        "engine_version": "2.36.0",
+        "engine_version": "2.37.0",
         "payload": {
           "id": null,
           "name": "Osric",
@@ -21827,7 +22279,35 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.36.0",
+        "engine_version": "2.37.0",
+        "ruleset": {
+          "hp_reroll_at_first_level": false,
+          "max_hp_at_first_level": false,
+          "ability_score_method": "3d6",
+          "encumbrance": "basic",
+          "variable_weapon_damage": true,
+          "individual_initiative": false,
+          "thac0_arithmetic": false,
+          "weapon_reload": false,
+          "hd5_counts_as_magical": false,
+          "magic_item_death_save": true,
+          "xp_award_timing": "on_return",
+          "deprivation_penalties": false,
+          "aoe_friendly_fire": true,
+          "formation_width_limit": true,
+          "failed_trap_removal_springs": true,
+          "back_stab_engaged_foe": true,
+          "back_stab_needs_both_skills": true,
+          "combat_mode": "abstract",
+          "tactical_side_turns": "phases",
+          "readying_takes_action": true,
+          "retainer_xp_pct": 50,
+          "retainer_peril_checks": true,
+          "companion_control": "referee",
+          "referee": "present",
+          "retainer_adventure_checks": true,
+          "forced_doors_stay_unstuck": false
+        },
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-01T00:00:00Z"
       }
@@ -22326,7 +22806,35 @@
           "days": 0
         },
         "schema_version": 5,
-        "engine_version": "2.36.0",
+        "engine_version": "2.37.0",
+        "ruleset": {
+          "hp_reroll_at_first_level": false,
+          "max_hp_at_first_level": false,
+          "ability_score_method": "3d6",
+          "encumbrance": "basic",
+          "variable_weapon_damage": true,
+          "individual_initiative": false,
+          "thac0_arithmetic": false,
+          "weapon_reload": false,
+          "hd5_counts_as_magical": false,
+          "magic_item_death_save": true,
+          "xp_award_timing": "on_return",
+          "deprivation_penalties": false,
+          "aoe_friendly_fire": true,
+          "formation_width_limit": true,
+          "failed_trap_removal_springs": true,
+          "back_stab_engaged_foe": true,
+          "back_stab_needs_both_skills": true,
+          "combat_mode": "tactical",
+          "tactical_side_turns": "phases",
+          "readying_takes_action": true,
+          "retainer_xp_pct": 50,
+          "retainer_peril_checks": true,
+          "companion_control": "referee",
+          "referee": "present",
+          "retainer_adventure_checks": true,
+          "forced_doors_stay_unstuck": false
+        },
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-01T00:00:00Z"
       }
@@ -22687,7 +23195,8 @@
               "monster-0002",
               "monster-0003"
             ],
-            "area_ref": null
+            "area_ref": null,
+            "description": ""
           },
           {
             "code": "encounter.stance.changed",
@@ -23333,6 +23842,16 @@
           "temple healing",
           "treasure buyers"
         ],
+        "town_offered_services": [],
+        "town_service_kinds": [
+          "outfitter",
+          "treasure_buyer",
+          "money_changer",
+          "temple",
+          "hiring_hall"
+        ],
+        "town_features": [],
+        "town_sell_rejections": {},
         "town_healing_prices": {
           "cure_light_wounds": 25,
           "cure_serious_wounds": 100,
@@ -23361,6 +23880,10 @@
         "town_settle_funds_cp": 18600,
         "town_dismiss_rejections": {},
         "promote_rejections": {},
+        "town_leave_behind_rejections": {},
+        "town_recruit": null,
+        "town_roll_recruit_rejections": [],
+        "town_enrol_recruit_rejections": {},
         "town_enter_dungeon_rejections": [],
         "party": [
           {
@@ -23539,6 +24062,7 @@
             "thief_skills": {},
             "kind": "player_character",
             "controller_id": "character-0001",
+            "ordered_by": "character-0001",
             "retainer": null,
             "retainer_limit": 2,
             "reputation": 0
@@ -23653,6 +24177,7 @@
             "thief_skills": {},
             "kind": "player_character",
             "controller_id": "character-0002",
+            "ordered_by": "character-0002",
             "retainer": null,
             "retainer_limit": 2,
             "reputation": 0
@@ -23706,6 +24231,8 @@
         },
         "clock_rounds": 121,
         "hour": 8,
+        "start_hour": 8,
+        "rests": [],
         "daytime": true,
         "mode": "tactical",
         "explored": [
@@ -23893,7 +24420,10 @@
             "kind": "light",
             "remaining_rounds": 359,
             "light_source": "torch",
-            "in_hand": false
+            "in_hand": false,
+            "modifier_handle": "",
+            "label": "",
+            "modifiers": []
           }
         ],
         "spell_names": {
@@ -24066,6 +24596,7 @@
             }
           ],
           "stance": "indifferent",
+          "description": "",
           "in_battle": true,
           "battle_round": 1,
           "pursuit_gap_feet": null,
@@ -24085,6 +24616,7 @@
           "ready_items": {},
           "readying_takes_action": true,
           "engage_rejections": [],
+          "evade_returns_to": null,
           "tactical": {
             "width": 16,
             "height": 4,
@@ -24165,6 +24697,7 @@
               "character-0001",
               "character-0002"
             ],
+            "session_played": [],
             "movement_left": {
               "character-0001": 12,
               "character-0002": 16
@@ -26199,7 +26732,8 @@
             "treasure_share_pct": 50,
             "xp_share_pct": 50,
             "owed_cp": 0,
-            "deserting": false
+            "deserting": false,
+            "cause": null
           },
           {
             "code": "session.member.control_changed",
@@ -26299,7 +26833,15 @@
         "detail": "Only an API key with the referee role can order 'character-0002'.",
         "code": "referee_member",
         "request_id": "req_5RC7A7KOhiS-oGXFwBZKGg",
-        "member_id": "character-0002"
+        "member_id": "character-0002",
+        "rejections": [
+          {
+            "code": "party.control.referee_controls",
+            "params": {
+              "character": "character-0002"
+            }
+          }
+        ]
       }
     }
   },
@@ -26336,7 +26878,15 @@
         "detail": "Only an API key with the referee role can order 'character-0002'.",
         "code": "referee_member",
         "request_id": "req_U3tjD6V-91oqmEsEihvx0g",
-        "member_id": "character-0002"
+        "member_id": "character-0002",
+        "rejections": [
+          {
+            "code": "party.control.referee_controls",
+            "params": {
+              "character": "character-0002"
+            }
+          }
+        ]
       }
     }
   },
