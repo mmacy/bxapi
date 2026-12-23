@@ -42,7 +42,8 @@ _PROBLEM_MEMBERS = "\n".join(
         "| `revision_conflict` and `session_busy` | `revision`: the session's current revision. |",
         "| `referee_command` | `command_type`: the `command_type` of the referee command a player sent. |",
         "| `referee_member` | `member_id`: the first party member the player's command orders whose orders only the "
-        "referee gives. |",
+        "referee gives. `rejections`: osrlib's reason for each such member, with the member's id in "
+        "`params.character` and the code `party.control.referee_controls` or `party.control.deserting`. |",
         "| `character_invalid` | `rejections`: osrlib's reasons for refusing the character, each with `code` "
         "and `params`. When osrlib reports no rejections, `field` and `id` appear instead: the request field that "
         "failed and the value of the entry, plus `index` (from 0) when `field` is a list. |",

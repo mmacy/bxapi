@@ -41,6 +41,7 @@ def _session(db: Database, client: str = ME, *, mode: str = "town", name: str = 
         adventure_name="The Keep",
         mode=mode,
         clock_rounds=0,
+        ruleset={},
         document=_document(),
     )
     return row.id
@@ -624,6 +625,7 @@ def test_a_session_with_no_adventure_id_stores_null(db: Database) -> None:
         adventure_name="The Keep",
         mode="town",
         clock_rounds=0,
+        ruleset={},
         document=_document(0),
     )
     assert row.adventure_id is None

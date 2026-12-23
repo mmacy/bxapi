@@ -98,6 +98,23 @@ def test_players_order_a_companion_and_pass_them_on_when_the_ruleset_says_so(
     play.accept(battle_round(*({"character_id": member} | HOLD for member in (hild, bree, mirel))))
 
 
+def test_the_players_order_everyone_at_a_table_with_no_referee(player: TestClient, referee: TestClient) -> None:
+    play, mirel = _joined(player, referee, Ruleset(referee="absent"))
+    hild, bree = play.members
+    view = play.view()
+    assert view["companions"] == []
+    member = view["party"][-1]
+    assert (member["id"], member["kind"], member["ordered_by"]) == (mirel, "companion", hild)
+    # The players see the whole sheet, so the class the author wrote for show has no effect.
+    assert member["class_id"] == "magic_user"
+    _fight(play)
+    play.accept(battle_round(*({"character_id": member} | HOLD for member in (hild, bree, mirel))))
+    # A referee command is still a referee's, because the adventure's own triggers send them.
+    grant = {"command_type": "grant_item", "character_id": hild, "item_id": "torch"}
+    body = problem(player.post(_url(play, "commands"), json=grant), 403, "referee_command")
+    assert body["command_type"] == "grant_item"
+
+
 def test_a_round_with_a_companion_the_referee_controls_is_the_referees(player: TestClient, referee: TestClient) -> None:
     play, mirel = _joined(player, referee)
     _fight(play)

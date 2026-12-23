@@ -55,7 +55,7 @@ type JsonObject = dict[str, Any]
 BUSY_TIMEOUT_SECONDS = 5.0
 """How long a statement waits for another connection's write lock before it fails."""
 
-LAYOUT_VERSION = 4
+LAYOUT_VERSION = 5
 """The version of the table layout, which the server writes to the file's `PRAGMA user_version`.
 
 A server opens only a file with this version, or an empty file. The server has no migrations, so a
@@ -115,6 +115,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     clock_rounds INTEGER NOT NULL,
     schema_version INTEGER NOT NULL,
     engine_version TEXT NOT NULL,
+    ruleset TEXT NOT NULL,
     document TEXT NOT NULL,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -363,6 +364,9 @@ class SessionRow:
     """The `schema_version` key of the session's document."""
     engine_version: str
     """The `engine_version` key of the session's document."""
+    ruleset: JsonObject
+    """The session's ruleset, as osrlib's `Ruleset` writes it. A session keeps its ruleset for life, so the column
+    is written once, when the session is stored."""
     created_at: str
     """When the session was stored."""
     updated_at: str
@@ -788,12 +792,14 @@ class Database:
         adventure_name: str,
         mode: str,
         clock_rounds: int,
+        ruleset: JsonObject,
         document: JsonObject,
     ) -> SessionRow:
         """Store a new session at revision 0.
 
         The method copies `schema_version` and `engine_version` from the document's keys into
-        their columns, so a caller can build session info without reading the document.
+        their columns, and stores the ruleset in its own, so a caller can build session info without
+        reading the document.
 
         Args:
             client: The client the session belongs to.
@@ -803,6 +809,7 @@ class Database:
             adventure_name: The name of the adventure the session plays.
             mode: The session's mode.
             clock_rounds: The game clock, in rounds.
+            ruleset: The session's ruleset, as osrlib's `Ruleset` writes it in JSON mode.
             document: The session's save document.
 
         Returns:
@@ -823,16 +830,18 @@ class Database:
             clock_rounds=clock_rounds,
             schema_version=schema_version,
             engine_version=engine_version,
+            ruleset=ruleset,
             created_at=now,
             updated_at=now,
         )
-        self._insert("sessions", client, _values(row) | {"document": _dumps(document)})
+        stored = _values(row) | {"ruleset": _dumps(ruleset), "document": _dumps(document)}
+        self._insert("sessions", client, stored)
         return row
 
     def get_session(self, client: str, session_id: str) -> SessionRow | None:
         """Return a session without its document, or `None` if the client has no session with that id."""
         row = self._one(f"SELECT {_columns(SessionRow)} FROM sessions WHERE id = ? AND client = ?", session_id, client)
-        return None if row is None else SessionRow(**dict(row))
+        return None if row is None else SessionRow(**_decoded(row, "ruleset"))
 
     def get_session_with_document(self, client: str, session_id: str) -> SessionDocumentRow | None:
         """Return a session with its document, or `None` if the client has no session with that id.
@@ -843,7 +852,7 @@ class Database:
         row = self._one(
             f"SELECT {_columns(SessionDocumentRow)} FROM sessions WHERE id = ? AND client = ?", session_id, client
         )
-        return None if row is None else SessionDocumentRow(**_decoded(row, "document"))
+        return None if row is None else SessionDocumentRow(**_decoded(row, "ruleset", "document"))
 
     def get_session_revision(self, client: str, session_id: str) -> int | None:
         """Return a session's revision, or `None` if the client has no session with that id."""
@@ -866,7 +875,7 @@ class Database:
         if mode is not None:
             where, params = "client = ? AND mode = ?", [client, mode]
         rows, total = self._page(_columns(SessionRow), "sessions", where, params, limit, offset)
-        return RowPage(items=[SessionRow(**dict(row)) for row in rows], total=total)
+        return RowPage(items=[SessionRow(**_decoded(row, "ruleset")) for row in rows], total=total)
 
     def rename_session(self, client: str, session_id: str, name: str) -> bool:
         """Change a session's name. Return `False` if the client has no session with that id.

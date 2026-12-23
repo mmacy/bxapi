@@ -13,7 +13,6 @@ from osrlib.versioning import SCHEMA_VERSION, engine_version
 from starlette.testclient import TestClient
 
 from bxapi.app import create_app
-from bxapi.commands import command_kind
 from bxapi.seeds import MAX_SEED
 from bxapi.settings import Settings
 
@@ -77,7 +76,7 @@ def available(mode: SessionMode, *, referee: bool) -> list[tuple[str, str]]:
     pairs = []
     for command_class in ALL_COMMAND_CLASSES:
         command_type = command_class.model_fields["command_type"].default
-        kind = command_kind(command_type).value
+        kind = command_class.command_kind.value
         if mode in command_class.allowed_modes and (referee or kind == "play"):
             pairs.append((command_type, kind))
     return sorted(pairs)

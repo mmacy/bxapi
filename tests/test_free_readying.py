@@ -4,9 +4,7 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 from osrlib.core.ruleset import Ruleset
-from osrlib.crawl.commands import ALL_COMMAND_CLASSES
-
-from bxapi.commands import CommandKind, command_kind
+from osrlib.crawl.commands import ALL_COMMAND_CLASSES, CommandKind
 
 from .support.combat import a_party, battle_round, gear, goblins, grant, in_battle, readied, ready
 from .support.scenario import Scenario
@@ -33,7 +31,7 @@ def listed(play: Scenario) -> list[str]:
         expected = []
         for command_class in ALL_COMMAND_CLASSES:
             command_type = command_class.model_fields["command_type"].default
-            kind = command_kind(command_type)
+            kind = command_class.command_kind
             if game.mode in command_class.allowed_modes_under(game.ruleset) and (
                 is_referee or kind is CommandKind.PLAY
             ):

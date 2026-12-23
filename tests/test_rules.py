@@ -23,8 +23,6 @@ from osrlib.data import (
 )
 from pydantic import BaseModel, TypeAdapter
 
-from bxapi.commands import PLAY_COMMAND_TYPES
-
 CACHE_CONTROL = "private, max-age=3600"
 
 # Each catalog: the list path (the detail path adds `/{id}`) and a function that returns the catalog's entries.
@@ -382,7 +380,10 @@ def test_commands_list_every_osrlib_command(client: TestClient) -> None:
     assert [item["command_type"] for item in items] == command_types()
     for item, cls in zip(items, ALL_COMMAND_CLASSES, strict=True):
         assert item["allowed_modes"] == sorted(mode.value for mode in cls.allowed_modes)
-        assert item["kind"] == ("play" if item["command_type"] in PLAY_COMMAND_TYPES else "referee")
+        assert item["kind"] == cls.command_kind.value
+        assert item["order"] == (cls.command_order.value if cls.command_order else None)
+        assert item["order_fields"] == list(cls.command_order_fields)
+        assert item["town_service"] == (cls.town_service.value if cls.town_service else None)
         assert item["summary"]
         assert "\n" not in item["summary"]
 

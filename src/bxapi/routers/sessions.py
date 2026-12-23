@@ -25,6 +25,7 @@ from osrlib.crawl.commands import (
     AnyCommand,
     BattleDeclaration,
     Command,
+    CommandKind,
     SessionMode,
     TacticalAction,
 )
@@ -39,11 +40,11 @@ from pydantic.json_schema import SkipJsonSchema
 
 from bxapi.adventures import find_adventure
 from bxapi.auth import CurrentPrincipal, Principal, RefereePrincipal
-from bxapi.commands import CommandKind, command_kind, member_for_the_referee
 from bxapi.db import Database, JsonObject, SaveRow, SessionRow
 from bxapi.errors import (
     INTERNAL_ERROR,
     VALIDATION_ERROR,
+    ApiError,
     conflict,
     forbidden,
     invalid,
@@ -186,8 +187,8 @@ _NOT_TACTICAL = (
     "`tactical`."
 )
 _PARTY_FULL = (
-    "`party_invalid`: The command adds a member (`add_member`, `offer_retainer`, `join_party`, or a "
-    "`hold_until_encounter_ends` with a `join_party`) and the party already has 20 members or more. "
+    "`party_invalid`: The command adds a member (`add_member`, `enrol_recruit`, `offer_retainer`, `join_party`, or "
+    "a `hold_until_encounter_ends` with a `join_party`) and the party already has 20 members or more. "
     "The server checks the party's size before osrlib checks the command, so a full party gets this code in any mode. "
     "Nothing ran, and `revision` stays as it was. Dismiss a retainer with `dismiss_retainer`, or have the referee send "
     "`remove_member`, to make room."
@@ -243,6 +244,11 @@ class SessionInfo(ApiModel):
     """osrlib save document schema version of the stored session."""
     engine_version: str
     """osrlib version string that last wrote the session."""
+    ruleset: Ruleset
+    """Optional rules the session plays under, as osrlib's `Ruleset`, with every option filled in. A session keeps
+    its ruleset for life. Read `referee` to learn whether the game has a referee: with `"absent"`, the players give
+    every member's orders and no command gets 403 `referee_member`. Read `combat_mode` to learn whether battles are
+    fought on a grid, and `companion_control` for who gives a new companion's orders."""
     created_at: str
     """UTC timestamp when the server created the session, in RFC 3339 format such as
     `"2026-11-20T22:01:05Z"`."""
@@ -482,6 +488,7 @@ def session_info(row: SessionRow) -> SessionInfo:
         clock=Clock.from_rounds(row.clock_rounds),
         schema_version=row.schema_version,
         engine_version=row.engine_version,
+        ruleset=Ruleset.model_validate(row.ruleset),
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -591,15 +598,20 @@ def _require_mode(game: GameSession, mode: SessionMode) -> None:
         )
 
 
+def _referee_command(command: Command) -> ApiError:
+    """Build the 403 for a player who sends a command that only a referee may send."""
+    command_type = command.command_type
+    return forbidden(
+        "referee_command",
+        f"Only an API key with the referee role can send {command_type!r}.",
+        command_type=command_type,
+    )
+
+
 def _require_sender(command: Command, principal: Principal) -> None:
     """Raise the 403 for a player who sends a referee command, or a play command with a `source`."""
-    command_type = command.command_type
-    if command_kind(command_type) is CommandKind.REFEREE and not principal.is_referee:
-        raise forbidden(
-            "referee_command",
-            f"Only an API key with the referee role can send {command_type!r}.",
-            command_type=command_type,
-        )
+    if command.command_kind is CommandKind.REFEREE and not principal.is_referee:
+        raise _referee_command(command)
     if command.source is not None and not principal.is_referee:
         raise forbidden("referee_required", "Only an API key with the referee role can set a command's source.")
 
@@ -607,15 +619,27 @@ def _require_sender(command: Command, principal: Principal) -> None:
 def _require_order(principal: Principal, command: Command) -> Callable[[GameSession], None]:
     """Return the check that raises the 403 for a player who orders a member whose orders only the referee gives.
 
-    The check reads who controls each member, so the session manager calls it under the session's lock.
+    osrlib's `GameSession.command_permission` decides. The player role stands for all the players at once, so the
+    server asks only whether some player may send the command, and never which one. The check reads who controls each
+    member, so the session manager calls it under the session's lock.
     """
 
     def require(game: GameSession) -> None:
-        member_id = None if principal.is_referee else member_for_the_referee(game, command)
-        if member_id is not None:
-            raise forbidden(
-                "referee_member", f"Only an API key with the referee role can order {member_id!r}.", member_id=member_id
-            )
+        if principal.is_referee:
+            return
+        permission = game.command_permission(command)
+        if permission.allowed:
+            return
+        refused = [rejection for rejection in permission.rejections if "character" in rejection.params]
+        if not refused:
+            raise _referee_command(command)
+        member_id = refused[0].params["character"]
+        raise forbidden(
+            "referee_member",
+            f"Only an API key with the referee role can order {member_id!r}.",
+            member_id=member_id,
+            rejections=[rejection.model_dump(mode="json") for rejection in refused],
+        )
 
     return require
 
@@ -833,7 +857,7 @@ def list_session_commands(request: Request, principal: CurrentPrincipal, session
         choices = []
         for command_class in ALL_COMMAND_CLASSES:
             command_type = command_class.model_fields["command_type"].default
-            kind = command_kind(command_type)
+            kind = command_class.command_kind
             in_mode = game.mode in command_class.allowed_modes_under(game.ruleset)
             if in_mode and (principal.is_referee or kind is CommandKind.PLAY):
                 choices.append(CommandChoice(command_type=command_type, kind=kind))

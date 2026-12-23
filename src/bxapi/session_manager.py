@@ -45,6 +45,7 @@ from osrlib.crawl.commands import (
     AddMember,
     Command,
     CommandResult,
+    EnrolRecruit,
     HoldUntilEncounterEnds,
     JoinParty,
     OfferRetainer,
@@ -429,6 +430,7 @@ class SessionManager:
             adventure_name=game.adventure.name,
             mode=game.mode.value,
             clock_rounds=game.clock.rounds,
+            ruleset=game.ruleset.model_dump(mode="json"),
             document=save_game(game),
         )
         with self._locked((client, row.id)) as slot:
@@ -452,7 +454,7 @@ class SessionManager:
         The database has the new state before the method returns. When osrlib refuses the
         command, the method writes nothing and leaves the revision as it was.
 
-        The manager refuses a command that adds a member, such as `AddMember`, `OfferRetainer`, or `JoinParty`, on a
+        The manager refuses a command that adds a member, such as `AddMember`, `EnrolRecruit`, or `JoinParty`, on a
         party of [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE] members before osrlib sees it, so the size
         check comes before osrlib's own checks, like the one for the session's mode.
 
@@ -724,7 +726,8 @@ def _require_room_in_party(game: GameSession, command: Command) -> None:
     """Refuse a command that adds a member to a party that already has the most members the server allows."""
     if isinstance(command, HoldUntilEncounterEnds):
         command = command.command
-    if isinstance(command, AddMember | OfferRetainer | JoinParty) and len(game.party.members) >= MAX_PARTY_SIZE:
+    adds_member = isinstance(command, AddMember | EnrolRecruit | JoinParty | OfferRetainer)
+    if adds_member and len(game.party.members) >= MAX_PARTY_SIZE:
         raise party_full()
 
 
