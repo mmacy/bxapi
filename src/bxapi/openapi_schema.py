@@ -407,7 +407,8 @@ progress: a party of characters playing a copy of an adventure from `town` until
 - An *event* is one recorded occurrence from a command, trigger, or quest, marked visible to all
   players (`player`) or to the referee alone (`referee`). A player gets osrlib's player copy of
   each player event, which blanks each field that can contain an id the adventure's author wrote.
-- The *revision* counts accepted command requests in the session, starting at 0.
+- The *revision* counts accepted command requests in the session, starting at 0. A request that
+  osrlib logs as several commands, such as a rest of several days, adds 1.
 - The *player view* is everything the players may see at the current revision, whereas the
   *referee view* exposes the hidden map, monster hit points, flags, and logs to a referee.
 

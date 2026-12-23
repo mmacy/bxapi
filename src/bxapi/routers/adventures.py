@@ -236,10 +236,10 @@ def _stored_info(row: AdventureRow) -> AdventureInfo:
                 'is one that play can\'t use (such as a `breath_weapon` `damage` of `"lots"` or a flag of `"yes"`), '
                 "a number is past its limit (such as a trap's `fall_feet` above 9,999), two presentations of one "
                 "value disagree (such as a monster's `ac` and `ac_ascending` that don't add up to 19), a "
-                "`breath_weapon` covers nobody (such as a `length_feet` of 0), or the adventure's `name` "
-                "contains a control character. Check `detail` and fix the document. When `payload` fails the "
-                "schema, `errors` lists the first 20 problems, each with a `loc` that starts at `payload`, and "
-                "`error_count` is how many there are.",
+                "`breath_weapon` covers nobody (such as a `length_feet` of 0), an id is longer than 200 characters, or "
+                "the adventure's `name` contains a control character. Check `detail` and fix the document. When "
+                "`payload` fails the schema, `errors` lists the first 20 problems, each with a `loc` that starts "
+                "at `payload`, and `error_count` is how many there are.",
             ],
         }
     ),
