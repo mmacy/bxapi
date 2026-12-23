@@ -7920,6 +7920,12 @@
                 "name": "The Barrow"
               }
             ],
+            "size": "small",
+            "author": "",
+            "based_on": "",
+            "license_notice": "",
+            "document_version": "",
+            "cover": "",
             "id": "builtin-barrow",
             "builtin": true,
             "created_at": null
@@ -7960,6 +7966,12 @@
             "name": "The Barrow"
           }
         ],
+        "size": "small",
+        "author": "",
+        "based_on": "",
+        "license_notice": "",
+        "document_version": "",
+        "cover": "",
         "id": "builtin-barrow",
         "builtin": true,
         "created_at": null
@@ -9908,9 +9920,32 @@
               "name": "The Old Well"
             }
           ],
+          "size": "small",
+          "author": "",
+          "based_on": "",
+          "license_notice": "",
+          "document_version": "",
+          "cover": "",
           "id": null,
           "builtin": false,
           "created_at": null
+        },
+        "review": {
+          "referee": "present",
+          "combat_mode": "abstract",
+          "summary": {
+            "unfinishable": 0,
+            "not_checked": 0,
+            "never_happens": 0,
+            "needs_referee": 0
+          },
+          "findings": []
+        },
+        "length": {
+          "size": "small",
+          "level_count": 1,
+          "area_count": 1,
+          "keyed_encounter_count": 1
         },
         "unknown_fields": [],
         "unknown_field_count": 0
@@ -10082,9 +10117,32 @@
               "name": "The Old Well"
             }
           ],
+          "size": "small",
+          "author": "",
+          "based_on": "",
+          "license_notice": "",
+          "document_version": "",
+          "cover": "",
           "id": null,
           "builtin": false,
           "created_at": null
+        },
+        "review": {
+          "referee": "present",
+          "combat_mode": "abstract",
+          "summary": {
+            "unfinishable": 0,
+            "not_checked": 0,
+            "never_happens": 0,
+            "needs_referee": 0
+          },
+          "findings": []
+        },
+        "length": {
+          "size": "small",
+          "level_count": 1,
+          "area_count": 1,
+          "keyed_encounter_count": 1
         },
         "unknown_fields": [
           {
@@ -10103,6 +10161,279 @@
           }
         ],
         "unknown_field_count": 1
+      }
+    }
+  },
+  {
+    "name": "old_well_without_a_referee",
+    "operation": "validate_adventure",
+    "summary": "Review a document for a game with no referee",
+    "request": {
+      "method": "POST",
+      "path": "/v1/adventures/validate",
+      "query": {
+        "referee": "absent"
+      },
+      "body": {
+        "kind": "adventure",
+        "schema_version": 5,
+        "engine_version": "2.24.0",
+        "payload": {
+          "name": "The Old Well",
+          "description": "Something is living at the bottom of the village well.",
+          "hooks": [
+            "The miller pays 50 gp to whoever clears the well."
+          ],
+          "author": "Written by Orla Finch",
+          "based_on": "Adapted from the author's 2019 zine",
+          "license_notice": "Copyright 2026 Orla Finch. Released under CC BY 4.0.",
+          "document_version": "1.2",
+          "cover": "art/cover.png",
+          "town": {
+            "name": "Millbrook",
+            "description": "A village of forty houses beside a mill pond."
+          },
+          "dungeons": [
+            {
+              "id": "well",
+              "name": "The Old Well",
+              "levels": [
+                {
+                  "number": 1,
+                  "width": 2,
+                  "height": 1,
+                  "entrance": [
+                    0,
+                    0
+                  ],
+                  "edges": {
+                    "1,0:west": {
+                      "kind": "open"
+                    }
+                  },
+                  "areas": [
+                    {
+                      "id": "cistern",
+                      "name": "Cistern",
+                      "description": "A flooded chamber. Two giant rats nest on a ledge.",
+                      "cells": [
+                        [
+                          1,
+                          0
+                        ]
+                      ],
+                      "encounter": {
+                        "monsters": [
+                          {
+                            "template_id": "giant_rat",
+                            "count_fixed": 2
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "quests": [
+            {
+              "id": "clear_the_well",
+              "name": "Clear the well",
+              "objectives": [
+                {
+                  "id": "report",
+                  "when": {
+                    "pattern": {
+                      "pattern_type": "flag_set",
+                      "key": "miller_told",
+                      "value": true
+                    }
+                  }
+                }
+              ],
+              "concludes_adventure": true
+            }
+          ]
+        }
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/adventures/validate",
+      "query": {
+        "referee": "absent"
+      },
+      "body": {
+        "kind": "adventure",
+        "schema_version": 5,
+        "engine_version": "2.24.0",
+        "payload": {
+          "name": "The Old Well",
+          "description": "Something is living at the bottom of the village well.",
+          "hooks": [
+            "The miller pays 50 gp to whoever clears the well."
+          ],
+          "author": "Written by Orla Finch",
+          "based_on": "Adapted from the author's 2019 zine",
+          "license_notice": "Copyright 2026 Orla Finch. Released under CC BY 4.0.",
+          "document_version": "1.2",
+          "cover": "art/cover.png",
+          "town": {
+            "name": "Millbrook",
+            "description": "A village of forty houses beside a mill pond."
+          },
+          "dungeons": [
+            {
+              "id": "well",
+              "name": "The Old Well",
+              "levels": [
+                {
+                  "number": 1,
+                  "width": 2,
+                  "height": 1,
+                  "entrance": [
+                    0,
+                    0
+                  ],
+                  "edges": {
+                    "1,0:west": {
+                      "kind": "open"
+                    }
+                  },
+                  "areas": [
+                    {
+                      "id": "cistern",
+                      "name": "Cistern",
+                      "description": "A flooded chamber. Two giant rats nest on a ledge.",
+                      "cells": [
+                        [
+                          1,
+                          0
+                        ]
+                      ],
+                      "encounter": {
+                        "monsters": [
+                          {
+                            "template_id": "giant_rat",
+                            "count_fixed": 2
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "quests": [
+            {
+              "id": "clear_the_well",
+              "name": "Clear the well",
+              "objectives": [
+                {
+                  "id": "report",
+                  "when": {
+                    "pattern": {
+                      "pattern_type": "flag_set",
+                      "key": "miller_told",
+                      "value": true
+                    }
+                  }
+                }
+              ],
+              "concludes_adventure": true
+            }
+          ]
+        }
+      },
+      "status": 200,
+      "response": {
+        "valid": true,
+        "adventure": {
+          "name": "The Old Well",
+          "description": "Something is living at the bottom of the village well.",
+          "hooks": [
+            "The miller pays 50 gp to whoever clears the well."
+          ],
+          "party": null,
+          "town": {
+            "name": "Millbrook",
+            "description": "A village of forty houses beside a mill pond."
+          },
+          "dungeons": [
+            {
+              "id": "well",
+              "name": "The Old Well"
+            }
+          ],
+          "size": "small",
+          "author": "Written by Orla Finch",
+          "based_on": "Adapted from the author's 2019 zine",
+          "license_notice": "Copyright 2026 Orla Finch. Released under CC BY 4.0.",
+          "document_version": "1.2",
+          "cover": "art/cover.png",
+          "id": null,
+          "builtin": false,
+          "created_at": null
+        },
+        "review": {
+          "referee": "absent",
+          "combat_mode": "abstract",
+          "summary": {
+            "unfinishable": 1,
+            "not_checked": 0,
+            "never_happens": 1,
+            "needs_referee": 0
+          },
+          "findings": [
+            {
+              "finding": {
+                "code": "review.quest.objective_never_completes",
+                "severity": "unfinishable",
+                "path": [
+                  "quests",
+                  0,
+                  "objectives",
+                  0
+                ],
+                "params": {
+                  "quest_id": "clear_the_well",
+                  "objective_id": "report"
+                },
+                "location": "quests[0].objectives[0]"
+              },
+              "message": "Nothing in the adventure can complete the objective report of the quest clear_the_well, which concludes the adventure."
+            },
+            {
+              "finding": {
+                "code": "review.flag.never_set",
+                "severity": "never_happens",
+                "path": [
+                  "quests",
+                  0,
+                  "objectives",
+                  0,
+                  "when",
+                  "pattern"
+                ],
+                "params": {
+                  "key": "miller_told"
+                },
+                "location": "quests[0].objectives[0].when.pattern"
+              },
+              "message": "This reads the flag miller_told, and nothing in the adventure sets it."
+            }
+          ]
+        },
+        "length": {
+          "size": "small",
+          "level_count": 1,
+          "area_count": 1,
+          "keyed_encounter_count": 1
+        },
+        "unknown_fields": [],
+        "unknown_field_count": 0
       }
     }
   },
@@ -10485,10 +10816,13 @@
   {
     "name": "upload_old_well",
     "operation": "upload_adventure",
-    "summary": "Upload a one-room adventure",
+    "summary": "Upload a one-room adventure to play with no referee",
     "request": {
       "method": "POST",
       "path": "/v1/adventures",
+      "query": {
+        "referee": "absent"
+      },
       "body": {
         "kind": "adventure",
         "schema_version": 5,
@@ -10499,6 +10833,11 @@
           "hooks": [
             "The miller pays 50 gp to whoever clears the well."
           ],
+          "author": "Written by Orla Finch",
+          "based_on": "Adapted from the author's 2019 zine",
+          "license_notice": "Copyright 2026 Orla Finch. Released under CC BY 4.0.",
+          "document_version": "1.2",
+          "cover": "art/cover.png",
           "town": {
             "name": "Millbrook",
             "description": "A village of forty houses beside a mill pond."
@@ -10545,6 +10884,25 @@
                 }
               ]
             }
+          ],
+          "quests": [
+            {
+              "id": "clear_the_well",
+              "name": "Clear the well",
+              "objectives": [
+                {
+                  "id": "report",
+                  "when": {
+                    "pattern": {
+                      "pattern_type": "flag_set",
+                      "key": "miller_told",
+                      "value": true
+                    }
+                  }
+                }
+              ],
+              "concludes_adventure": true
+            }
           ]
         }
       }
@@ -10552,6 +10910,9 @@
     "recorded": {
       "method": "POST",
       "path": "/v1/adventures",
+      "query": {
+        "referee": "absent"
+      },
       "body": {
         "kind": "adventure",
         "schema_version": 5,
@@ -10562,6 +10923,11 @@
           "hooks": [
             "The miller pays 50 gp to whoever clears the well."
           ],
+          "author": "Written by Orla Finch",
+          "based_on": "Adapted from the author's 2019 zine",
+          "license_notice": "Copyright 2026 Orla Finch. Released under CC BY 4.0.",
+          "document_version": "1.2",
+          "cover": "art/cover.png",
           "town": {
             "name": "Millbrook",
             "description": "A village of forty houses beside a mill pond."
@@ -10607,6 +10973,25 @@
                   ]
                 }
               ]
+            }
+          ],
+          "quests": [
+            {
+              "id": "clear_the_well",
+              "name": "Clear the well",
+              "objectives": [
+                {
+                  "id": "report",
+                  "when": {
+                    "pattern": {
+                      "pattern_type": "flag_set",
+                      "key": "miller_told",
+                      "value": true
+                    }
+                  }
+                }
+              ],
+              "concludes_adventure": true
             }
           ]
         }
@@ -10629,9 +11014,70 @@
             "name": "The Old Well"
           }
         ],
+        "size": "small",
+        "author": "Written by Orla Finch",
+        "based_on": "Adapted from the author's 2019 zine",
+        "license_notice": "Copyright 2026 Orla Finch. Released under CC BY 4.0.",
+        "document_version": "1.2",
+        "cover": "art/cover.png",
         "id": "adv_4Hgk6lWLKSPHlxCcgBZjFg",
         "builtin": false,
         "created_at": "2026-01-01T00:00:00Z",
+        "review": {
+          "referee": "absent",
+          "combat_mode": "abstract",
+          "summary": {
+            "unfinishable": 1,
+            "not_checked": 0,
+            "never_happens": 1,
+            "needs_referee": 0
+          },
+          "findings": [
+            {
+              "finding": {
+                "code": "review.quest.objective_never_completes",
+                "severity": "unfinishable",
+                "path": [
+                  "quests",
+                  0,
+                  "objectives",
+                  0
+                ],
+                "params": {
+                  "quest_id": "clear_the_well",
+                  "objective_id": "report"
+                },
+                "location": "quests[0].objectives[0]"
+              },
+              "message": "Nothing in the adventure can complete the objective report of the quest clear_the_well, which concludes the adventure."
+            },
+            {
+              "finding": {
+                "code": "review.flag.never_set",
+                "severity": "never_happens",
+                "path": [
+                  "quests",
+                  0,
+                  "objectives",
+                  0,
+                  "when",
+                  "pattern"
+                ],
+                "params": {
+                  "key": "miller_told"
+                },
+                "location": "quests[0].objectives[0].when.pattern"
+              },
+              "message": "This reads the flag miller_told, and nothing in the adventure sets it."
+            }
+          ]
+        },
+        "length": {
+          "size": "small",
+          "level_count": 1,
+          "area_count": 1,
+          "keyed_encounter_count": 1
+        },
         "unknown_fields": [],
         "unknown_field_count": 0
       }
@@ -10656,6 +11102,11 @@
         "hooks": [
           "The miller pays 50 gp to whoever clears the well."
         ],
+        "author": "Written by Orla Finch",
+        "based_on": "Adapted from the author's 2019 zine",
+        "license_notice": "Copyright 2026 Orla Finch. Released under CC BY 4.0.",
+        "document_version": "1.2",
+        "cover": "art/cover.png",
         "party": null,
         "referee_sections": [],
         "roster": [],
@@ -10751,10 +11202,138 @@
         "items": [],
         "spells": [],
         "triggers": [],
-        "quests": [],
+        "quests": [
+          {
+            "id": "clear_the_well",
+            "name": "Clear the well",
+            "activation": null,
+            "failure": null,
+            "objectives": [
+              {
+                "id": "report",
+                "name": "",
+                "when": {
+                  "pattern": {
+                    "pattern_type": "flag_set",
+                    "key": "miller_told",
+                    "value": true
+                  },
+                  "conditions": []
+                },
+                "hidden": false,
+                "reveal_when": null,
+                "narrative": null
+              }
+            ],
+            "rewards": [],
+            "completion": "all",
+            "concludes_adventure": true,
+            "narrative": null
+          }
+        ],
         "start_hour": 8,
         "dawn_hour": 6,
         "dusk_hour": 18
+      }
+    }
+  },
+  {
+    "name": "review_old_well",
+    "operation": "review_adventure",
+    "summary": "Count the problems with a player key",
+    "request": {
+      "method": "GET",
+      "path": "/v1/adventures/{upload_old_well.id}/review",
+      "query": {
+        "referee": "absent"
+      }
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/adventures/adv_4Hgk6lWLKSPHlxCcgBZjFg/review",
+      "query": {
+        "referee": "absent"
+      },
+      "status": 200,
+      "response": {
+        "referee": "absent",
+        "combat_mode": "abstract",
+        "summary": {
+          "unfinishable": 1,
+          "not_checked": 0,
+          "never_happens": 1,
+          "needs_referee": 0
+        }
+      }
+    }
+  },
+  {
+    "name": "referee_review_old_well",
+    "operation": "review_adventure",
+    "summary": "List the problems with a referee key",
+    "role": "referee",
+    "request": {
+      "method": "GET",
+      "path": "/v1/adventures/{upload_old_well.id}/review",
+      "query": {
+        "referee": "absent"
+      }
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/adventures/adv_4Hgk6lWLKSPHlxCcgBZjFg/review",
+      "query": {
+        "referee": "absent"
+      },
+      "status": 200,
+      "response": {
+        "referee": "absent",
+        "combat_mode": "abstract",
+        "summary": {
+          "unfinishable": 1,
+          "not_checked": 0,
+          "never_happens": 1,
+          "needs_referee": 0
+        },
+        "findings": [
+          {
+            "finding": {
+              "code": "review.quest.objective_never_completes",
+              "severity": "unfinishable",
+              "path": [
+                "quests",
+                0,
+                "objectives",
+                0
+              ],
+              "params": {
+                "quest_id": "clear_the_well",
+                "objective_id": "report"
+              },
+              "location": "quests[0].objectives[0]"
+            },
+            "message": "Nothing in the adventure can complete the objective report of the quest clear_the_well, which concludes the adventure."
+          },
+          {
+            "finding": {
+              "code": "review.flag.never_set",
+              "severity": "never_happens",
+              "path": [
+                "quests",
+                0,
+                "objectives",
+                0,
+                "when",
+                "pattern"
+              ],
+              "params": {
+                "key": "miller_told"
+              },
+              "location": "quests[0].objectives[0].when.pattern"
+            },
+            "message": "This reads the flag miller_told, and nothing in the adventure sets it."
+          }
+        ]
       }
     }
   },
@@ -18742,6 +19321,69 @@
     }
   },
   {
+    "name": "deleted_adventure_review",
+    "operation": "review_adventure",
+    "summary": "Review an adventure that was deleted",
+    "request": {
+      "method": "GET",
+      "path": "/v1/adventures/{upload_old_well.id}/review"
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/adventures/adv_4Hgk6lWLKSPHlxCcgBZjFg/review",
+      "status": 404,
+      "response": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "No adventure has the id 'adv_4Hgk6lWLKSPHlxCcgBZjFg'.",
+        "code": "not_found",
+        "request_id": "req_cKc56hLumz73QZJt9BqwAw",
+        "resource": "adventure",
+        "id": "adv_4Hgk6lWLKSPHlxCcgBZjFg"
+      }
+    }
+  },
+  {
+    "name": "review_unknown_referee_option",
+    "operation": "review_adventure",
+    "summary": "Send a value that `referee` doesn't accept",
+    "request": {
+      "method": "GET",
+      "path": "/v1/adventures/builtin-barrow/review",
+      "query": {
+        "referee": "none"
+      }
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/adventures/builtin-barrow/review",
+      "query": {
+        "referee": "none"
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "The request failed validation. See `errors` for each field.",
+        "code": "validation_error",
+        "request_id": "req_YNiesDXjQ7YVfyqtibJ8UQ",
+        "errors": [
+          {
+            "loc": [
+              "query",
+              "referee"
+            ],
+            "msg": "Input should be 'present' or 'absent'",
+            "type": "literal_error"
+          }
+        ],
+        "error_count": 1
+      }
+    }
+  },
+  {
     "name": "empty_party",
     "operation": "create_session",
     "summary": "Start a session with no characters",
@@ -24063,6 +24705,12 @@
             "name": "The Sunken Vault"
           }
         ],
+        "size": "small",
+        "author": "",
+        "based_on": "",
+        "license_notice": "",
+        "document_version": "",
+        "cover": "",
         "id": "adv_VojcQvpv252Ywvz6yQf-og",
         "builtin": false,
         "created_at": "2026-01-01T00:00:00Z"

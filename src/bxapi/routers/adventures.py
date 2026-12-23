@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Body, Path, Request, Response
-from osrlib.crawl.adventure import Adventure, PartySpec, UnknownField
+from osrlib.crawl.adventure import Adventure, AdventureLength, PartySpec, UnknownField, measure_adventure
 from osrlib.errors import ContentValidationError, SaveVersionError
 
 from bxapi.adventures import (
@@ -20,6 +20,7 @@ from bxapi.auth import CurrentPrincipal, RefereePrincipal
 from bxapi.db import AdventureRow, Database
 from bxapi.errors import (
     VALIDATION_ERROR,
+    ApiError,
     FieldError,
     PayloadValidationError,
     forbidden,
@@ -31,6 +32,7 @@ from bxapi.idempotency import IdempotentRoute
 from bxapi.json_body import accepts_document
 from bxapi.models import ApiModel
 from bxapi.pagination import Page, PageQuery
+from bxapi.reviews import AdventureReview, DocumentReview, ReviewQuery, run_review
 from bxapi.seeds import Seed, referee_seed
 
 __all__ = [
@@ -108,6 +110,28 @@ class AdventurePreview(ApiModel):
     """Starting town where new sessions of this adventure begin."""
     dungeons: list[DungeonInfo]
     """Dungeons in the adventure, in document order."""
+    size: Literal["small", "medium", "large"]
+    """How long the adventure is, from the number of areas in all its dungeons, as osrlib's `measure_adventure`
+    measures it: `small` for up to 23 areas, `medium` for 24 to 54, and `large` for 55 or more. Show it to players who
+    choose an adventure to fit the time they have. Info leaves out the counts behind it, because the party learns them
+    by playing."""
+    author: str
+    """One line of credit for whoever wrote or produced the adventure, up to 500 characters, or `""` when the document
+    gives none."""
+    based_on: str
+    """One line that says what the adventure is based on, up to 500 characters, or `""` when the document gives
+    none."""
+    license_notice: str
+    """License text or notice that has to travel with the adventure, or `""` when the document gives none. It can have
+    line breaks and has no length limit of its own. Show it wherever you show `author`."""
+    document_version: str
+    """The author's version of the document, such as `"1.2"` or `"2026-12-01"`, up to 500 characters in any form the
+    author likes, or `""` when the document gives none. It isn't the envelope's `schema_version` or
+    `engine_version`."""
+    cover: str
+    """File name of the cover picture, relative to the folder of the author's document, such as `"art/cover.png"`, or
+    `""` when the adventure has none. The server doesn't store or serve the picture, so your client needs its own copy
+    of the file."""
 
 
 class AdventureInfo(AdventurePreview):
@@ -125,7 +149,16 @@ class AdventureInfo(AdventurePreview):
 
 
 class UploadedAdventure(AdventureInfo):
-    """Stored adventure info along with the unknown-field warnings for the uploaded document."""
+    """Stored adventure info along with the review, length, and unknown-field warnings of the uploaded document."""
+
+    review: DocumentReview
+    """osrlib's review of the adventure, with its findings. A finding isn't a refusal: the server stores the adventure
+    whatever the review finds. The server doesn't store the review. `GET /v1/adventures/{adventure_id}/review` runs it
+    again, and returns the findings only to a `referee` key."""
+    length: AdventureLength
+    """osrlib's `AdventureLength`: the `size` that the info has, and the counts of levels, areas, and keyed encounters.
+    Show the counts only to the author and the referee. The server doesn't store them, so only this response has
+    them."""
 
     unknown_fields: list[UnknownField]
     """Fields of the document that osrlib's models don't define, as osrlib's `UnknownField`, in document order, at most
@@ -145,6 +178,12 @@ class ValidAdventure(ApiModel):
     adventure: AdventureInfo
     """Player-visible info that `POST /v1/adventures` would return, with `id` and `created_at` set to
     `null`."""
+    review: DocumentReview
+    """osrlib's review of the adventure, with its findings. A finding isn't a refusal, so a document with findings is
+    valid."""
+    length: AdventureLength
+    """osrlib's `AdventureLength`: the `size` that the info has, and the counts of levels, areas, and keyed encounters.
+    Show the counts only to the author and the referee."""
     unknown_fields: list[UnknownField]
     """Fields of the document that osrlib's models don't define, as osrlib's `UnknownField`, in document order, at most
     100. A warning isn't a refusal: osrlib ignores the field when it loads the document, so it has no effect in
@@ -204,6 +243,12 @@ def _preview(adventure: Adventure) -> AdventurePreview:
         party=adventure.party,
         town=TownInfo(name=adventure.town.name, description=adventure.town.description),
         dungeons=[DungeonInfo(id=dungeon.id, name=dungeon.name) for dungeon in adventure.dungeons],
+        size=measure_adventure(adventure).size,
+        author=adventure.author,
+        based_on=adventure.based_on,
+        license_notice=adventure.license_notice,
+        document_version=adventure.document_version,
+        cover=adventure.cover,
     )
 
 
@@ -220,8 +265,8 @@ def _stored_info(row: AdventureRow) -> AdventureInfo:
     "",
     status_code=201,
     summary="Upload an adventure",
-    response_description="Stored adventure info with its newly assigned `adv_` id and the document's unknown-field "
-    "warnings.",
+    response_description="Stored adventure info with its newly assigned `adv_` id, and the document's review, length, "
+    "and unknown-field warnings.",
     responses=problem_responses(
         {
             409: [
@@ -246,7 +291,10 @@ def _stored_info(row: AdventureRow) -> AdventureInfo:
 )
 @accepts_document
 def upload_adventure(
-    request: Request, principal: CurrentPrincipal, document: Annotated[dict[str, Any], _DOCUMENT_BODY]
+    request: Request,
+    principal: CurrentPrincipal,
+    options: ReviewQuery,
+    document: Annotated[dict[str, Any], _DOCUMENT_BODY],
 ) -> UploadedAdventure:
     """Validate an adventure document with osrlib, store it as uploaded, and return its player-safe info.
 
@@ -263,17 +311,33 @@ def upload_adventure(
     unknown fields included. The server doesn't store the warnings, so `GET /v1/adventures/{adventure_id}` and
     `GET /v1/adventures` don't return them, and the response to this request is the only place to read them.
 
+    The server also runs osrlib's review, which finds problems that don't stop an adventure from loading, such as a last
+    quest that nobody can complete or a flag that nothing sets. Send `referee` and `combat_mode` with the values of the
+    ruleset you'll play with, because they're the only options that the review reads. `review.findings` has at most 100
+    problems, the worst first, each with a `message` to show the author, and `review.summary` counts every problem.
+    `length` has the adventure's size and counts. Any role gets both, because the caller sent the document. A finding
+    never makes the server refuse the document. To run the review again later, call
+    `GET /v1/adventures/{adventure_id}/review`. The review takes about 25 milliseconds for a generated adventure of 75
+    areas. osrlib limits its search, which can take about two seconds in the worst case.
+
     Uploading the same document twice creates two independent records with distinct `adv_` ids. To replace an
     adventure, upload the new version and delete the old one with `DELETE /v1/adventures/{adventure_id}`.
     """
     payload = adventure_payload(document)
     adventure = load_adventure(payload)
     preview = _preview(adventure)
+    review = run_review(adventure, options)
     row = _db(request).insert_adventure(
         principal.client, name=adventure.name, info=preview.model_dump(mode="json"), document=document
     )
     warnings, count = unknown_fields(payload)
-    return UploadedAdventure(**dict(_stored_info(row)), unknown_fields=warnings, unknown_field_count=count)
+    return UploadedAdventure(
+        **dict(_stored_info(row)),
+        review=review,
+        length=measure_adventure(adventure),
+        unknown_fields=warnings,
+        unknown_field_count=count,
+    )
 
 
 def _refused(
@@ -299,11 +363,13 @@ def _refused(
 @router.post(
     "/validate",
     summary="Check an adventure document without storing it",
-    response_description="`valid` with the adventure's info when accepted, or the failure `code` and `detail`, and "
-    "the document's unknown-field warnings in either case.",
+    response_description="`valid` with the adventure's info, review, and length when accepted, or the failure `code` "
+    "and `detail`, and the document's unknown-field warnings in either case.",
 )
 @accepts_document
-def validate_adventure(document: Annotated[dict[str, Any], _DOCUMENT_BODY]) -> ValidAdventure | InvalidAdventure:
+def validate_adventure(
+    options: ReviewQuery, document: Annotated[dict[str, Any], _DOCUMENT_BODY]
+) -> ValidAdventure | InvalidAdventure:
     """Run every check of `POST /v1/adventures` on an adventure document without storing anything.
 
     Use this endpoint in an editor or CI pipeline before calling `POST /v1/adventures`. Always returns HTTP 200 for a
@@ -323,6 +389,16 @@ def validate_adventure(document: Annotated[dict[str, Any], _DOCUMENT_BODY]) -> V
     with warnings is accepted when it has no other problem, and a refused document can have warnings too. The lists
     are empty when the envelope is malformed or of another kind, and when `schema_version` is newer than the
     server's, because the server can't tell which fields the document should define.
+
+    An accepted document also gets osrlib's review, which finds problems that don't stop an adventure from loading, such
+    as a last quest that nobody can complete or a flag that nothing sets. Send `referee` and `combat_mode` with the
+    values of the ruleset you'll play with, because they're the only options that the review reads. `review.findings`
+    has at most 100 problems, the worst first, each with a `message` to show the author, and `review.summary` counts
+    every problem. `length` has the adventure's size and counts. Any role gets both, because the caller sent the
+    document. A finding never changes `valid`, so a CI pipeline that wants an adventure with no findings also checks
+    that `review.findings` is empty. A refused document has no `review` and no `length`. The review takes about 25
+    milliseconds for a generated adventure of 75 areas. osrlib limits its search, which can take about two seconds in
+    the worst case.
     """
     try:
         payload = adventure_payload(document)
@@ -340,7 +416,14 @@ def validate_adventure(document: Annotated[dict[str, Any], _DOCUMENT_BODY]) -> V
     except ContentValidationError as error:
         return _refused("content_invalid", error, warnings=warnings, count=count)
     info = AdventureInfo(**dict(_preview(adventure)), id=None, builtin=False, created_at=None)
-    return ValidAdventure(valid=True, adventure=info, unknown_fields=warnings, unknown_field_count=count)
+    return ValidAdventure(
+        valid=True,
+        adventure=info,
+        review=run_review(adventure, options),
+        length=measure_adventure(adventure),
+        unknown_fields=warnings,
+        unknown_field_count=count,
+    )
 
 
 @router.post(
@@ -424,8 +507,10 @@ def list_adventures(request: Request, principal: CurrentPrincipal, page: PageQue
 def get_adventure(request: Request, principal: CurrentPrincipal, adventure_id: AdventureId) -> AdventureInfo:
     """Return player-safe info for one built-in or uploaded adventure before play.
 
-    Includes `name`, `description`, `hooks`, recommended `party`, `town`, and dungeon `id` and `name` entries, while
-    omitting maps, keyed rooms, monsters, treasure, triggers, and quests. Pass `id` as `adventure_id` to
+    Includes `name`, `description`, `hooks`, recommended `party`, `town`, dungeon `id` and `name` entries, the
+    adventure's `size`, and the author's credit, license notice, version, and cover file name, while omitting maps,
+    keyed rooms, monsters, treasure, triggers, and quests. To learn whether the adventure plays with no referee, call
+    `GET /v1/adventures/{adventure_id}/review`. Pass `id` as `adventure_id` to
     `POST /v1/sessions` to start a game, or call `GET /v1/adventures/{adventure_id}/document` with a `referee` key to
     read the full document.
     """
@@ -513,6 +598,63 @@ def get_parsed_adventure(request: Request, principal: RefereePrincipal, adventur
     server's osrlib and not the version that the document's `engine_version` names.
     """
     return find_adventure(_db(request), principal.client, adventure_id)
+
+
+@router.get(
+    "/{adventure_id}/review",
+    summary="Review an adventure",
+    response_description="The number of findings of each severity, and for a referee, the findings.",
+    responses=problem_responses(
+        {
+            404: [_NOT_FOUND],
+            422: [
+                VALIDATION_ERROR,
+                "`content_invalid`: The server's osrlib refuses the stored document, which an older osrlib version "
+                "accepted. For a `referee` key, `detail` has osrlib's reason, and `errors` lists the problems when the "
+                "document's `payload` no longer fits osrlib's `Adventure` schema. For a `player` key, `detail` says "
+                "only that osrlib refuses the document, because the reason can name parts of the adventure that the "
+                "players haven't seen. Upload a fixed document with `POST /v1/adventures`, and delete this adventure.",
+            ],
+        }
+    ),
+)
+def review_adventure(
+    request: Request, principal: CurrentPrincipal, adventure_id: AdventureId, options: ReviewQuery
+) -> AdventureReview:
+    """Review a built-in or stored adventure with osrlib, and return how many problems it has of each severity.
+
+    Call it before you start a session, to warn the players about an adventure that can't be finished or that needs a
+    referee the game doesn't have. The review finds problems that don't stop an adventure from loading, such as a last
+    quest that nobody can complete, a flag that nothing sets, or text that only a referee would read. Send `referee`
+    and `combat_mode` with the values of the `ruleset` you'll pass to `POST /v1/sessions`, because they're the only
+    options that the review reads. With `referee=absent`, the adventure plays with no referee when `unfinishable`,
+    `not_checked`, and `needs_referee` are all 0 in `summary`.
+
+    Any role gets `summary`, which has only counts. A `referee` key also gets `findings`, each with osrlib's
+    `ReviewFinding` and a `message` to show the author. The response to a `player` key leaves `findings` out, because a
+    finding describes parts of the adventure that the players haven't seen. `findings` has at most 100 entries, the
+    worst first, and `summary` counts every finding. To review a document that you have, with its findings for any role,
+    call `POST /v1/adventures/validate`.
+
+    The server runs the review on each request and stores nothing. It takes about 25 milliseconds for a generated
+    adventure of 75 areas. osrlib limits its search, which can take about two seconds in the worst case. An adventure
+    that reaches the limit before osrlib can tell whether it can be finished has 1 in `not_checked`.
+    """
+    try:
+        adventure = find_adventure(_db(request), principal.client, adventure_id)
+    except ContentValidationError as error:
+        if principal.is_referee:
+            raise
+        raise ApiError(
+            422, "content_invalid", "The server's osrlib refuses the stored document of this adventure."
+        ) from error
+    review = run_review(adventure, options)
+    return AdventureReview(
+        referee=review.referee,
+        combat_mode=review.combat_mode,
+        summary=review.summary,
+        findings=review.findings if principal.is_referee else None,
+    )
 
 
 @router.delete(

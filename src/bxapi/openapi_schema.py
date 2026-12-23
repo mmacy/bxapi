@@ -381,13 +381,18 @@ An *adventure document* is osrlib's versioned JSON envelope (`kind` set to `"adv
 `schema_version`, `engine_version`, and `payload`), as produced by
 [osr-forge](https://github.com/mmacy/osr-forge), [osr-editor](https://github.com/mmacy/osr-editor),
 or osrlib. *Adventure info* is the player-safe summary shown before play: title, description,
-hooks, recommended party, town, and dungeon names, with maps, monsters, and quests omitted.
+hooks, recommended party, town, dungeon names, size, and the author's credits, with maps, monsters,
+and quests omitted. An adventure's *review* is osrlib's list of problems that don't stop it from
+loading, such as a last quest that nobody can complete.
 
 1. `GET /v1/adventures` lists built-in adventures first, followed by your client's uploads.
-2. `POST /v1/adventures/validate` checks an adventure document and returns `valid` without storing
-   anything.
-3. `POST /v1/adventures` validates and stores an adventure document, returning its `adv_` id.
-4. `POST /v1/sessions` starts a game session with the adventure's `id` as `adventure_id`.
+2. `POST /v1/adventures/validate` checks and reviews an adventure document and returns `valid`
+   without storing anything.
+3. `POST /v1/adventures` validates, reviews, and stores an adventure document, returning its `adv_`
+   id.
+4. `GET /v1/adventures/{adventure_id}/review` counts the problems of an adventure for the ruleset
+   you'll play with, and lists them for a referee.
+5. `POST /v1/sessions` starts a game session with the adventure's `id` as `adventure_id`.
 
 `GET /v1/adventures/{adventure_id}` returns one adventure's player-safe info,
 `GET /v1/adventures/{adventure_id}/document` returns the full uploaded document to a referee, and
