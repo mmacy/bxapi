@@ -13,7 +13,6 @@ from osrlib.versioning import SCHEMA_VERSION, engine_version
 from starlette.testclient import TestClient
 
 from bxapi.app import create_app
-from bxapi.commands import command_kind
 from bxapi.seeds import MAX_SEED
 from bxapi.settings import Settings
 
@@ -77,7 +76,7 @@ def available(mode: SessionMode, *, referee: bool) -> list[tuple[str, str]]:
     pairs = []
     for command_class in ALL_COMMAND_CLASSES:
         command_type = command_class.model_fields["command_type"].default
-        kind = command_kind(command_type).value
+        kind = command_class.command_kind.value
         if mode in command_class.allowed_modes and (referee or kind == "play"):
             pairs.append((command_type, kind))
     return sorted(pairs)
@@ -575,6 +574,8 @@ def test_a_player_can_map_features_and_target_individual_encounter_members(
             "cells": [[1, 0]],
             "handle": "area:",
             "trap_state": None,
+            "groups": [],
+            "groups_description": "",
         }
     ]
     [feature] = level["features"]
@@ -589,11 +590,12 @@ def test_a_player_can_map_features_and_target_individual_encounter_members(
         "guarded",
         "inspect_rejections",
         "remove_trap_rejections",
+        "uses",
         "use_label",
         "use_rejections",
     }
-    # The party can't work a cache with `use_feature`, so a cache has no label and no rejections for it.
-    assert (feature["use_label"], feature["use_rejections"]) == ("", [])
+    # The party can't work a cache with `use_feature`, so a cache offers no act.
+    assert (feature["uses"], feature["use_label"], feature["use_rejections"]) == ([], "", [])
     # osrlib 2.18.0 marks a cache that monsters the party has met still guard. The antechamber has none.
     assert feature["guarded"] is False
     member_ids = {member["id"] for member in known["party"]}

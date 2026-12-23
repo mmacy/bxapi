@@ -42,7 +42,6 @@ from osrlib.versioning import SCHEMA_VERSION, engine_version
 
 from bxapi.adventures import adventure_document
 from bxapi.app import create_app
-from bxapi.commands import command_kind
 from bxapi.session_manager import MAX_PARTY_SIZE, SessionManager, session_busy, session_unreadable
 from bxapi.settings import Settings
 
@@ -86,6 +85,7 @@ INFO_KEYS = {
     "clock",
     "schema_version",
     "engine_version",
+    "ruleset",
     "created_at",
     "updated_at",
 }
@@ -167,6 +167,7 @@ def test_a_player_cannot_choose_the_seed_or_send_a_party_document(player: TestCl
         {"character_ids": ["chr_x"], "seed": 2**53},
         {"character_ids": ["chr_x"], "ruleset": {"encumbrance": "heavy"}},
         {"character_ids": ["chr_x"], "ruleset": {"no_such_rule": True}},
+        {"character_ids": ["chr_x"], "ruleset": {"referee": "absent", "companion_control": "referee"}},
         {"character_ids": ["chr_x"], "name": ""},
     ],
 )
@@ -220,6 +221,27 @@ def test_a_ruleset_reaches_osrlib(referee: TestClient) -> None:
     house = Ruleset(ability_score_method="4d6_drop_lowest", max_hp_at_first_level=True)
     table = start(referee, ruleset=house.model_dump(mode="json"))
     assert ok(referee.get(f"/v1/sessions/{table['id']}/referee-view"))["ruleset"] == house.model_dump(mode="json")
+
+
+def test_session_info_has_the_ruleset_for_a_player(player: TestClient, referee: TestClient) -> None:
+    plain = start(referee)
+    assert plain["ruleset"] == Ruleset().model_dump(mode="json")
+    # A table with no referee needs only the one option, and osrlib fills in who controls a companion.
+    alone = Ruleset(referee="absent")
+    assert alone.companion_control == "player"
+    session = start(
+        player, ruleset={"referee": "absent"}, party_document=None, seed=None, character_ids=create_characters(player)
+    )
+    assert session["ruleset"] == alone.model_dump(mode="json")
+    url = f"/v1/sessions/{session['id']}"
+    assert ok(player.get(url))["ruleset"] == alone.model_dump(mode="json")
+    assert ok(player.patch(url, json={"name": "Alone"}))["ruleset"] == alone.model_dump(mode="json")
+    listed = {entry["id"]: entry["ruleset"]["referee"] for entry in ok(player.get("/v1/sessions"))["items"]}
+    assert listed == {plain["id"]: "present", session["id"]: "absent"}
+    # The session keeps its ruleset when it's saved and restored.
+    save = ok(player.post(f"{url}/saves", json={}), 201)
+    restored = ok(player.post(f"/v1/saves/{save['id']}/restore", json={}), 201)
+    assert restored["ruleset"] == alone.model_dump(mode="json")
 
 
 # Session info
@@ -294,7 +316,7 @@ def test_the_commands_endpoint_lists_by_mode_and_role(player: TestClient, refere
         listed = []
         for command_class in ALL_COMMAND_CLASSES:
             command_type = command_class.model_fields["command_type"].default
-            kind = command_kind(command_type).value
+            kind = command_class.command_kind.value
             if mode in command_class.allowed_modes_under(Ruleset()) and (kind == "play" or not play_only):
                 listed.append({"command_type": command_type, "kind": kind})
         return listed

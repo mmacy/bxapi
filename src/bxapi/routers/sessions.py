@@ -25,6 +25,7 @@ from osrlib.crawl.commands import (
     AnyCommand,
     BattleDeclaration,
     Command,
+    CommandKind,
     SessionMode,
     TacticalAction,
 )
@@ -39,11 +40,11 @@ from pydantic.json_schema import SkipJsonSchema
 
 from bxapi.adventures import find_adventure
 from bxapi.auth import CurrentPrincipal, Principal, RefereePrincipal
-from bxapi.commands import CommandKind, command_kind, member_for_the_referee
 from bxapi.db import Database, JsonObject, SaveRow, SessionRow
 from bxapi.errors import (
     INTERNAL_ERROR,
     VALIDATION_ERROR,
+    ApiError,
     conflict,
     forbidden,
     invalid,
@@ -186,11 +187,11 @@ _NOT_TACTICAL = (
     "`tactical`."
 )
 _PARTY_FULL = (
-    "`party_invalid`: The command adds a member (`add_member`, `offer_retainer`, `join_party`, or a "
-    "`hold_until_encounter_ends` with a `join_party`) and the party already has 20 members or more. "
+    "`party_invalid`: The command adds a member (`add_member`, `enrol_recruit`, `offer_retainer`, `join_party`, or "
+    "a `hold_until_encounter_ends` with a `join_party`) and the party already has 20 members or more. "
     "The server checks the party's size before osrlib checks the command, so a full party gets this code in any mode. "
-    "Nothing ran, and `revision` stays as it was. Dismiss a retainer with `dismiss_retainer`, or have the referee send "
-    "`remove_member`, to make room."
+    "Nothing ran, and `revision` stays as it was. To make room, dismiss a retainer with `dismiss_retainer`, take a "
+    "dead member out with `leave_behind` in town, or have the referee send `remove_member`."
 )
 
 
@@ -243,6 +244,11 @@ class SessionInfo(ApiModel):
     """osrlib save document schema version of the stored session."""
     engine_version: str
     """osrlib version string that last wrote the session."""
+    ruleset: Ruleset
+    """Optional rules the session plays under, as osrlib's `Ruleset`, with every option filled in. A session keeps
+    its ruleset for life. Read `referee` to learn whether the game has a referee: with `"absent"`, the players give
+    every member's orders and no command gets 403 `referee_member`. Read `combat_mode` to learn whether battles are
+    fought on a grid, and `companion_control` for who gives a new companion's orders."""
     created_at: str
     """UTC timestamp when the server created the session, in RFC 3339 format such as
     `"2026-11-20T22:01:05Z"`."""
@@ -300,9 +306,10 @@ class CreateSessionRequest(RequestModel):
     """Optional B/X house-rule overrides as osrlib's `Ruleset`. Any omitted field uses the standard
     1981 B/X rule as written. `combat_mode` is `"abstract"` by default. Set it to `"tactical"` to fight each
     battle in a dungeon on a grid of 5-foot squares, in `tactical` mode. `tactical_side_turns` and
-    `back_stab_engaged_foe` change only such a battle. `companion_control` is `"referee"` by
-    default. Set it to `"player"` for a game with no referee, so that a player character controls each
-    companion who joins from the adventure."""
+    `back_stab_engaged_foe` change only such a battle. Set `referee` to `"absent"` for a
+    game with no referee, in which the players give every member's orders. It also sets
+    `companion_control` to `"player"`. In a game with a referee, `companion_control` is `"referee"` by
+    default, and `"player"` gives each companion who joins from the adventure to a player character."""
     seed: Seed | None = None
     """Referee only. Master random seed (0 to 2^53 - 1) for every roll in the session. Omit to let
     the server draw a random seed. Never returned outside a referee save document."""
@@ -482,6 +489,7 @@ def session_info(row: SessionRow) -> SessionInfo:
         clock=Clock.from_rounds(row.clock_rounds),
         schema_version=row.schema_version,
         engine_version=row.engine_version,
+        ruleset=Ruleset.model_validate(row.ruleset),
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -591,15 +599,20 @@ def _require_mode(game: GameSession, mode: SessionMode) -> None:
         )
 
 
+def _referee_command(command: Command) -> ApiError:
+    """Build the 403 for a player who sends a command that only a referee may send."""
+    command_type = command.command_type
+    return forbidden(
+        "referee_command",
+        f"Only an API key with the referee role can send {command_type!r}.",
+        command_type=command_type,
+    )
+
+
 def _require_sender(command: Command, principal: Principal) -> None:
     """Raise the 403 for a player who sends a referee command, or a play command with a `source`."""
-    command_type = command.command_type
-    if command_kind(command_type) is CommandKind.REFEREE and not principal.is_referee:
-        raise forbidden(
-            "referee_command",
-            f"Only an API key with the referee role can send {command_type!r}.",
-            command_type=command_type,
-        )
+    if command.command_kind is CommandKind.REFEREE and not principal.is_referee:
+        raise _referee_command(command)
     if command.source is not None and not principal.is_referee:
         raise forbidden("referee_required", "Only an API key with the referee role can set a command's source.")
 
@@ -607,15 +620,27 @@ def _require_sender(command: Command, principal: Principal) -> None:
 def _require_order(principal: Principal, command: Command) -> Callable[[GameSession], None]:
     """Return the check that raises the 403 for a player who orders a member whose orders only the referee gives.
 
-    The check reads who controls each member, so the session manager calls it under the session's lock.
+    osrlib's `GameSession.command_permission` decides. The player role stands for all the players at once, so the
+    server asks only whether some player may send the command, and never which one. The check reads who controls each
+    member, so the session manager calls it under the session's lock.
     """
 
     def require(game: GameSession) -> None:
-        member_id = None if principal.is_referee else member_for_the_referee(game, command)
-        if member_id is not None:
-            raise forbidden(
-                "referee_member", f"Only an API key with the referee role can order {member_id!r}.", member_id=member_id
-            )
+        if principal.is_referee:
+            return
+        permission = game.command_permission(command)
+        if permission.allowed:
+            return
+        refused = [rejection for rejection in permission.rejections if "character" in rejection.params]
+        if not refused:
+            raise _referee_command(command)
+        member_id = refused[0].params["character"]
+        raise forbidden(
+            "referee_member",
+            f"Only an API key with the referee role can order {member_id!r}.",
+            member_id=member_id,
+            rejections=[rejection.model_dump(mode="json") for rejection in refused],
+        )
 
     return require
 
@@ -833,7 +858,7 @@ def list_session_commands(request: Request, principal: CurrentPrincipal, session
         choices = []
         for command_class in ALL_COMMAND_CLASSES:
             command_type = command_class.model_fields["command_type"].default
-            kind = command_kind(command_type)
+            kind = command_class.command_kind
             in_mode = game.mode in command_class.allowed_modes_under(game.ruleset)
             if in_mode and (principal.is_referee or kind is CommandKind.PLAY):
                 choices.append(CommandChoice(command_type=command_type, kind=kind))
@@ -892,7 +917,16 @@ def send_command(
 
     - **Town purchases (`purchase_equipment`):** Pass a party member's `party[i].id` (such as `"character-0001"`) as
       `character_id` and repeat equipment `id` values in `item_ids` once per purchase lot (unlike `purchases` on
-      `POST /v1/characters`, which takes `{item_id, quantity}` objects).
+      `POST /v1/characters`, which takes `{item_id, quantity}` objects). The buyer's purse pays first, and then the
+      other purses in marching order, the dead included. A companion the referee controls pays nothing. The view's
+      `town_healing_funds_gp` is the most the party can pay for equipment too, and a higher price gets
+      `items.purchase.insufficient_funds`. The `item_acquired` event has `payers` and `payments_gp`.
+    - **Town services:** A town can lack a shop, a treasure buyer, a money changer, a temple, or a hiring hall. The
+      view's `town_service_kinds` lists the ones it has, and a command that needs another gets
+      `town.service.not_offered`. `town_service` in `GET /v1/rules/commands` is the kind that each command needs.
+    - **Selling treasure (`sell_treasure`):** Pass the instance ids of gems and jewellery in `item_ids`. The view's
+      `town_sell_rejections` has the reasons a piece can't be sold, such as `town.sell.still_needed` for one the
+      adventure still needs. One refused piece refuses the whole sale, so leave those pieces out.
     - **Temple services (`purchase_healing`):** Pass `character_id` and a `service` from `town_healing_prices`.
       Leave `caster_level` out for the lowest level that can perform the service, which
       `town_healing_caster_levels` gives. Leave `spell_mode` out for the service's first usage, or set it to a usage
@@ -988,22 +1022,37 @@ def send_command(
       tool reads the same handle from `feature_handles` in the referee view. osrlib also accepts the feature's
       authored ID from the adventure document, a legacy form, and resolves either form only among the features at
       the party's location.
-    - **Working a feature (`use_feature`):** A feature in the player view's `explored[i].features` whose `use_label`
-      isn't empty is one the party can work, such as a lever. Show `use_label` on the control and pass the
-      feature's `id` as `feature_id`. The command names no member, because the party acts together. The feature's
-      `use_rejections` has the rejections the command would get now, and in `exploring` mode an empty list means
-      the session accepts it. osrlib refuses a feature the party can't reach from where it stands with
-      `exploration.feature.unknown`, a cache or another feature with no use with `exploration.feature.not_usable`,
-      a party in which no living member can act with `exploration.feature.nobody_able_to_act`, and a use whose
-      gate the party doesn't meet with `exploration.feature.gate_refused`, whose `refusal` param has the author's
-      text when the author wrote one. The outcome has a `feature_used` event with the feature's handle in
-      `feature_handle`, then the events of the turns the use takes. The adventure's triggers decide what the
-      feature does, and their events follow.
-    - **Talking to monsters (`parley`):** A `parley` that rolls a reaction has a `parley_answered` event with the
-      `stance` after the roll and whether it `changed`, and a `stance_changed` event follows when it did. An
-      adventure's triggers can react to the answer, such as by ending the encounter when the monsters are
-      friendly, so read `mode` in the returned view. A `parley` in an encounter whose stance the author fixed has
-      a `parley_unanswered` event instead.
+    - **Working a feature (`use_feature`):** Each entry in a feature's `uses` is an act the party can choose, such as
+      pulling a lever or paying a ferryman. Show its `label` and `price` on a control, and send the feature's `id` as
+      `feature_id` and the act's `id`, a handle that starts with `use:`, as `use_id`. Map features are in the player
+      view's `explored[i].features`, for `exploring` and `encounter` mode, and the town's are in `town_features`, for
+      `town` mode. Set `character_id` to choose who acts, or leave it out for the first living member who can. An
+      act's `rejections` has the rejections of a command with no `character_id`, and `member_rejections` has them for
+      each member. osrlib refuses a feature the party can't reach from where it stands with
+      `exploration.feature.unknown`, a feature that offers no act with `exploration.feature.not_usable`, a missing
+      `use_id` when there are several acts with `exploration.feature.use_required`, an act that isn't on offer with
+      `exploration.feature.use_unknown`, an act in front of monsters who aren't calm with
+      `exploration.feature.not_calm`, a party in which no living member can act with
+      `exploration.feature.nobody_able_to_act`, a gate the party doesn't meet with
+      `exploration.feature.gate_refused`, and a price it can't pay with `exploration.feature.cannot_pay`. The last two
+      have the author's text in the `refusal` param when the author wrote one. The outcome has an `items_removed`
+      event for each member who pays, a `feature_used` event with `feature_handle` and `use_handle`, then the events of
+      the time the act takes. The adventure's triggers decide what the act does, and their events follow.
+    - **Talking to monsters (`parley`):** A `parley` moves the monsters' stance at most one step toward the reaction
+      roll, and never below `"uncertain"`, so the party can send it again to move the stance further. The outcome has
+      a `parley_answered` event with the `stance` after the parley and whether it `changed`, and a `stance_changed`
+      event follows when it did. An adventure's triggers can react to the answer, such as by ending the encounter when
+      the monsters are friendly, so read `mode` in the returned view. A `parley` during a pursuit gets
+      `encounter.parley.mid_pursuit`.
+    - **Calm monsters (`part_ways`, `approach`):** While `encounter.stance` is `"indifferent"` or `"friendly"` and
+      there's no battle or pursuit, `part_ways` ends the encounter and leaves the party where it is. Any other stance
+      gets `encounter.part_ways.not_calm`. Monsters of a keyed area stay there and stay calm, and the view lists them
+      in the area's `groups` while the party stands in it. `approach` opens the encounter with them again, and gets
+      `encounter.approach.no_calm_group` when there are none.
+    - **Pursuits (`wait`):** A `wait` during a pursuit runs one round of it. Set `until_pursuit_ends` to `true` to run
+      rounds until the pursuit ends or a round changes the chase. The party then gives up the chance to drop food or
+      treasure between rounds. When `encounter.pursuit_gap_feet` is still set afterward, the pursuit goes on. With no
+      pursuit, the command gets `encounter.wait.no_pursuit`.
     - **Waking a sleeper (`wake_member`):** Pass the member who acts as `character_id` and the sleeper as
       `target_id`. The player view's `wake_member_rejections`, keyed by the sleeper and then by the waker, gives the
       rejections each pair would get. Only a sleep from a *sleep* spell ends this way, and another sleep, such as a
@@ -1038,6 +1087,12 @@ def send_command(
       `turn_undead`, `wake_member`, and `ready_item`. A thief weakened by *raise dead* or a referee's `weakened` gets
       `session.command.member_weakened` from `pick_lock`, `inspect_treasure`, and `remove_treasure_trap`. The player
       view's rejection maps give the same answers.
+    - **Long rests (`rest`):** With `kind` `"day"`, set `days` from 1 to 28 to rest that many days in one command.
+      `days` above 1 with another `kind` gets 422 `validation_error`. The rest stops early for an encounter, a death,
+      another change to the party's situation, or food or water that won't last the next day. When `days` is above 1, a
+      `rest_ended` event gives the `reason`, the full `days` rested, and `days_asked`, unless the session ended. The
+      view's `rests` says what each kind of rest would do. osrlib sends `conclude_rest` itself to close a long rest, so
+      a client never needs it.
     - **Daily provisions:** Any command that passes time, such as `rest` or `advance_time`, feeds and waters the
       party at the start of each new day, with a `provisions` event for each living member who isn't petrified, food
       then water, in marching order. The events for a companion the referee controls go only to a referee. The party
@@ -1061,39 +1116,56 @@ def send_command(
       pays what each retainer is owed and an optional bonus from `bonuses`. A retainer's pay is in `party[i].retainer`,
       whose `loyalty_bonus_cp` is the smallest bonus that makes them more loyal, or `null` when no bonus would.
       `dismiss_retainer` lets one go in town. When a player's character dies, `promote_retainer` makes one of that
-      character's retainers a player character.
+      character's retainers a player character. While no player character stands, it accepts any retainer or companion
+      who does. `promote_rejections` in the view answers for each member.
+    - **Replacing a fallen member (`roll_recruit`, `enrol_recruit`, `leave_behind`):** In town, `roll_recruit` spends a
+      day and rolls ability scores for a new player character, who waits in the view's `town_recruit`. A second
+      `roll_recruit` replaces the one who waits. `enrol_recruit` takes a `name`, a `class_id`, an `alignment`, and the
+      choices `town_recruit` lists for the class, and adds the character at the back of the marching order with gold
+      and no gear. `leave_behind` takes a dead or petrified member, or a living player character who retires, out of
+      the party with everything they carry, so take what the party wants first. An item the adventure still needs
+      stays with the party. `town_roll_recruit_rejections`, `town_enrol_recruit_rejections`, and
+      `town_leave_behind_rejections` answer ahead of time. An `enrol_recruit` for a party that already has
+      `max_party_size` members gets 422 `party_invalid`.
     - **A normal human's class (`choose_class`):** A `normal_human` who has gained experience becomes a 1st-level
       cleric, fighter, magic-user, or thief. Read `class_choice_rejections` for the classes the session accepts. Send
       one first-level spell id in `spell_ids` for a magic-user, and none for the others.
-    - **Members the referee controls:** The referee gives the orders of each member in the view's `companions`, and of
-      a member in `party` whose `controller_id` is `null`. A player's command that orders one gets 403
-      `referee_member`. A command the party carries out together, such as `move_party`, doesn't order any one member,
-      and neither does naming the member as a target or a recipient. `resolve_battle_round` needs a declaration from
-      every member in `encounter.declarers`, so when one of them is such a companion, a `referee` key sends the round
-      with everyone's declarations. On a grid, send `end_tactical_turn` with the `character_id` of each member you
-      order, because without one it orders every member who can act. A game with no referee sets the ruleset's
-      `companion_control` to `"player"` when it starts, so that a player character controls each companion who joins. A
-      player may order a deserting retainer while an encounter is open, and the session accepts only what lets them
-      flee.
+    - **Members the referee controls:** A player may order a member in `party` whose `ordered_by` isn't `null`. The
+      referee gives the orders of the others and of each member in `companions`. A player's command that orders one
+      gets 403 `referee_member`, whose `rejections` has osrlib's reason for each such member. A command the party
+      carries out together, such as `move_party`, doesn't order any one member, and neither does naming the member as a
+      target or a recipient. `order_fields` in `GET /v1/rules/commands` lists the fields that name the members a
+      command orders. `resolve_battle_round` needs a declaration from every member in `encounter.declarers`, so when
+      one of them is such a companion, a `referee` key sends the round with everyone's declarations. On a grid, send
+      `end_tactical_turn` with the `character_id` of each member you order, because without one it orders every member
+      who can act. The referee also orders a deserting retainer, but any player may send the deserter's own entry in a
+      `resolve_battle_round` or a `declare_tactical_round`, and an `end_tactical_turn` for them, so that the round can
+      close. A game whose ruleset sets `referee` to `"absent"` has no members like these.
+    - **Hazards (`apply_hazard`, `lift_modifier`):** These referee commands strike the members in `character_ids` with a
+      saving throw, damage, a condition, or a lasting modifier, and remove a lasting modifier by its `modifier_id`. The
+      players see the modifier in the member's `effects`, under an opaque `modifier_handle`.
     - **Referee dice (`grant_coins`, `damage_member`, `heal_member`):** Send a fixed `coins` or `amount`, or a dice
       expression in `coins_dice` (with a `denomination`) or `amount_dice`, and exactly one of the two. A command
       with both or neither gets 422 `validation_error`. The dice form's outcome starts with a `dice_rolled` event
       that has referee visibility. `heal_member`'s `healing_source` is `"magical"`, the default, or `"natural"`.
       `advance_time` takes the same choice between `n` and `n_dice`, a dice expression such as `"1d4"` for the
-      number of `unit`s, with the same 422, and its `dice_rolled` event comes first. Dice the command can't use get
+      number of `unit`s, with the same 422, and its `dice_rolled` event comes first. `roll_flag` rolls its `expression`
+      and stores the total, at most 1,000,000, in the flag `key`. Dice the command can't use get
       a 422 `validation_error` whose entry in `errors` has the `type` `dice_invalid` or `dice_out_of_range`, and a
       `loc` that ends in the field's name.
 
     When osrlib refuses a command under the B/X rules, this operation still returns HTTP 200 with `accepted` set to
     `false` and rule `rejections`, leaving the session and `revision` unchanged. When accepted, the server persists
     the updated state before responding, increments `revision` by 1, and returns the command's events followed by any
-    triggered quest or area events (filtered by `visibility`, which defaults to `player`).
+    triggered quest or area events (filtered by `visibility`, which defaults to `player`). `revision` goes up by 1 for a
+    rest of several days too, although osrlib logs each day as a command of its own.
 
     With `player` visibility, each event is osrlib's player copy of the event (from `player_copy`), and `messages` is
     built from the copies. The copy blanks each field that can contain an id the adventure's author wrote or a value
     that would tell the players what the view hides, such as a defeated monster's `template_id` and `xp` or a trap's
     `trap_ref`. Read the opaque handles and ids beside them instead: `area_handle` and `feature_id` on a `trap`
-    event, `finds` on a `search_completed` event, and `family_id` and `group_id` on a `monster_defeated` event. With
+    event, `feature_handle` and `use_handle` on a `feature_used` event, `modifier_handle` on a `lasting_modifier` event,
+    `finds` on a `search_completed` event, and `family_id` and `group_id` on a `monster_defeated` event. With
     `referee` visibility, every event is as osrlib emitted it.
 
     An event about a monster group, such as `group_moved`, has the group's label and count after the event (`label`,
@@ -1630,7 +1702,10 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       players get a `light` event at `exploration.light.dawn` or `exploration.light.dusk` when the hour passes one
       there.
     - `effects`: each member's effects. A light from a carried item has `light_source` (`"torch"`, `"lantern"`, or
-      `"sword"`), and a torch's `in_hand` is `true` when a battle `attack` that names no weapon swings it.
+      `"sword"`), and a torch's `in_hand` is `true` when a battle `attack` that names no weapon swings it. An effect
+      whose `kind` is `"lasting_modifier"` is a curse or a blessing that the adventure or the referee laid on the
+      member, with a `label` to show, its `modifiers`, and an opaque `modifier_handle`. The member's `thac0`, `saves`,
+      and `armour_class` don't include it.
     - `location`: `kind` is `"town"` in town, or `"dungeon"` with `dungeon_id`, `level_number`, `[x, y]` `position`,
       and `facing`.
     - `party`: party members in marching order, with in-session `id` (such as `"character-0001"`, passed as
@@ -1643,8 +1718,9 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       with `items.curse.stuck`. An ammunition entry's `template.fired_by` lists the weapons that fire it, and an
       enchanted stack shows `base_item_id` and `fired_by` before the party identifies it.
     - `party`, for a game with retainers or companions: a member's `kind` is `"player_character"`, `"retainer"`, or
-      `"companion"`, and `controller_id` is the player character whose player gives the member's orders, or `null` when
-      the referee does. `retainer` has a retainer's terms, what they're owed, and whether they're `deserting`.
+      `"companion"`. `ordered_by` is the player character whose player may give the member's orders, or `null` when only
+      the referee may. `controller_id` is the player character who controls the member. `retainer` has a retainer's
+      terms, what they're owed, and whether they're `deserting`.
       `retainer_limit` and `reputation` describe a member as an employer.
     - `companions` and `marching_order`: `companions` lists each companion the referee controls as osrlib's
       `CompanionView`, with only what the party can observe: name, apparent class, weapons in hand, armour and shield
@@ -1653,7 +1729,18 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
     - `town_applicants`, `town_seek_retainers_rejections`, `town_retainer_search_fee_gp`, `town_offer_rejections`, and
       `town_hiring_ill_will`: what a hiring screen in town needs. `town_settle_rejections`, `town_settle_funds_cp`,
       `town_enter_dungeon_rejections`, `town_dismiss_rejections`, and `promote_rejections` answer for paying,
-      dismissing, and promoting retainers, and `class_choice_rejections` for a normal human's class.
+      dismissing, and promoting members, and `class_choice_rejections` for a normal human's class. `promote_rejections`
+      has an entry for every member in `marching_order`.
+    - `town_recruit`: the player character who waits after a `roll_recruit`, with the ability scores and what each
+      class asks for, or `null`. `town_roll_recruit_rejections`, `town_enrol_recruit_rejections`, and
+      `town_leave_behind_rejections` answer for `roll_recruit`, `enrol_recruit`, and `leave_behind`.
+    - `town_features`: the people and places in town that the party can do something with, in the form of a feature in
+      `explored`. The view has them in every mode, and `use_feature` accepts them in `town` mode.
+    - `town_offered_services` and `town_service_kinds`: the places the author listed, each with its `kind`, `name`, and
+      `description`, and the kinds of service the town has. When the author listed none, the first is empty and the
+      second has every kind. `town_services` is the author's free text and affects no command.
+    - `town_sell_rejections`: in town, why `sell_treasure` would refuse each gem or piece of jewellery, keyed by its
+      instance ID.
     - `dungeons`: IDs and names of dungeons the party has entered. `can_travel_to_town` states whether
       `travel_to_town` is currently usable from the party's position. It's `false` for a party that can't walk,
       such as an overloaded one, and `exploration.move.cannot_move` refuses the step, the stairs, the trip, and
@@ -1668,9 +1755,13 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       `door_held` and `door_wizard_locked` are `true` while a *hold portal* or a *wizard lock* that the party knows
       of is on it. A cache's `guarded` is `true` while monsters that the party has met in its area guard it.
       Feature cache contents, hidden caches and transitions that the party hasn't found, and destinations that the
-      party hasn't learned stay omitted. A feature's `use_label` is the text for the control that works it, such
-      as `"Pull the lever"`, and it's empty for a feature the party can't work. Its `use_rejections` has the
-      rejections a `use_feature` with the feature's `id` would get now, and is empty outside `exploring` mode. An
+      party hasn't learned stay omitted. A feature's `uses` lists the acts the party can choose with `use_feature`.
+      Each has an opaque `use:` handle in `id`, a `label` such as `"Pull the lever"`, a `price` or `null`, the
+      `rejections` the command would get now, and `member_rejections` for each member who could act. The rejections
+      are empty in `town`, `battle`, and `tactical` mode, where the command can't work the feature. `use_label` and
+      `use_rejections` repeat the act of a feature with exactly one, and are empty for a feature with several. An
+      area's `groups` lists the calm monsters that the party left there, to offer an `approach`, and
+      `groups_description` is their text. Both are empty for every area but the one the party stands in. An
       area's and a feature's `description` and the view's `town_description` have the text that is current when
       the server builds the view. An adventure can give each one other text for a state of the game, and a cache
       other text once the party has emptied it, so show the text of the latest view.
@@ -1701,7 +1792,8 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
     - `encounter.tactical`: osrlib's `TacticalView` of a battle on a grid, and `null` in every other mode. It has
       the battlefield as the party knows it, each member and each monster on the field that isn't invisible with
       its `square` and `facing`, the `bodies` of the fallen, `round_open`, the members who can act now in `acting`,
-      and each member's `movement_left` in movement points.
+      and each member's `movement_left` in movement points. `session_played` lists the confused members whose turns
+      the session plays this round.
       A square is 5 feet across and is an `[x, y]` pair, where `x` grows to the east and `y` to the south. When the
       session builds the field from the map, the squares are numbered on the dungeon level, two to a 10-foot cell,
       `seen` lists the squares the party sees, and `width`, `height`, and `origin` are `null`. `seen` has the
@@ -1791,9 +1883,11 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       `pursuing` is `true` while it chases the party. A group that stops pursuing, such as one that fell more than
       120' behind, stays in `groups` with `pursuing` set to `false` and a `distance_feet` that grows as the party
       flees. Your client decides from `pursuing` and `distance_feet` whether to show such a group. A keyed area's
-      encounter opens when the party walks into the area, not on a step inside it, and a return visit meets the
-      survivors. A party that evades or escapes a keyed area's monsters goes back to the cell it entered the area
-      from, and a `party_moved` event is the last event of that command.
+      encounter opens when the party walks into the area, not on a step inside it. On a return visit, survivors the
+      party left hostile meet it hostile, and calm ones open no encounter. `description` is the author's text for what
+      the creatures are doing. A party that evades or escapes a keyed area's monsters goes back to the cell it entered
+      the area from, and a `party_moved` event is the last event of that command. `evade_returns_to` has that cell, or
+      `null` when the party would stay where it is.
     - `journal` and `quests`: discovered journal entries, and active and failed quests. A quest's `status` is
       `"active"`, or `"failed"` once the party can no longer complete it, so show the two apart. A completed quest
       leaves the list. Each journal entry has a `speaker`, the attribution the author wrote, or `null`, and a quest's
@@ -1808,9 +1902,12 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       of them carries one. `supplies` leaves out what a companion the referee controls carries, but counts the
       companion among the members who eat and drink. So the party's food can last longer than `food_days` says, and a
       companion's waterskin can water members whom `water_short_ids` names.
+    - `rests`: what each `kind` of `rest` would do if the party took it now: how long it lasts, the hour it ends,
+      whether it counts as sleep, whom it heals, and whether monsters can interrupt it. It's empty when the party
+      can't rest. The hour at any `clock_rounds` is `(start_hour + clock_rounds // 360) % 24`.
     - `town_healing_prices`: gold-piece prices for temple services accepted by `purchase_healing`.
-      `town_healing_funds_gp` is the whole gold pieces the party can pay toward a fee, so a service is affordable
-      when its price is at most that number.
+      `town_healing_funds_gp` is the whole gold pieces the party can pay toward a fee or for equipment, so a service
+      is affordable when its price is at most that number.
     - `town_healing_rejections` and `town_healing_caster_levels`: in `town` mode, for each member ID and then each
       temple service, the rejections `purchase_healing` without `caster_level` or `spell_mode` would get, leaving the
       fee out, and the lowest cleric level that can perform each service the member can receive. An empty list means
@@ -1953,13 +2050,16 @@ def get_referee_view(request: Request, principal: RefereePrincipal, session_id: 
     Acquires the session lock to return a consistent snapshot containing the full embedded adventure (`adventure`,
     with the `referee_notes`, `referee_sections`, and `roster` that the player view leaves out), all spawned
     monsters with hit points and group `monster_ids`, active effects, trigger flags, `command_log`, and `event_log`.
+    `command_log` has the one-day rests and one-round waits that a long `rest` or `wait` is made of, and the
+    `conclude_rest` that closes a long rest, rather than the command you sent.
     `flag_rounds` has the round of each flag's most recent write, from which an adventure's `time_elapsed` trigger
     that names the flag counts its turns.
     The view omits the master seed, RNG state, and secret feature-handle key. `feature_handles` maps each feature to
-    the `feature:` ID the player view shows for it, keyed `"{dungeon}:{level}:{feature id}"` for an authored feature
-    and by cache ID for a generated cache. Use the view to power a referee dashboard or choose referee commands for
-    `POST /v1/sessions/{session_id}/commands`. To create a restorable snapshot or export the master seed and
-    feature-handle key, call `POST /v1/sessions/{session_id}/saves` and `GET /v1/saves/{save_id}/document` instead.
+    the `feature:` ID the player view shows for it, keyed `"{dungeon}:{level}:{feature id}"` for an authored feature,
+    `"town:{feature id}"` for a feature of the town, and by cache ID for a generated cache. Use the view to power a
+    referee dashboard or choose referee commands for `POST /v1/sessions/{session_id}/commands`. To create a restorable
+    snapshot or export the master seed and feature-handle key, call `POST /v1/sessions/{session_id}/saves` and `GET
+    /v1/saves/{save_id}/document` instead.
 
     `clear_member_condition_rejections` gives, for each member and each condition the member has that a referee can
     set, the rejections a `clear_member_condition` would get. An empty list means the clear ends the referee's

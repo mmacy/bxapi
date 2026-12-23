@@ -18,7 +18,7 @@ from osrlib.core.retainers import RetainerTables
 from osrlib.core.spells import SpellTemplate
 from osrlib.core.tables import CombatTables, EncounterTable, EncounterTables
 from osrlib.core.treasure import TreasureTables
-from osrlib.crawl.commands import SessionMode
+from osrlib.crawl.commands import CommandKind, SessionMode
 from osrlib.data import (
     Language,
     load_ability_tables,
@@ -35,7 +35,6 @@ from osrlib.data import (
     load_treasure_tables,
 )
 
-from bxapi.commands import CommandKind
 from bxapi.errors import not_found, problem_responses
 from bxapi.licensing import LINKS_LICENSE
 from bxapi.models import ApiModel

@@ -191,7 +191,7 @@ class Problem(BaseModel):
     - `not_found` adds `resource` and `id`.
     - `revision_conflict` and `session_busy` add `revision`.
     - `referee_command` adds `command_type`.
-    - `referee_member` adds `member_id`.
+    - `referee_member` adds `member_id` and `rejections`.
     - `character_invalid` adds `rejections` when osrlib reports them. Otherwise it adds `field`
       and `id`, plus `index` when `field` is a list.
     - `storage_full` adds `used_bytes` and `max_bytes`.
@@ -244,7 +244,10 @@ class Problem(BaseModel):
     """Present on `storage_full`: maximum bytes of documents the server stores for one client."""
     rejections: list[Rejection] | SkipJsonSchema[None] = left_out_when_none()
     """Present on `character_invalid` when osrlib reports rule violations: osrlib `Rejection`
-    entries, each with `code` and `params`."""
+    entries, each with `code` and `params`. Present on `referee_member`: one osrlib `Rejection` for each member the
+    command orders whom no player may order, with the member's id in `params.character`. Its `code` is
+    `party.control.referee_controls` for a member the referee controls, or `party.control.deserting` for a deserting
+    retainer."""
 
     @field_validator("detail")
     @classmethod

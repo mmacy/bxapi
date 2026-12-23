@@ -48,7 +48,14 @@ def test_the_count_follows_every_insert_update_and_delete() -> None:
 
     first, second = ENVELOPE | {"log": []}, ENVELOPE | {"log": ["moved"] * 40}
     session = db.insert_session(
-        ME, name="Game", adventure_id=None, adventure_name="Barrow", mode="town", clock_rounds=0, document=first
+        ME,
+        name="Game",
+        adventure_id=None,
+        adventure_name="Barrow",
+        mode="town",
+        clock_rounds=0,
+        ruleset={},
+        document=first,
     )
     expected += _size(first)
     assert db.get_usage(ME) == expected
@@ -120,7 +127,7 @@ def test_a_database_file_keeps_the_count_and_has_the_new_layout(tmp_path: Path) 
     assert again.get_usage(ME) == len(b'{"str":12}')
     again.close()
     connection = sqlite3.connect(path)
-    assert connection.execute("PRAGMA user_version").fetchone()[0] == LAYOUT_VERSION == 4
+    assert connection.execute("PRAGMA user_version").fetchone()[0] == LAYOUT_VERSION == 5
     triggers = connection.execute("SELECT count(*) FROM sqlite_schema WHERE type = 'trigger'").fetchone()[0]
     connection.close()
     assert triggers == 18
@@ -141,7 +148,7 @@ def test_a_database_with_a_limit_refuses_each_write_at_the_limit() -> None:
         lambda: db.insert_ability_roll(ME, scores={}, seed=1, ability_score_method="3d6"),
         lambda: db.insert_character(ME, name="B", class_id="fighter", level=1, max_hp=8, document={}),
         lambda: db.insert_adventure(ME, name="B", info={}, document={}),
-        lambda: db.insert_session(ME, name="G", document=dict(ENVELOPE), **session_fields),
+        lambda: db.insert_session(ME, name="G", ruleset={}, document=dict(ENVELOPE), **session_fields),
         lambda: db.insert_save(ME, session_id=None, label=None, document={}, **session_fields),
         lambda: db.claim_idempotency_key(ME, "new", "f", now=1000, retention_seconds=100),
     ]
@@ -162,7 +169,14 @@ def test_a_full_client_cannot_use_an_ability_roll_or_write_a_session() -> None:
     db = Database(":memory:", max_client_bytes=150)
     roll = db.insert_ability_roll(ME, scores={"str": 12}, seed=7, ability_score_method="3d6")
     session = db.insert_session(
-        ME, name="G", adventure_id=None, adventure_name="B", mode="town", clock_rounds=0, document=ENVELOPE | {"x": ""}
+        ME,
+        name="G",
+        adventure_id=None,
+        adventure_name="B",
+        mode="town",
+        clock_rounds=0,
+        ruleset={},
+        document=ENVELOPE | {"x": ""},
     )
     filler = db.insert_character(ME, name="F", class_id="fighter", level=1, max_hp=8, document={"x": "y" * 200})
     fields: dict[str, Any] = {"name": "Hild", "class_id": "fighter", "level": 1, "max_hp": 8, "document": {}}

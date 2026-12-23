@@ -308,8 +308,17 @@ def test_a_player_works_a_feature_and_a_trigger_gives_the_act_its_effect(
     lever = feature_in(before, "lever")
     assert lever["id"].startswith("feature:") and lever["kind"] == "custom"
     assert (lever["use_label"], lever["use_rejections"], lever["description"]) == (LEVER_LABEL, [], LEVER_TEXT)
+    [pull] = lever["uses"]
+    assert pull["id"].startswith("use:")
+    assert pull == {
+        "id": pull["id"],
+        "label": LEVER_LABEL,
+        "price": None,
+        "rejections": [],
+        "member_rejections": {member: [] for member in play.members},
+    }
     millstone = feature_in(before, "millstone")
-    assert (millstone["use_label"], millstone["use_rejections"]) == ("", [])
+    assert (millstone["uses"], millstone["use_label"], millstone["use_rejections"]) == ([], "", [])
     # The party works a lever and takes nothing from it, so the view doesn't list it with the caches.
     assert before["features_here"] == []
 
@@ -322,6 +331,9 @@ def test_a_player_works_a_feature_and_a_trigger_gives_the_act_its_effect(
         "visibility": "player",
         "feature_id": "",
         "feature_handle": lever["id"],
+        "use_id": "",
+        "use_handle": pull["id"],
+        "character_id": play.members[0],
         "dungeon_id": "mill",
         "level_number": 1,
         "area_id": "wheelhouse",
@@ -378,11 +390,20 @@ def test_the_view_gives_the_rejection_a_use_would_get(player: TestClient, refere
         play.refuse({"command_type": "use_feature", "feature_id": authored}, "exploration.feature.unknown")
     play.refuse({"command_type": "use_feature", "feature_id": "strongbox"}, "exploration.feature.not_usable")
 
-    # Outside the exploring mode, the view still has each label and gives no rejections, and the session refuses
-    # the command for its mode.
+    # In an encounter, the party can work the features where it stands, and the lever and the winch are elsewhere.
     play.play(EAST)
     view = play.view()
     assert view["mode"] == "encounter"
+    for name in ("lever", "winch"):
+        out_of_reach = [{"code": "exploration.feature.unknown", "params": {"feature": feature_in(view, name)["id"]}}]
+        assert feature_in(view, name)["use_rejections"] == out_of_reach
+        assert refused(play, name) == out_of_reach
+
+    # In a battle, the view still has each label and gives no rejections, and the session refuses the command for its
+    # mode.
+    play.play({"command_type": "engage_battle"})
+    view = play.view()
+    assert view["mode"] == "battle"
     for name in ("lever", "winch"):
         assert feature_in(view, name)["use_rejections"] == []
         assert rejection_codes({"rejections": refused(play, name)}) == ["session.command.wrong_mode"]

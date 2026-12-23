@@ -42,7 +42,8 @@ _PROBLEM_MEMBERS = "\n".join(
         "| `revision_conflict` and `session_busy` | `revision`: the session's current revision. |",
         "| `referee_command` | `command_type`: the `command_type` of the referee command a player sent. |",
         "| `referee_member` | `member_id`: the first party member the player's command orders whose orders only the "
-        "referee gives. |",
+        "referee gives. `rejections`: osrlib's reason for each such member, with the member's id in "
+        "`params.character` and the code `party.control.referee_controls` or `party.control.deserting`. |",
         "| `character_invalid` | `rejections`: osrlib's reasons for refusing the character, each with `code` "
         "and `params`. When osrlib reports no rejections, `field` and `id` appear instead: the request field that "
         "failed and the value of the entry, plus `index` (from 0) when `field` is a list. |",
@@ -406,7 +407,8 @@ progress: a party of characters playing a copy of an adventure from `town` until
 - An *event* is one recorded occurrence from a command, trigger, or quest, marked visible to all
   players (`player`) or to the referee alone (`referee`). A player gets osrlib's player copy of
   each player event, which blanks each field that can contain an id the adventure's author wrote.
-- The *revision* counts accepted command requests in the session, starting at 0.
+- The *revision* counts accepted command requests in the session, starting at 0. A request that
+  osrlib logs as several commands, such as a rest of several days, adds 1.
 - The *player view* is everything the players may see at the current revision, whereas the
   *referee view* exposes the hidden map, monster hit points, flags, and logs to a referee.
 

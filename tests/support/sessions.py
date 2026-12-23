@@ -182,11 +182,11 @@ def opened_at(outcome: dict[str, Any]) -> list[int]:
     return [event["distance_feet"] for event in outcome["events"] if event["event_type"] == "encounter_started"]
 
 
-HANDLE = re.compile(r"\b(feature|area):[0-9a-f]{64}")
+HANDLE = re.compile(r"\b(feature|use|area|modifier):[0-9a-f]{64}")
 
 
 def unhandled(value: Any) -> Any:
-    """Return `value` with each feature or area handle in it replaced by its prefix.
+    """Return `value` with each opaque handle in it replaced by its prefix.
 
     The server gives each session a random handle key, so its handles differ from an oracle's.
     """

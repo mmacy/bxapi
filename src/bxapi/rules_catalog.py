@@ -19,11 +19,17 @@ from osrlib.core.retainers import RetainerTables
 from osrlib.core.spells import SpellTemplate, caster_profile
 from osrlib.core.tables import CombatTables, EncounterTables
 from osrlib.core.treasure import TreasureTables
-from osrlib.crawl.commands import ALL_COMMAND_CLASSES, Command, SessionMode
+from osrlib.crawl.commands import (
+    ALL_COMMAND_CLASSES,
+    Command,
+    CommandKind,
+    CommandOrder,
+    SessionMode,
+    TownServiceKind,
+)
 from osrlib.data import load_classes, load_equipment, load_magic_items, load_monsters, load_spells
 from pydantic import RootModel
 
-from bxapi.commands import CommandKind, command_kind
 from bxapi.errors import not_found
 from bxapi.models import ApiModel
 
@@ -171,7 +177,25 @@ class CommandSummary(ApiModel):
     """Discriminator string to send in `POST /v1/sessions/{session_id}/commands`, such as
     `"move_party"`."""
     kind: CommandKind
-    """Who may send the command: `"play"` (any caller) or `"referee"` (`referee` role only)."""
+    """Who may send the command: `"play"` (any caller) or `"referee"` (`referee` role only). It's osrlib's
+    `Command.command_kind`."""
+    order: CommandOrder | None
+    """Whose order a play command is, so that your interface can ask the right player before it builds the command.
+    `"party"` is the party's decision and orders no one member. `"member"` is the order of the member in the
+    command's `character_id`. `"varies"` depends on the fields in `order_fields`. `null` for a referee command, which
+    orders nobody. It's osrlib's `Command.command_order`, and it's a hint: the server decides whether a `player` key
+    may send a command when the command arrives."""
+    order_fields: list[str]
+    """Fields whose value is the ID of a member the command orders, each as a path from the command's JSON, or `[]`
+    when no field decides. A dot goes into a nested object, and `[]` after a name stands for each entry of a list, as
+    in `declarations[].character_id`. A `null` at a path orders nobody. It's osrlib's `Command.command_order_fields`,
+    whose documentation covers the two commands that need more than their path, `end_tactical_turn` and
+    `sell_treasure`."""
+    town_service: TownServiceKind | None
+    """Town service the command needs (`"outfitter"`, `"treasure_buyer"`, `"money_changer"`, `"temple"`, or
+    `"hiring_hall"`), or `null` when it needs none. A town that doesn't offer the service refuses the command with
+    `town.service.not_offered`, and the player view's `town_service_kinds` lists the kinds a session's town offers.
+    It's osrlib's `Command.town_service`."""
     allowed_modes: list[SessionMode]
     """Session modes in which the command is legal under every ruleset, sorted alphabetically. A session's ruleset
     can make the command legal in more modes, and `GET /v1/sessions/{session_id}/commands` lists the commands legal
@@ -352,7 +376,10 @@ def _command_summary(command_class: type[Command]) -> CommandSummary:
     command_type = _command_type(command_class)
     return CommandSummary(
         command_type=command_type,
-        kind=command_kind(command_type),
+        kind=command_class.command_kind,
+        order=command_class.command_order,
+        order_fields=list(command_class.command_order_fields),
+        town_service=command_class.town_service,
         allowed_modes=sorted(command_class.allowed_modes),
         summary=_summary_line(command_class),
     )

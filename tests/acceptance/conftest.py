@@ -127,6 +127,7 @@ SESSION_INFO_KEYS = {
     "clock",
     "schema_version",
     "engine_version",
+    "ruleset",
     "created_at",
     "updated_at",
 }

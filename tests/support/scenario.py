@@ -11,13 +11,18 @@ from osrlib.core.character import Character, party_to_document
 from osrlib.core.events import Visibility
 from osrlib.core.ruleset import Ruleset
 from osrlib.crawl.adventure import Adventure
+from osrlib.crawl.commands import ALL_COMMAND_CLASSES, CommandKind, parse_command
 
 from bxapi.adventures import adventure_document
-from bxapi.commands import CommandKind, command_kind
 from tests.support.adventures import BARROW, BARROW_ID
 from tests.support.sessions import SEED, Oracle, ok, problem, start, unhandled
 
 __all__ = ["Scenario", "rejection_codes", "event_codes"]
+
+_KINDS = {
+    command_class.model_fields["command_type"].default: command_class.command_kind
+    for command_class in ALL_COMMAND_CLASSES
+}
 
 
 def rejection_codes(outcome: dict[str, Any]) -> list[str]:
@@ -80,7 +85,7 @@ class Scenario:
         returns every event.
         """
         visibility = Visibility.REFEREE if referee_events else Visibility.PLAYER
-        play = command_kind(command["command_type"]) is CommandKind.PLAY
+        play = _KINDS[command["command_type"]] is CommandKind.PLAY
         sender = self.player if play and not by_referee else self.referee
         if referee_events:
             sender = self.referee
@@ -115,6 +120,13 @@ class Scenario:
         ]
         assert [body["member_id"] for body in found] == [member_id] * 2
         assert found[0]["detail"] == found[1]["detail"]
+        parsed = parse_command(command)
+        assert parsed is not None
+        permission = self.oracle.game.command_permission(parsed)
+        assert not permission.allowed
+        assert permission.rejections[0].params["character"] == member_id
+        expected = [rejection.model_dump(mode="json") for rejection in permission.rejections]
+        assert [body["rejections"] for body in found] == [expected] * 2
         assert self.snapshot() == before
 
     def play(self, *commands: dict[str, Any]) -> None:
