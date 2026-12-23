@@ -89,7 +89,7 @@ Every pull request must pass these checks:
 uv run ruff format --check
 uv run ruff check
 uv run pyright
-uv run pytest
+uv run pytest -n auto
 ```
 
 If you change documentation, routes, models, or OpenAPI examples, build the Docusaurus site in `website/` as well. Building the site requires [Node.js](https://nodejs.org/) 22 or later:
