@@ -291,6 +291,7 @@ def shared_problems() -> tuple[SharedProblem, ...]:
                 )
             ),
             "get_parsed_adventure",
+            "review_adventure",
         ),
         shared(
             "storage_full",

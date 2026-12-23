@@ -251,7 +251,8 @@ def test_each_operations_first_request_example_succeeds_and_error_examples_fit_t
                 assert statuses[first] < 300, f"{method.upper()} {path}: first request example {first} failed"
             if method == "get" and "validation_error" in error_codes(operation["responses"].get("422", {})):
                 examples = operation["responses"]["422"]["content"]["application/problem+json"]["examples"]
-                assert examples["query_validation_error"]["value"]["errors"][0]["loc"][0] == "query"
+                invalid = [e["value"] for e in examples.values() if e["value"]["code"] == "validation_error"]
+                assert invalid and all(value["errors"][0]["loc"][0] == "query" for value in invalid), path
     roll_413 = document["paths"]["/v1/dice/roll"]["post"]["responses"]["413"]["content"]["application/problem+json"]
     assert f"{SMALL_BODY_BYTES}" in roll_413["examples"]["small_body_too_large"]["value"]["detail"]
     upload_413 = document["paths"]["/v1/adventures"]["post"]["responses"]["413"]["content"]["application/problem+json"]

@@ -63,8 +63,9 @@ def stored_info(info: Any) -> None:
 
 
 def stored_part(created: dict[str, Any]) -> dict[str, Any]:
-    """Return an upload response without the warnings, which the server doesn't store."""
-    return {key: value for key, value in created.items() if key not in ("unknown_fields", "unknown_field_count")}
+    """Return an upload response without the review, the length, and the warnings, which the server doesn't store."""
+    unstored = ("review", "length", "unknown_fields", "unknown_field_count")
+    return {key: value for key, value in created.items() if key not in unstored}
 
 
 def builtins(client: TestClient) -> list[dict[str, Any]]:

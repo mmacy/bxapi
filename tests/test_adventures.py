@@ -2,7 +2,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from osrlib.crawl.adventure import PartySpec, UnknownField, find_unknown_fields
+from osrlib.crawl.adventure import PartySpec, UnknownField, find_unknown_fields, measure_adventure
 from osrlib.data import load_monsters
 from osrlib.versioning import SCHEMA_VERSION
 
@@ -12,8 +12,13 @@ from bxapi.settings import Settings
 
 from .support.adventures import BARROW, BARROW_ID, a_document
 
-INFO_KEYS = {"id", "name", "builtin", "created_at", "description", "hooks", "party", "town", "dungeons"}
+CREDIT_KEYS = {"author", "based_on", "license_notice", "document_version", "cover"}
+INFO_KEYS = {
+    *("id", "name", "builtin", "created_at", "description", "hooks", "party", "town", "dungeons", "size"),
+    *CREDIT_KEYS,
+}
 WARNING_KEYS = {"unknown_fields", "unknown_field_count"}
+REVIEW_KEYS = {"review", "length"}
 NO_WARNINGS = {"unknown_fields": [], "unknown_field_count": 0}
 
 
@@ -25,6 +30,8 @@ def expected_info(adventure: Any) -> dict[str, Any]:
         "party": None if adventure.party is None else adventure.party.model_dump(mode="json"),
         "town": {"name": adventure.town.name, "description": adventure.town.description},
         "dungeons": [{"id": dungeon.id, "name": dungeon.name} for dungeon in adventure.dungeons],
+        "size": measure_adventure(adventure).size,
+        **{key: getattr(adventure, key) for key in CREDIT_KEYS},
     }
 
 
@@ -41,7 +48,7 @@ def test_upload_stores_the_document_as_uploaded(player: TestClient, keyed_settin
     response = player.post("/v1/adventures", json=document)
     assert response.status_code == 201
     info = response.json()
-    assert set(info) == INFO_KEYS | WARNING_KEYS
+    assert set(info) == INFO_KEYS | WARNING_KEYS | REVIEW_KEYS
     assert info["id"].startswith("adv_") and info["builtin"] is False and info["created_at"]
     assert {key: info[key] for key in expected_info(BARROW)} == expected_info(parse_adventure(document))
     assert info["party"] == {"min_level": 1, "max_level": 3, "min_size": 4, "max_size": 6}
@@ -75,7 +82,10 @@ def test_upload_errors(player: TestClient) -> None:
 def test_validate_reports_without_storing(player: TestClient) -> None:
     good = player.post("/v1/adventures/validate", json=a_document())
     assert good.status_code == 200
-    assert good.json() == {
+    body = good.json()
+    assert body.pop("review")["findings"] == []
+    assert body.pop("length") == measure_adventure(parse_adventure(a_document())).model_dump(mode="json")
+    assert body == {
         "valid": True,
         "adventure": expected_info(parse_adventure(a_document())) | {"id": None, "builtin": False, "created_at": None},
         **NO_WARNINGS,
@@ -133,6 +143,7 @@ def test_unknown_ids_are_404(referee: TestClient, adventure_id: str) -> None:
         referee.get(f"/v1/adventures/{adventure_id}"),
         referee.get(f"/v1/adventures/{adventure_id}/document"),
         referee.get(f"/v1/adventures/{adventure_id}/parsed"),
+        referee.get(f"/v1/adventures/{adventure_id}/review"),
         referee.delete(f"/v1/adventures/{adventure_id}"),
     ):
         body = problem(response, 404, "not_found")
@@ -154,13 +165,14 @@ def test_another_client_sees_only_the_built_ins(player: TestClient, other: TestC
         other.get(f"/v1/adventures/{info['id']}"),
         other.get(f"/v1/adventures/{info['id']}/document"),
         other.get(f"/v1/adventures/{info['id']}/parsed"),
+        other.get(f"/v1/adventures/{info['id']}/review"),
         other.delete(f"/v1/adventures/{info['id']}"),
     ):
         problem(response, 404, "not_found")
     listed = other.get("/v1/adventures").json()
     assert [item["id"] for item in listed["items"]] == list(builtin_adventures())
     assert listed["total"] == len(builtin_adventures())
-    assert player.get(f"/v1/adventures/{info['id']}").json() == {k: v for k, v in info.items() if k not in WARNING_KEYS}
+    assert player.get(f"/v1/adventures/{info['id']}").json() == {k: info[k] for k in INFO_KEYS}
 
 
 def test_the_openapi_document_names_the_operations(client: TestClient) -> None:
@@ -173,6 +185,7 @@ def test_the_openapi_document_names_the_operations(client: TestClient) -> None:
         ("/v1/adventures/{adventure_id}", "delete"): "delete_adventure",
         ("/v1/adventures/{adventure_id}/document", "get"): "get_adventure_document",
         ("/v1/adventures/{adventure_id}/parsed", "get"): "get_parsed_adventure",
+        ("/v1/adventures/{adventure_id}/review", "get"): "review_adventure",
     }
     for (path, method), operation_id in operations.items():
         operation = paths[path][method]
