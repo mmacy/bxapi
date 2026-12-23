@@ -44,6 +44,7 @@ __all__ = [
     "TownInfo",
     "UploadedAdventure",
     "ValidAdventure",
+    "preview_adventure",
     "router",
 ]
 
@@ -235,7 +236,15 @@ def _db(request: Request) -> Database:
     return request.app.state.db
 
 
-def _preview(adventure: Adventure) -> AdventurePreview:
+def preview_adventure(adventure: Adventure) -> AdventurePreview:
+    """Return the public description of an adventure, which the server stores as the `info` of an uploaded one.
+
+    Args:
+        adventure: The adventure.
+
+    Returns:
+        The adventure's name, description, hooks, party, town, dungeon names, size, and credits.
+    """
     return AdventurePreview(
         name=adventure.name,
         description=adventure.description,
@@ -253,7 +262,7 @@ def _preview(adventure: Adventure) -> AdventurePreview:
 
 
 def _builtin_info(adventure_id: str, adventure: Adventure) -> AdventureInfo:
-    return AdventureInfo(**dict(_preview(adventure)), id=adventure_id, builtin=True, created_at=None)
+    return AdventureInfo(**dict(preview_adventure(adventure)), id=adventure_id, builtin=True, created_at=None)
 
 
 def _stored_info(row: AdventureRow) -> AdventureInfo:
@@ -325,7 +334,7 @@ def upload_adventure(
     """
     payload = adventure_payload(document)
     adventure = load_adventure(payload)
-    preview = _preview(adventure)
+    preview = preview_adventure(adventure)
     review = run_review(adventure, options)
     row = _db(request).insert_adventure(
         principal.client, name=adventure.name, info=preview.model_dump(mode="json"), document=document
@@ -415,7 +424,7 @@ def validate_adventure(
         )
     except ContentValidationError as error:
         return _refused("content_invalid", error, warnings=warnings, count=count)
-    info = AdventureInfo(**dict(_preview(adventure)), id=None, builtin=False, created_at=None)
+    info = AdventureInfo(**dict(preview_adventure(adventure)), id=None, builtin=False, created_at=None)
     return ValidAdventure(
         valid=True,
         adventure=info,
@@ -473,7 +482,7 @@ def create_generated_adventure(
     row = db.insert_adventure(
         principal.client,
         name=adventure.name,
-        info=_preview(adventure).model_dump(mode="json"),
+        info=preview_adventure(adventure).model_dump(mode="json"),
         document=adventure_document(adventure),
     )
     return _stored_info(row)

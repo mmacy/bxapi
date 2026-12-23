@@ -253,7 +253,7 @@ def _run_main_with(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, **environmen
     for name, value in environment.items():
         monkeypatch.setenv(name, value)
     with pytest.raises(SystemExit) as exited:
-        main()
+        main([])
     return exited.value
 
 
@@ -271,7 +271,7 @@ def test_the_command_serves_without_uvicorns_server_header_and_request_log(
     monkeypatch.setenv("BXAPI_ALLOW_ANONYMOUS", "true")
     monkeypatch.setenv("BXAPI_PORT", "8700")
     monkeypatch.setattr("bxapi.__main__.uvicorn.run", run)
-    main()
+    main([])
     assert (served["host"], served["port"]) == ("127.0.0.1", 8700)
     assert served["server_header"] is False
     assert served["access_log"] is False
