@@ -367,5 +367,5 @@ def test_a_stored_save_osrlib_cannot_load_is_unreadable_without_details(
     problem(response, 500, "session_unreadable")
     assert problem_without_id(response) == session_unreadable("save").problem().model_dump(mode="json")
     assert "SECRET" not in response.text
-    assert created["id"] in caplog.text and "SECRET-TRAP-AT-3,4" in caplog.text
+    assert created["id"] in caplog.text and "mode: Input should be" in caplog.text
     assert ok(referee.get("/v1/sessions"))["total"] == 1

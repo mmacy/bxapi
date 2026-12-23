@@ -754,7 +754,7 @@ def test_a_stored_session_osrlib_cannot_load_is_unreadable_without_details(
         problem(response, 500, "session_unreadable")
         assert problem_without_id(response) == session_unreadable("session").problem().model_dump(mode="json")
         assert "SECRET" not in response.text
-    assert session_id in caplog.text and "SECRET-TRAP-AT-3,4" in caplog.text
+    assert session_id in caplog.text and "mode: Input should be" in caplog.text
     assert ok(player.get(f"/v1/sessions/{session_id}"))["revision"] == 2
 
 
