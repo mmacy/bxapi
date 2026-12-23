@@ -12,7 +12,7 @@ bxapi serves the 1981 B/X rules over HTTP. [osrlib](https://github.com/mmacy/osr
 
 - Delegate every game rule, roll, and calculation to osrlib. Return its models unchanged wherever they exist. If osrlib lacks a public function for a rule, defer that feature.
 - Scope every stored resource query to the caller's client. Return 404 for another client's resource. Default to the player view and player copies of events. Check the referee restrictions in the spec before exposing any field.
-- Use `session_manager.py` to serialize access to a session. Keep SQL in `db.py`. For new document storage, update `_COUNTED_COLUMNS`, change `LAYOUT_VERSION`, and call `_require_room` before writing.
+- Use `session_manager.py` to serialize access to a session. Keep SQL in `db.py`. For new document storage, update `_COUNTED_COLUMNS`, change `LAYOUT_VERSION`, and call `_require_room` before writing. When you change `LAYOUT_VERSION`, set `PREVIOUS_LAYOUT_VERSION` to the old number and rewrite `_row_changes` in `db.py` and the readers in `conversion.py`, so that `bxapi convert-database` converts a file of the last release. Build that release's test file with `tests/data/build_layout_4.py` as a model. Never convert a file at startup.
 - Raise `ApiError` or use the helpers in `bxapi.errors` for HTTP failures. Add new codes to the spec. When osrlib refuses a valid command, return 200 with `accepted: false` and the rejections.
 
 ## Change an endpoint
