@@ -10,15 +10,17 @@ import pytest
 from fastapi.testclient import TestClient
 from osrlib.core.clock import GameClock, TimeUnit
 from osrlib.core.events import Visibility
+from osrlib.core.ruleset import Ruleset
 from osrlib.crawl.campaign import Campaign
 from osrlib.crawl.commands import AdvanceTime, CarryOn, DamageMember, LeaveAdventure, LeaveBehind, SetOut, Travel
 from osrlib.crawl.party import Party
 from osrlib.crawl.region import HexDirection
-from osrlib.persistence import load_campaign, load_party_state, save_campaign, save_game
+from osrlib.persistence import load_campaign, load_party_state, save_campaign, save_game, save_setting
 from osrlib.versioning import SCHEMA_VERSION
 
 from bxapi.adventures import adventure_document
 from bxapi.licensing import LICENSE_LINK
+from bxapi.openapi_examples import shared_problems
 from bxapi.pagination import PageParams
 from bxapi.settings import Settings
 from tests.conftest import PLAYER_KEY, REFEREE_KEY, problem_without_id
@@ -35,7 +37,7 @@ from tests.support.campaigns import (
     visit,
 )
 from tests.support.characters import roll_characters
-from tests.support.sessions import SEED, Oracle, ok, problem, save, start, state
+from tests.support.sessions import SEED, Oracle, database, ok, problem, save, start, state
 
 __all__ = []
 
@@ -59,6 +61,14 @@ def _export(referee: TestClient, campaign_id: str) -> dict[str, Any]:
     return ok(response)
 
 
+def _round_trip(referee: TestClient, campaign_id: str) -> str:
+    document = _export(referee, campaign_id)
+    imported = ok(referee.post(IMPORT, json=document), 201)
+    assert imported["id"] != campaign_id
+    assert _export(referee, imported["id"]) == document
+    return imported["id"]
+
+
 def test_promotion_keeps_the_party_and_session_rules(player: TestClient, referee: TestClient) -> None:
     session = start(referee, ruleset={"combat_mode": "tactical"})
     session_id = session["id"]
@@ -78,6 +88,55 @@ def test_promotion_keeps_the_party_and_session_rules(player: TestClient, referee
     assert party.model_dump(mode="json")["away"] == view["away"] != []
     assert party.members[0].inventory["items"][0]["display"] == view["party"][0]["inventory"]["items"][0]["display"]
     assert state(player, session_id) == before
+
+
+def test_the_first_run_starts_with_the_promoted_party(player: TestClient, referee: TestClient) -> None:
+    session_id = start(referee)["id"]
+    play(referee, session_id, *IN_TOWN, LEAVE)
+    before = ok(player.get(f"/v1/sessions/{session_id}/view"))
+    campaign = ok(player.post(f"/v1/sessions/{session_id}/campaign", json=NAME), 201)
+    add(referee, campaign["id"], key="fresh")
+    opened = open_run(player, campaign["id"], "fresh")
+    after = ok(player.get(f"/v1/sessions/{opened.session.id}/view"))
+    for field in ("party", "clock_rounds", "away"):
+        assert after[field] == before[field]
+
+
+def test_promotion_requires_json_booleans_and_integers_in_the_ruleset(referee: TestClient) -> None:
+    session_id = _ended(referee)
+    path = f"/v1/sessions/{session_id}/campaign"
+    before = state(referee, session_id)
+    for name, field in Ruleset.model_fields.items():
+        if field.annotation not in (bool, int):
+            continue
+        wrong_types = (1, "yes") if field.annotation is bool else (False, "50", 1.5)
+        for wrong in wrong_types:
+            error = problem(referee.post(path, json=NAME | {"ruleset": {name: wrong}}), 422, "validation_error")
+            assert error["errors"][0]["loc"] == ["body", "ruleset", name]
+    assert state(referee, session_id) == before
+    assert campaigns_of(referee).list_campaigns(principal_of(referee), PAGE).total == 0
+    rules = {
+        "retainer_xp_pct": 50,
+        "individual_initiative": True,
+        "encumbrance": "none",
+        "xp_award_timing": "immediate",
+    }
+    info = ok(referee.post(path, json=NAME | {"ruleset": rules}), 201)
+    assert info["ruleset"] == Ruleset.model_validate(rules).model_dump(mode="json")
+
+
+def test_promotion_refuses_a_stored_map_with_a_newer_schema_version(referee: TestClient) -> None:
+    assert MARSH.setting is not None
+    db, client = database(referee), principal_of(referee).client
+    newer = {"schema_version": 999}
+    setting = db.insert_setting(client, name=MARSH.setting.name, info={}, document=save_setting(MARSH.setting) | newer)
+    adventure = db.insert_adventure(client, name=MARSH.name, info={}, document=adventure_document(MARSH) | newer)
+    path = f"/v1/sessions/{_ended(referee)}/campaign"
+    example = next(entry.problem for entry in shared_problems() if entry.name == "promote_newer_map")
+    for choice in ({"setting_id": setting.id}, {"map_adventure_id": adventure.id}):
+        error = problem(referee.post(path, json=NAME | choice), 409, "version_unsupported")
+        assert error["detail"] == example.detail
+    ok(referee.post(path, json=NAME), 201)
 
 
 def test_only_a_referee_can_choose_rules_and_map(player: TestClient, referee: TestClient) -> None:
@@ -112,6 +171,7 @@ def test_a_session_still_in_play_has_no_hand_off(player: TestClient, referee: Te
     refused = problem(player.post(f"{path}/campaign", json=NAME), 409, "hand_off_refused")
     assert "end" in refused["detail"].lower() and "town" in refused["detail"]
     export = problem(referee.get(f"{path}/party-state"), 409, "hand_off_refused")
+    assert export["detail"] == refused["detail"]
     expected = [r.model_dump(mode="json") for r in Oracle(roll_characters()).game.check_hand_off()]
     assert refused["rejections"] == export["rejections"] == expected
 
@@ -162,6 +222,21 @@ def test_a_run_already_has_a_campaign(player: TestClient, referee: TestClient) -
     play(player, session.id, LEAVE)
     response = player.post(f"/v1/sessions/{session.id}/campaign", json=NAME)
     assert problem(response, 409, "session_in_campaign")["campaign_id"] == campaign.id
+
+
+def test_a_restored_save_of_a_closed_run_still_belongs_to_its_campaign(player: TestClient, referee: TestClient) -> None:
+    campaign = a_campaign(player)
+    add(referee, campaign.id)
+    opened = open_run(player, campaign.id)
+    play(player, opened.session.id, LEAVE)
+    saved = save(player, opened.session.id)
+    manager, caller = campaigns_of(player), principal_of(player)
+    manager.close_run(caller, campaign.id, opened.run, session_id=opened.session.id)
+    restored = ok(player.post(f"/v1/saves/{saved['id']}/restore"), 201)
+    path = f"/v1/sessions/{restored['id']}/campaign"
+    assert problem(player.post(path, json=NAME), 409, "session_in_campaign")["campaign_id"] == campaign.id
+    manager.delete(caller, campaign.id)
+    ok(player.post(path, json=NAME), 201)
 
 
 def test_concurrent_promotions_create_one_campaign(player: TestClient, referee: TestClient) -> None:
@@ -215,6 +290,10 @@ def test_only_a_referee_sees_the_reserved_id_in_a_hand_off_refusal(player: TestC
     path = f"/v1/sessions/{restored['id']}/campaign"
     hidden = problem(player.post(path, json=NAME), 409, "hand_off_refused")
     full = problem(referee.post(path, json=NAME), 409, "hand_off_refused")
+    export = problem(referee.get(f"/v1/sessions/{restored['id']}/party-state"), 409, "hand_off_refused")
+    assert export["rejections"] == full["rejections"]
+    assert export["rejections"][0]["code"] == "session.hand_off.reserved_id"
+    assert export["detail"] == full["detail"] == hidden["detail"]
     assert "@mines/shrine" not in json.dumps(hidden)
     assert full["rejections"][0]["params"].pop("id") == "@mines/shrine"
     assert hidden["rejections"] == full["rejections"]
@@ -308,6 +387,51 @@ def test_an_export_of_100_members_imports_again(referee: TestClient) -> None:
     assert len(load_campaign(_export(referee, second["id"])).party_state.party.members) == 100
 
 
+def test_a_campaign_imports_after_the_party_fell_and_carried_on(referee: TestClient) -> None:
+    campaign = a_campaign(referee)
+    add(referee, campaign.id)
+    opened = open_run(referee, campaign.id)
+    play(
+        referee,
+        opened.session.id,
+        WAIT,
+        DamageMember(character_id="character-0001", amount=500),
+        CarryOn(character_ids=("character-0002",)),
+    )
+    manager, caller = campaigns_of(referee), principal_of(referee)
+    manager.close_run(caller, campaign.id, opened.run, session_id=opened.session.id)
+    imported = manager.info(caller, _round_trip(referee, campaign.id))
+    assert imported.last_run and imported.last_run.outcome == "fallen"
+    assert not imported.over
+
+
+def test_a_campaign_imports_with_100_characters_waiting_in_town(referee: TestClient) -> None:
+    party = played_party(WAIT)
+    for number in range(3, 102):
+        waiting = party.away[0].model_copy(deep=True)
+        waiting.character.id = f"character-{number:04d}"
+        party.away.append(waiting)
+    party.allocator.counters["character"] = 101
+    campaign = a_campaign(referee, party=party)
+    imported = _round_trip(referee, campaign.id)
+    view = campaigns_of(referee).view(principal_of(referee), imported, Visibility.PLAYER)
+    assert len(view.party.away) == 100
+
+
+def test_a_lost_party_imports_with_its_true_and_believed_positions(referee: TestClient) -> None:
+    campaign = a_campaign(referee, setting=MARSH.setting)
+    add(referee, campaign.id, key="marsh", adventure=MARSH)
+    opened = open_run(referee, campaign.id, "marsh", seed=13)
+    play(referee, opened.session.id, SetOut(), Travel(direction=HexDirection.NORTH), LEAVE)
+    manager, caller = campaigns_of(referee), principal_of(referee)
+    manager.close_run(caller, campaign.id, opened.run, session_id=opened.session.id)
+    imported = _round_trip(referee, campaign.id)
+    journey = load_campaign(_export(referee, imported)).party_state.journey
+    assert journey and journey.reckoned is not None and journey.at != journey.reckoned
+    for visibility in (Visibility.PLAYER, Visibility.REFEREE):
+        assert manager.view(caller, imported, visibility).at == journey.reckoned
+
+
 def test_import_rejects_an_unstorable_clock(referee: TestClient) -> None:
     document = save_campaign(Campaign.start("Salt", played_party(), id="salt"))
     party = document["payload"]["party_state"]
@@ -329,6 +453,15 @@ def test_import_rejects_control_characters(referee: TestClient, field: str) -> N
         payload[field] = "Salt\nRoad"
     error = problem(referee.post(IMPORT, json=document), 422, "content_invalid")
     assert "control character" in error["detail"]
+
+
+def test_import_rejects_an_unknown_setting_field(referee: TestClient) -> None:
+    campaign = a_campaign(referee, setting=MARSH.setting)
+    document = _export(referee, campaign.id)
+    document["payload"]["setting"]["towns"][0]["chated"] = False
+    error = problem(referee.post(IMPORT, json=document), 422, "content_invalid")
+    assert error["errors"][0]["loc"] == ["setting", "towns", 0, "chated"]
+    assert campaigns_of(referee).list_campaigns(principal_of(referee), PAGE).total == 1
 
 
 def test_import_rejects_an_unknown_placement_field(referee: TestClient) -> None:
