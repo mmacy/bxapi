@@ -11369,6 +11369,7 @@
       "response": {
         "id": "ses_6ZjdrQ8CnTqe7yukBNUdUQ",
         "name": "The Barrow of the Forgotten King",
+        "campaign": null,
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
         "mode": "town",
@@ -11431,6 +11432,7 @@
           {
             "id": "ses_6ZjdrQ8CnTqe7yukBNUdUQ",
             "name": "The Barrow of the Forgotten King",
+            "campaign": null,
             "adventure_id": "builtin-barrow",
             "adventure_name": "The Barrow of the Forgotten King",
             "mode": "town",
@@ -11482,6 +11484,34 @@
     }
   },
   {
+    "name": "sessions_by_run",
+    "operation": "list_sessions",
+    "summary": "Look for sessions from one campaign run",
+    "request": {
+      "method": "GET",
+      "path": "/v1/sessions",
+      "query": {
+        "campaign_id": "cmp_0123456789abcdefghijkl",
+        "campaign_run": 1
+      }
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/sessions",
+      "query": {
+        "campaign_id": "cmp_0123456789abcdefghijkl",
+        "campaign_run": 1
+      },
+      "status": 200,
+      "response": {
+        "items": [],
+        "total": 0,
+        "limit": 50,
+        "offset": 0
+      }
+    }
+  },
+  {
     "name": "session",
     "operation": "get_session",
     "summary": "Read the session's info",
@@ -11496,6 +11526,7 @@
       "response": {
         "id": "ses_6ZjdrQ8CnTqe7yukBNUdUQ",
         "name": "The Barrow of the Forgotten King",
+        "campaign": null,
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
         "mode": "town",
@@ -11562,6 +11593,7 @@
       "response": {
         "id": "ses_6ZjdrQ8CnTqe7yukBNUdUQ",
         "name": "Aldric's first delve",
+        "campaign": null,
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
         "mode": "town",
@@ -13471,6 +13503,7 @@
       "response": {
         "id": "sav_VRLJ3XGtX-mVNlMcddM6pA",
         "session_id": "ses_6ZjdrQ8CnTqe7yukBNUdUQ",
+        "campaign": null,
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
         "label": "Inside the barrow",
@@ -13507,6 +13540,7 @@
           {
             "id": "sav_VRLJ3XGtX-mVNlMcddM6pA",
             "session_id": "ses_6ZjdrQ8CnTqe7yukBNUdUQ",
+            "campaign": null,
             "adventure_id": "builtin-barrow",
             "adventure_name": "The Barrow of the Forgotten King",
             "label": "Inside the barrow",
@@ -13520,6 +13554,34 @@
           }
         ],
         "total": 1,
+        "limit": 50,
+        "offset": 0
+      }
+    }
+  },
+  {
+    "name": "saves_by_run",
+    "operation": "list_saves",
+    "summary": "Look for saves from one campaign run",
+    "request": {
+      "method": "GET",
+      "path": "/v1/saves",
+      "query": {
+        "campaign_id": "cmp_0123456789abcdefghijkl",
+        "campaign_run": 1
+      }
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/saves",
+      "query": {
+        "campaign_id": "cmp_0123456789abcdefghijkl",
+        "campaign_run": 1
+      },
+      "status": 200,
+      "response": {
+        "items": [],
+        "total": 0,
         "limit": 50,
         "offset": 0
       }
@@ -13540,6 +13602,7 @@
       "response": {
         "id": "sav_VRLJ3XGtX-mVNlMcddM6pA",
         "session_id": "ses_6ZjdrQ8CnTqe7yukBNUdUQ",
+        "campaign": null,
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
         "label": "Inside the barrow",
@@ -13574,6 +13637,7 @@
       "response": {
         "id": "sav_VRLJ3XGtX-mVNlMcddM6pA",
         "session_id": "ses_6ZjdrQ8CnTqe7yukBNUdUQ",
+        "campaign": null,
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
         "label": "Past the first door",
@@ -16019,6 +16083,7 @@
       "response": {
         "id": "sav_TB6u36kLLdy647zDKE3zdA",
         "session_id": null,
+        "campaign": null,
         "adventure_id": null,
         "adventure_name": "The Barrow of the Forgotten King",
         "label": null,
@@ -16053,6 +16118,7 @@
       "response": {
         "id": "ses_S-RBKxDCx7JvJdsi5MpZtg",
         "name": "Aldric, second try",
+        "campaign": null,
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
         "mode": "exploring",
@@ -18620,7 +18686,7 @@
   {
     "name": "party_too_large",
     "operation": "generate_party",
-    "summary": "Ask for more characters than a party can have",
+    "summary": "Ask for more than 20 characters in a new party",
     "request": {
       "method": "POST",
       "path": "/v1/characters/generate-party",
@@ -18645,7 +18711,7 @@
         "type": "about:blank",
         "title": "Unprocessable Content",
         "status": 422,
-        "detail": "A party on this server has at most 20 members.",
+        "detail": "A new party or a `carry_on` selection can have at most 20 members.",
         "code": "party_invalid",
         "request_id": "req_9FuGlRTE2S8RPXMMZsGjiQ"
       }
@@ -22992,6 +23058,7 @@
       "response": {
         "id": "ses_7KIQsZ-tZgSCI1R_TwwnDg",
         "name": "The Barrow of the Forgotten King",
+        "campaign": null,
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
         "mode": "town",
@@ -25206,7 +25273,7 @@
   {
     "name": "full_party_session",
     "operation": "create_session",
-    "summary": "Start a session with a party of 20, the most the server allows",
+    "summary": "Start a session with 20 members, the largest new party",
     "request": {
       "method": "POST",
       "path": "/v1/sessions",
@@ -25268,6 +25335,7 @@
       "response": {
         "id": "ses_CiEdP2g2CN5iTjOONopqEA",
         "name": "The Barrow of the Forgotten King",
+        "campaign": null,
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
         "mode": "town",
@@ -25801,6 +25869,7 @@
       "response": {
         "id": "ses_8w3PChPrYePsJhuDDPagXw",
         "name": "The Barrow of the Forgotten King",
+        "campaign": null,
         "adventure_id": "builtin-barrow",
         "adventure_name": "The Barrow of the Forgotten King",
         "mode": "town",

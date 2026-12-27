@@ -171,7 +171,7 @@ def test_an_adventure_with_a_reserved_id_is_refused_and_only_a_referee_learns_th
         assert "@mines/shrine" in problem(referee.request(method, path, json=body), 422, "content_invalid")["detail"]
         shown = player.request(method, path, json=body)
         detail = problem(shown, 422, "content_invalid")["detail"]
-        assert detail == "The server's osrlib refuses the stored document of this adventure."
+        assert detail == "The server can't use the stored content. Ask the referee to check it."
         assert "shrine" not in shown.text and not {"errors", "rejections"} & set(shown.json())
     document = ok(referee.get(f"/v1/adventures/{adventure_id}/document"))
     refused = problem(referee.post("/v1/adventures", json=document), 422, "content_invalid")

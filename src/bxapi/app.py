@@ -21,6 +21,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.routing import APIRoute
 from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.gzip import GZipMiddleware
@@ -40,6 +41,7 @@ from bxapi.errors import (
     unsupported_media_type,
 )
 from bxapi.idempotency import REPLAYED_HEADER
+from bxapi.json_body import IMPORT_MULTIPLIER, allows_import
 from bxapi.rate_limit import RateLimiter
 from bxapi.request_ids import REQUEST_ID_HEADER, RequestIdMiddleware, request_id_of
 from bxapi.routers import V1_ROUTERS, meta
@@ -80,13 +82,21 @@ class BodyLimitMiddleware:
 
     Args:
         app: The ASGI application to wrap.
-        max_bytes: The largest body to accept, in bytes.
+        max_bytes: The document limit in bytes. Referees can send four times as much on import routes.
         timeout_seconds: The most time the body may take to arrive, in seconds.
     """
 
     def __init__(self, app: ASGIApp, max_bytes: int, timeout_seconds: float) -> None:
         self.app = app
         self.max_bytes = max_bytes
+        # The middleware runs before routing, so collect the marked routes once at startup.
+        self.import_paths = {
+            (method, "/v1" + route.path)
+            for router in V1_ROUTERS
+            for route in router.routes
+            if isinstance(route, APIRoute) and allows_import(route.endpoint)
+            for method in route.methods or ()
+        }
         self.timeout_seconds = timeout_seconds
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -94,10 +104,14 @@ class BodyLimitMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        too_large = content_too_large(self.max_bytes)
+        limit = self.max_bytes
+        principal = scope.get("state", {}).get("principal")
+        if principal is not None and principal.is_referee and (scope["method"], scope["path"]) in self.import_paths:
+            limit *= IMPORT_MULTIPLIER
+        too_large = content_too_large(limit)
         too_slow = request_timeout(self.timeout_seconds)
         declared = Headers(scope=scope).get("content-length")
-        if declared is not None and declared.isdigit() and int(declared) > self.max_bytes:
+        if declared is not None and declared.isdigit() and int(declared) > limit:
             response = problem_response(too_large.problem(), request_id=request_id_of(scope))
             await response(scope, receive, send)
             return
@@ -123,7 +137,7 @@ class BodyLimitMiddleware:
                 complete = True
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
-                if received > self.max_bytes:
+                if received > limit:
                     raise StarletteHTTPException(status_code=too_large.status, detail=too_large.detail)
             return message
 

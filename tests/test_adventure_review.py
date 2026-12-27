@@ -199,7 +199,7 @@ def test_a_player_never_reads_why_osrlib_refuses_a_stored_adventure(
     for adventure_id in ids:
         refused = player.get(f"/v1/adventures/{adventure_id}/review")
         assert (refused.status_code, refused.json()["code"]) == (422, "content_invalid")
-        assert refused.json()["detail"] == "The server's osrlib refuses the stored document of this adventure."
+        assert refused.json()["detail"] == "The server can't use the stored content. Ask the referee to check it."
         assert "errors" not in refused.json()
     reasons = [referee.get(f"/v1/adventures/{adventure_id}/review").json() for adventure_id in ids]
     assert "no_such_monster" in reasons[0]["detail"]

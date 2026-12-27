@@ -155,7 +155,11 @@ class Settings(BaseSettings):
     gets a 507 for each request that would store more, until it deletes something. 0 turns the
     limit off."""
     max_body_bytes: int = Field(default=8 * 1024 * 1024, ge=1024)
-    """The largest request body the server accepts, in bytes. A larger request gets a 413."""
+    """The ordinary request body limit for documents, in bytes (8 MiB by default). On
+    `POST /v1/saves/import`, a player key keeps this limit and a referee key gets four times
+    the limit (32 MiB by default). Only a referee can import a save. For a large save, divide
+    the request size in bytes by four and round up to find the minimum setting it needs.
+    Operations that take no document also cap the body at 65,536 bytes. A larger body gets 413."""
     body_timeout_seconds: float = Field(default=30, gt=0)
     """How long the server waits for the whole body of a request to arrive, in seconds. A request
     whose body takes longer gets a 408."""

@@ -78,6 +78,7 @@ __all__ = [
     "invalid",
     "is_reported_error",
     "not_found",
+    "player_rejections",
     "problem_response",
     "problem_responses",
     "replay_busy",
@@ -87,6 +88,7 @@ __all__ = [
     "session_in_campaign",
     "shorten",
     "storage_full",
+    "stored_content_error",
     "unsupported_media_type",
     "validation_error",
 ]
@@ -171,6 +173,8 @@ _MAX_TEXT_SHOWN = 128
 
 _MAX_TAG_SHOWN = 64
 
+_MAX_LOGGED_CONTENT_CHARS = 100_000
+
 _BUSY_CODES = frozenset({sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED})
 
 _log = logging.getLogger("bxapi")
@@ -245,7 +249,7 @@ class Problem(BaseModel):
 
     - `validation_error` adds `errors` and `error_count`.
     - `content_invalid` adds `errors` and `error_count` when the `payload` of an adventure document doesn't fit
-      osrlib's `Adventure` schema.
+      osrlib's `Adventure` schema. Only a referee sees these fields for stored content.
     - `party_invalid` adds `rejections` when osrlib refuses to start a game with the party.
     - `not_found` adds `resource` and `id`.
     - `revision_conflict` and `session_busy` add `revision`.
@@ -280,7 +284,7 @@ class Problem(BaseModel):
     errors: list[FieldError] | SkipJsonSchema[None] = left_out_when_none()
     """Present on `validation_error`: the first 20 validation failures in the request. Present on `content_invalid`
     when the `payload` of an adventure document doesn't fit osrlib's `Adventure` schema: the first 20 problems
-    in the payload."""
+    in the payload. Only a referee sees these problems for stored content."""
     error_count: int | SkipJsonSchema[None] = left_out_when_none()
     """Present with `errors`: total number of validation failures, including any omitted from `errors`."""
     resource: str | SkipJsonSchema[None] = left_out_when_none()
@@ -315,7 +319,7 @@ class Problem(BaseModel):
     `session.start.party_invalid`. A `content_invalid` for a game that osrlib refuses to start has them too. Present
     on `hand_off_refused`: why osrlib can't take the party out of the session or start a campaign with it, such as
     `session.hand_off.still_playing`. Present on `campaign_refused`: why osrlib won't open or close the run, such as
-    `campaign.run.open`."""
+    `campaign.run.open`. For players, the server omits `params.id` from `session.hand_off.reserved_id`."""
     campaign_id: str | SkipJsonSchema[None] = left_out_when_none()
     """Present on `session_in_campaign`: the `id` of the campaign that the session belongs to."""
     reason: CampaignConflictReason | SkipJsonSchema[None] = left_out_when_none()
@@ -709,12 +713,66 @@ def content_invalid(error: ContentValidationError) -> ApiError:
         assert content_invalid(refused).problem().error_count == 1
         ```
     """
-    extras: dict[str, Any] = {}
+    return _content_error(error, "content_invalid")
+
+
+def _content_error(error: ContentValidationError, code: str) -> ApiError:
     if isinstance(error, PayloadValidationError):
-        extras = {"errors": error.errors, "error_count": error.error_count}
-    elif isinstance(error, StartRefused):
-        extras = {"rejections": list(error.rejections)}
-    return ApiError(422, "content_invalid", str(error), **extras)
+        return invalid(code, str(error), errors=error.errors, error_count=error.error_count)
+    if isinstance(error, StartRefused):
+        return invalid(code, str(error), rejections=list(error.rejections))
+    return invalid(code, str(error))
+
+
+def player_rejections(rejections: Sequence[Rejection]) -> list[Rejection]:
+    """Return osrlib's reasons in order without exposing a reserved id from stored content.
+
+    Args:
+        rejections: The reasons osrlib gave for refusing a start, hand-off, or run.
+
+    Returns:
+        The same reasons with only `params.id` of `session.hand_off.reserved_id` omitted.
+        The original reasons stay intact for the referee.
+    """
+    visible = []
+    for rejection in rejections:
+        if rejection.code == "session.hand_off.reserved_id":
+            params = {key: value for key, value in rejection.params.items() if key != "id"}
+            rejection = rejection.model_copy(update={"params": params})
+        visible.append(rejection)
+    return visible
+
+
+def stored_content_error(error: ContentValidationError, *, referee: bool, code: str = "content_invalid") -> ApiError:
+    """Log up to 100,000 characters of osrlib's message and build a 422 for invalid stored content.
+
+    For longer messages, the log ends with the number of characters omitted.
+    Use `error.add_note` to identify the stored resource in the log. The response omits the notes.
+
+    Args:
+        error: The failure while reading or checking a stored adventure, map, or campaign.
+        referee: Whether the caller may see the message, field errors, and all rejection parameters.
+        code: The problem code, such as `party_invalid` for a party osrlib refuses.
+
+    Returns:
+        An [`ApiError`][bxapi.errors.ApiError]. Players get a fixed message and any reasons
+        from [`player_rejections`][bxapi.errors.player_rejections].
+    """
+    # The adventure parser chains its shortened detail to the original validation failure.
+    cause = error.__cause__
+    original = cause if isinstance(error, PayloadValidationError) or isinstance(cause, ContentValidationError) else None
+    context = ", ".join((code, *getattr(error, "__notes__", ())))
+    message = str(original or error)
+    omitted = len(message) - _MAX_LOGGED_CONTENT_CHARS
+    if omitted > 0:
+        message = f"{message[:_MAX_LOGGED_CONTENT_CHARS]}... [characters omitted: {omitted}]"
+    _log.warning("osrlib refused stored content (%s): %s", context, message)
+    if referee:
+        return _content_error(error, code)
+    detail = "The server can't use the stored content. Ask the referee to check it."
+    if isinstance(error, StartRefused):
+        return invalid(code, detail, rejections=player_rejections(error.rejections))
+    return invalid(code, detail)
 
 
 def internal_error() -> ApiError:
@@ -770,8 +828,8 @@ def content_too_large(max_bytes: int, *, for_document: bool = True) -> ApiError:
 
     Args:
         max_bytes: The largest body the server accepts for the request, in bytes.
-        for_document: Whether `max_bytes` is the server's `max_body_bytes` setting, which limits
-            every body. `False` when it's the smaller limit of an operation that takes no
+        for_document: Whether `max_bytes` is the document limit for this request and role.
+            `False` when it's the smaller limit of an operation that takes no
             document, [`SMALL_BODY_BYTES`][bxapi.json_body.SMALL_BODY_BYTES].
 
     Returns:

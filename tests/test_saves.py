@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from osrlib.core.character import party_to_document
+from osrlib.core.clock import GameClock
 from osrlib.core.events import Visibility
 from osrlib.crawl.interpreter import Interpreter
 from osrlib.crawl.party import MAX_PARTY_MEMBERS
@@ -38,7 +39,7 @@ from .support.sessions import (
     start,
 )
 
-SAVE_KEYS = {"id", "session_id", "adventure_id", "adventure_name", "label", "mode", "clock", "created_at"}
+SAVE_KEYS = {"id", "session_id", "adventure_id", "adventure_name", "label", "mode", "clock", "campaign", "created_at"}
 
 
 def loaded_oracle(document: dict[str, Any]) -> Oracle:
@@ -338,25 +339,32 @@ def test_a_stored_session_and_save_whose_state_osrlib_refuses_are_unreadable(
     assert ok(referee.get("/v1/sessions"))["total"] == 1
 
 
-def test_import_refuses_a_clock_the_database_cannot_store(referee: TestClient) -> None:
+def test_import_checks_the_clock_against_the_sqlite_limit(referee: TestClient) -> None:
     document = save_game(Oracle(roll_characters()).game)
-    document["payload"]["party_state"]["clock"]["rounds"] = 10**30
-    problem(referee.post("/v1/saves/import", json=document), 422, "content_invalid")
-    assert ok(referee.get("/v1/saves"))["total"] == 0
-
-
-def test_import_refuses_a_party_larger_than_the_server_allows(referee: TestClient) -> None:
-    character = roll_characters()[0]
-    largest = Oracle([character.model_copy(deep=True) for _ in range(MAX_PARTY_SIZE)]).game
-    ok(referee.post("/v1/saves/import", json=save_game(largest)), 201)
-    crowd = Oracle([character.model_copy(deep=True) for _ in range(MAX_PARTY_SIZE + 1)]).game
-    refused = problem(referee.post("/v1/saves/import", json=save_game(crowd)), 422, "content_invalid")
-    assert str(MAX_PARTY_SIZE) in refused["detail"]
+    state = document["payload"]["party_state"]
+    for rounds in (2**63 - 1, 2**63):
+        state["clock"]["rounds"] = rounds
+        state["provisions_day"] = GameClock(rounds=rounds).days
+        assert load_game(document).clock.rounds == rounds
+        response = referee.post("/v1/saves/import", json=document)
+        if rounds == 2**63 - 1:
+            assert ok(response, 201)["clock"]["rounds"] == rounds
+        else:
+            assert "clock" in problem(response, 422, "content_invalid")["detail"]
     assert ok(referee.get("/v1/saves"))["total"] == 1
 
 
+def test_import_and_restore_allow_osrlibs_full_party_without_a_history_of_joins(referee: TestClient) -> None:
+    character = roll_characters()[0]
+    largest = Oracle([character.model_copy(deep=True) for _ in range(MAX_PARTY_MEMBERS)]).game
+    imported = ok(referee.post("/v1/saves/import", json=save_game(largest)), 201)
+    restored = ok(referee.post(f"/v1/saves/{imported['id']}/restore"), 201)
+    view = ok(referee.get(f"/v1/sessions/{restored['id']}/view"))
+    assert len(view["marching_order"]) == MAX_PARTY_MEMBERS
+
+
 def test_import_refuses_a_party_larger_than_osrlib_allows(referee: TestClient) -> None:
-    """A save can claim any number of joined characters, which raises the server's limit, so osrlib's limit decides."""
+    """A claimed history of joins never raises osrlib's limit."""
     character = roll_characters()[0]
     document = save_game(Oracle([character.model_copy(deep=True) for _ in range(MAX_PARTY_SIZE)]).game)
     members = document["payload"]["party_state"]["party"]["members"]

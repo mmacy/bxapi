@@ -17,6 +17,7 @@ from bxapi.errors import (
     PROBLEM_MEDIA_TYPE,
     ApiError,
     CampaignConflictReason,
+    PayloadValidationError,
     ReplayLimit,
     campaign_busy,
     campaign_conflict,
@@ -31,11 +32,13 @@ from bxapi.errors import (
     internal_error,
     invalid,
     not_found,
+    player_rejections,
     replay_busy,
     replay_too_long,
     replay_unavailable,
     request_timeout,
     session_in_campaign,
+    stored_content_error,
 )
 from bxapi.openapi import build_openapi
 from bxapi.settings import Settings
@@ -352,6 +355,50 @@ def test_a_refused_start_has_osrlibs_reasons() -> None:
     reason = Rejection(code="session.start.placement_invalid")
     problem = content_invalid(StartRefused("the placement names no town", (reason,))).problem()
     assert (problem.status, problem.code, problem.rejections) == (422, "content_invalid", [reason])
+
+
+def test_only_the_referee_sees_stored_field_errors_and_the_log_has_the_full_message(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    message = "placement names unknown dungeon 'secret_dungeon'"
+    entry = {"type": "value_error", "loc": ("dungeons", "secret_dungeon"), "msg": message}
+    error = PayloadValidationError(message, [entry])
+    player = stored_content_error(error, referee=False).problem()
+    assert (player.status, player.code) == (422, "content_invalid")
+    assert "secret_dungeon" not in player.model_dump_json()
+    assert {"errors", "error_count", "rejections"}.isdisjoint(player.model_dump())
+    assert message in caplog.text
+    caplog.clear()
+    referee = stored_content_error(error, referee=True).problem()
+    assert referee.detail == message and referee.errors == error.errors and referee.error_count == 1
+    assert message in caplog.text
+    long_message = "x" * 2000 + "hidden site"
+    another = stored_content_error(ContentValidationError(long_message), referee=False)
+    assert another.detail == player.detail
+    assert long_message in caplog.text
+
+
+def test_player_rejections_remove_only_the_reserved_id_and_leave_the_originals_intact() -> None:
+    reserved = Rejection(code="session.hand_off.reserved_id", params={"id": "@mines/secret", "index": 2})
+    other = Rejection(code="session.start.party_invalid", params={"id": "character-0001"})
+    reasons = (reserved, other, reserved)
+    redacted = Rejection(code=reserved.code, params={"index": 2})
+    assert player_rejections(reasons) == [redacted, other, redacted]
+    assert reserved.params["id"] == "@mines/secret"
+    assert player_rejections(()) == []
+
+
+def test_stored_start_refusals_preserve_the_code_and_filter_rejections_by_role() -> None:
+    reserved = Rejection(code="session.hand_off.reserved_id", params={"id": "@mines/secret"})
+    reason = Rejection(code="session.start.party_invalid")
+    error = StartRefused("reserved id '@mines/secret'", (reason, reserved))
+    player = stored_content_error(error, referee=False, code="party_invalid").problem()
+    referee = stored_content_error(error, referee=True, code="party_invalid").problem()
+    for problem in (player, referee):
+        assert (problem.status, problem.code) == (422, "party_invalid")
+    assert player.rejections == [reason, Rejection(code=reserved.code)]
+    assert "secret" not in player.model_dump_json()
+    assert referee.detail == str(error) and referee.rejections == [reason, reserved]
 
 
 REJECTION = Rejection(code="campaign.run.open", params={"run": 2})

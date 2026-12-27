@@ -304,8 +304,7 @@ def test_a_character_who_joins_through_a_trigger_can_pass_the_limit(referee: Tes
     assert send(referee, restored, battle_round(*declarations))["accepted"]
 
 
-def test_an_import_allows_only_the_characters_who_joined_past_the_limit(referee: TestClient) -> None:
+def test_import_accepts_a_party_above_twenty_without_a_recorded_join(referee: TestClient) -> None:
     crowd = [character_at("Hild", "fighter", 1) for _ in range(MAX_PARTY_SIZE + 1)]
     never_joined = save_game(Oracle(crowd, adventure=_guided_hall(joins_on_entry=True)).game)
-    refused = problem(referee.post("/v1/saves/import", json=never_joined), 422, "content_invalid")
-    assert str(MAX_PARTY_SIZE) in refused["detail"]
+    ok(referee.post("/v1/saves/import", json=never_joined), 201)

@@ -42,7 +42,7 @@ from dataclasses import dataclass
 
 from osrlib.core.ruleset import Ruleset
 from osrlib.core.validation import Rejection
-from osrlib.crawl.adventure import Adventure, validate_adventure
+from osrlib.crawl.adventure import Adventure, AdventurePlacement, Setting, validate_adventure
 from osrlib.crawl.commands import (
     AddMember,
     CarryOn,
@@ -51,6 +51,7 @@ from osrlib.crawl.commands import (
     EnrolRecruit,
     HoldUntilEncounterEnds,
     JoinParty,
+    LeaveBehind,
     OfferRetainer,
     Rejoin,
     SessionMode,
@@ -64,21 +65,23 @@ from osrlib.errors import ContentValidationError, OsrlibError, StartRefused
 from osrlib.persistence import load_game, save_game
 from pydantic import ValidationError
 
-from bxapi.db import Database, SessionRow, utc_now
+from bxapi.db import Database, SessionFields, SessionRow, utc_now
 from bxapi.errors import ApiError, conflict, invalid, not_found
 
 __all__ = [
     "LOCK_TIMEOUT_SECONDS",
     "MAX_PARTY_SIZE",
+    "MAX_WAITING_CHARACTERS",
     "Executed",
+    "Held",
     "Previewed",
     "SessionManager",
     "Snapshot",
-    "largest_party",
     "load_stored_save",
     "party_full",
     "party_too_large",
     "session_busy",
+    "session_fields",
     "session_unreadable",
     "validate_loaded_adventure",
 ]
@@ -90,11 +93,11 @@ Each waiting request occupies one of the server's worker threads, so the limit k
 from taking every thread and stalling requests for other sessions and other clients."""
 
 MAX_PARTY_SIZE = 20
-"""The most members a session's party may have when the session starts, and the size at which the server refuses a
-command that adds a member. [`largest_party`][bxapi.session_manager.largest_party] is the most a party can reach.
+"""The most members in a new party or a `CarryOn` selection. A party at this size can't add members by command.
+An adventure's triggers can still add members, and an imported save can have a larger party."""
 
-It's a limit of the server, not a rule of the game. After every accepted command, the manager writes the whole party
-in the save document, so a very large party makes each command slow for the server's other clients too."""
+MAX_WAITING_CHARACTERS = 100
+"""The most characters a party can leave waiting in town by command. A fallen party's departures are permanent."""
 
 _PARTY_REFUSALS = frozenset({"session.start.party_invalid", "session.start.party_fallen"})
 """The codes of osrlib's refusals of a new game that are about the party."""
@@ -152,6 +155,16 @@ class Snapshot[T]:
 
 
 @dataclass(frozen=True, slots=True)
+class Held:
+    """A game and revision from [`hold`][bxapi.session_manager.SessionManager.hold]."""
+
+    game: GameSession
+    """The stored game. Use it for osrlib's checks only. Never execute a command on it."""
+    revision: int
+    """The revision to check when you write the campaign."""
+
+
+@dataclass(frozen=True, slots=True)
 class _Loaded:
     game: GameSession
     revision: int
@@ -171,6 +184,28 @@ class _Slot:
         self.lock = threading.Lock()
         self.users = 0
         self.loaded: _Loaded | None = None
+
+
+def session_fields(game: GameSession, *, name: str | None, adventure_id: str | None) -> SessionFields:
+    """Return the session fields for [`open_run`][bxapi.db.Database.open_run] or a standalone session.
+
+    Args:
+        game: The game to store.
+        name: The session's name, or `None` to use the adventure's name.
+        adventure_id: The stored or built-in adventure's id, or `None` if the game has no such id.
+
+    Returns:
+        The save document and the session info that describes it.
+    """
+    return SessionFields(
+        name=name if name is not None else game.adventure.name,
+        adventure_id=adventure_id,
+        adventure_name=game.adventure.name,
+        mode=game.mode.value,
+        clock_rounds=game.clock.rounds,
+        ruleset=game.ruleset.model_dump(mode="json"),
+        document=save_game(game),
+    )
 
 
 def session_unreadable(resource: str) -> ApiError:
@@ -229,7 +264,7 @@ def party_too_large() -> ApiError:
 
     The limit is [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE].
     """
-    return invalid("party_invalid", f"A party on this server has at most {MAX_PARTY_SIZE} members.")
+    return invalid("party_invalid", f"A new party or a `carry_on` selection can have at most {MAX_PARTY_SIZE} members.")
 
 
 def party_full() -> ApiError:
@@ -240,24 +275,6 @@ def party_full() -> ApiError:
     return invalid(
         "party_invalid", f"No command can add a member to a party that already has {MAX_PARTY_SIZE} members or more."
     )
-
-
-def largest_party(game: GameSession) -> int:
-    """Return the most members that a session's party can have now.
-
-    The server refuses a command that adds a member to a party of
-    [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE]. It can't refuse a character of the adventure who joins
-    through a trigger or a quest, because that join runs inside a command that osrlib has already accepted. Each such
-    character joins once in a game, so a party never has more than the limit plus the characters who have joined.
-    Every save the server writes is within this number, so an import that checks it accepts each of them.
-
-    Args:
-        game: The session.
-
-    Returns:
-        The number of members.
-    """
-    return MAX_PARTY_SIZE + len(game.joined_characters)
 
 
 def validate_loaded_adventure(game: GameSession) -> None:
@@ -419,6 +436,8 @@ class SessionManager:
         party: Party,
         seed: int,
         ruleset: Ruleset | None,
+        setting: Setting | None = None,
+        placement: AdventurePlacement | None = None,
     ) -> SessionRow:
         """Start a new game in town and store it at revision 0.
 
@@ -434,6 +453,9 @@ class SessionManager:
                 id the next `character-NNNN` id.
             seed: The master seed.
             ruleset: The optional rules, or `None` for the rules as written.
+            setting: The map to use in place of any map the adventure includes.
+            placement: The adventure's home town and dungeon sites on that map. Pass both
+                `setting` and `placement`, or omit both to use the adventure as written.
 
         Returns:
             The stored session.
@@ -444,7 +466,8 @@ class SessionManager:
                 the party, like one in which two members arrive with the same id. The error then has
                 osrlib's `rejections`. osrlib keeps an id a member already has, and skips it when it
                 assigns ids to the others. A command identifies a party member by id.
-            osrlib.errors.StartRefused: If `GameSession.new` refuses the adventure.
+            osrlib.errors.StartRefused: If `GameSession.new` refuses the adventure, setting, or placement.
+            ValueError: If you pass only one of `setting` and `placement`.
         """
         if len(party.members) > MAX_PARTY_SIZE:
             raise party_too_large()
@@ -455,6 +478,8 @@ class SessionManager:
                 seed=seed,
                 ruleset=ruleset,
                 player_handle_key=secrets.token_bytes(32),
+                setting=setting,
+                placement=placement,
             )
         except StartRefused as error:
             # The API reports a party that osrlib can't start with as party_invalid, and any other refusal is about
@@ -464,7 +489,16 @@ class SessionManager:
             raise
         return self._store_new(client, name=name, adventure_id=adventure_id, game=game)
 
-    def restore(self, client: str, *, name: str | None, adventure_id: str | None, game: GameSession) -> SessionRow:
+    def restore(
+        self,
+        client: str,
+        *,
+        name: str | None,
+        adventure_id: str | None,
+        game: GameSession,
+        campaign_id: str | None = None,
+        campaign_run: int | None = None,
+    ) -> SessionRow:
         """Store a session that osrlib's `load_game` loaded from a save document, as a new session at revision 0.
 
         Args:
@@ -473,29 +507,79 @@ class SessionManager:
             adventure_id: The id of the adventure the save's session played, or `None` when the
                 save has no adventure id, like an imported save.
             game: The loaded session, with no listeners registered.
+            campaign_id: The save's campaign id, if linked.
+            campaign_run: The run number from the same save, if linked.
 
         Returns:
             The stored session.
         """
-        return self._store_new(client, name=name, adventure_id=adventure_id, game=game)
+        return self._store_new(
+            client, name=name, adventure_id=adventure_id, game=game, campaign_id=campaign_id, campaign_run=campaign_run
+        )
 
-    def _store_new(self, client: str, *, name: str | None, adventure_id: str | None, game: GameSession) -> SessionRow:
+    def _store_new(
+        self,
+        client: str,
+        *,
+        name: str | None,
+        adventure_id: str | None,
+        game: GameSession,
+        campaign_id: str | None = None,
+        campaign_run: int | None = None,
+    ) -> SessionRow:
         _attach_listeners(game)
         row = self._db.insert_session(
             client,
-            name=name if name is not None else game.adventure.name,
-            adventure_id=adventure_id,
-            adventure_name=game.adventure.name,
-            mode=game.mode.value,
-            clock_rounds=game.clock.rounds,
-            ruleset=game.ruleset.model_dump(mode="json"),
-            document=save_game(game),
+            campaign_id=campaign_id,
+            campaign_run=campaign_run,
+            **session_fields(game, name=name, adventure_id=adventure_id),
         )
         with self._locked((client, row.id)) as slot:
             self._remember((client, row.id), slot, _Loaded(game, row.revision))
         return row
 
+    def adopt(self, client: str, row: SessionRow, game: GameSession) -> None:
+        """Register listeners and cache a game after [`open_run`][bxapi.db.Database.open_run] commits.
+
+        If either step fails, the server logs the failure and can load the game on the next request.
+
+        Args:
+            client: The client the session belongs to.
+            row: The session row the database returned.
+            game: The game you stored, with no listeners registered.
+        """
+        try:
+            _attach_listeners(game)
+            key = (client, row.id)
+            with self._locked(key) as slot:
+                self._remember(key, slot, _Loaded(game, row.revision))
+        except Exception:
+            _log.exception("Couldn't cache the stored session %s", row.id)
+
     # Using sessions
+
+    @contextmanager
+    def hold(self, client: str, session_id: str) -> Iterator[Held]:
+        """Lock a session for a read and a campaign change that depends on it.
+
+        Take the campaign's lock first. Check the session revision in the transaction too,
+        because another server process can still write the session.
+
+        Args:
+            client: The caller's client.
+            session_id: The session's id.
+
+        Yields:
+            The game and its revision. Use the game only for reads inside the block.
+
+        Raises:
+            ApiError: With 404 `not_found` if the client has no such session, 409 `session_busy`
+                if the lock times out, or 500 `session_unreadable` if osrlib can't load the game.
+        """
+        key = (client, session_id)
+        with self._locked(key) as slot:
+            loaded = self._current(key, slot)
+            yield Held(loaded.game, loaded.revision)
 
     def execute(
         self,
@@ -515,7 +599,7 @@ class SessionManager:
         The manager refuses a command that adds a member, such as `AddMember`, `EnrolRecruit`, or `Rejoin`, on a
         party of [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE] members before osrlib sees it, so the size
         check comes before osrlib's own checks, like the one for the session's mode. It refuses a `CarryOn` that names
-        more characters than that in the same way.
+        more characters than that in the same way. A `LeaveBehind` needs room in town unless the party has fallen.
 
         Args:
             client: The caller's client.
@@ -541,7 +625,7 @@ class SessionManager:
                 this request wrote it. With status 422 and the code `party_invalid`, if the
                 command adds a member and the party already has
                 [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE] members, or if a `CarryOn`
-                names more characters than that. With status 500
+                names more characters than that, or a `LeaveBehind` would exceed the waiting limit. With status 500
                 and the code `session_unreadable`, if osrlib can't load the stored session. Also any error that
                 `authorize` raises.
             StorageFull: If the client has reached the limit on its stored bytes. The method
@@ -625,7 +709,8 @@ class SessionManager:
                 that id. With status 409 and the code `session_busy`, if another request held the
                 session's lock for longer than the lock timeout. With status 422 and the code
                 `party_invalid`, if the command adds a member and the party already has
-                [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE] members. With status 500 and the code
+                [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE] members, a `CarryOn` names more than
+                that, or a `LeaveBehind` would exceed the waiting limit. With status 500 and the code
                 `session_unreadable`, if osrlib can't load the stored session, or can't load the copy it makes
                 for the preview. Also any error that `authorize` raises.
         """
@@ -755,6 +840,7 @@ class SessionManager:
             raise not_found("session", session_id)
         try:
             game = load_game(row.document)
+            validate_loaded_adventure(game)
         except OsrlibError as error:
             self._drop(key, slot)
             raise _unreadable("session", session_id, error) from error
@@ -783,7 +869,7 @@ class SessionManager:
 
 
 def _require_room_in_party(game: GameSession, command: Command) -> None:
-    """Refuse a command that would give the party more members than the server allows.
+    """Check room for the party or the characters waiting in town before execution or preview.
 
     A `CarryOn` replaces the whole party, so the number of characters it names is the size of the new one. A join that
     the referee has held until the encounter ends already has a place, because the server can't refuse it when it runs.
@@ -791,6 +877,13 @@ def _require_room_in_party(game: GameSession, command: Command) -> None:
     """
     if isinstance(command, HoldUntilEncounterEnds):
         command = command.command
+    if isinstance(command, LeaveBehind) and not game.party_state.fallen:
+        if len(game.party_state.away) >= MAX_WAITING_CHARACTERS:
+            raise invalid(
+                "party_invalid",
+                f"At least {MAX_WAITING_CHARACTERS} characters already wait in town. "
+                "Use rejoin before leaving another character behind.",
+            )
     if isinstance(command, CarryOn) and len(command.character_ids) > MAX_PARTY_SIZE:
         raise party_too_large()
     if not isinstance(command, AddMember | EnrolRecruit | JoinParty | OfferRetainer | Rejoin):

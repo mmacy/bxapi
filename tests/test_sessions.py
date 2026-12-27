@@ -75,6 +75,7 @@ NORTH = {"command_type": "move_party", "direction": "north"}
 JOURNAL = {"command_type": "add_journal_entry", "text": "A line from the referee."}
 
 INFO_KEYS = {
+    "campaign",
     "id",
     "name",
     "adventure_id",
