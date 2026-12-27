@@ -586,7 +586,7 @@ def _require_visibility(visibility: Visibility, principal: Principal, *, of: str
 
 
 def _shown(events: Iterable[_LoggedEvent], visibility: Visibility) -> list[_LoggedEvent]:
-    """Return the events that a caller with `visibility` may see, as stored, in order.
+    """Return the events a caller with `visibility` may see, in log order.
 
     The `after` cursor of `GET /v1/sessions/{session_id}/events` counts these events. For player
     visibility, they're exactly the events for which osrlib's `player_copy` returns a copy.
@@ -603,7 +603,7 @@ def _shown(events: Iterable[_LoggedEvent], visibility: Visibility) -> list[_Logg
 def _sent(events: Iterable[_LoggedEvent], visibility: Visibility) -> list[_LoggedEvent]:
     """Return what the server sends a caller with `visibility` for some events, in order.
 
-    A referee gets every event as stored. A player gets osrlib's `player_copy` of each player
+    A referee gets every event from the loaded game. A player gets osrlib's `player_copy` of each player
     event, which blanks the fields that can contain an id the adventure's author wrote, and nothing
     for a referee event.
     """
@@ -1098,8 +1098,10 @@ def send_command(
     - **Fights on a wilderness hex.** Check `mode` after every command. With `combat_mode` set to `"tactical"`,
       the fight starts on a grid or moves there when a group willing to fight comes within 120 feet of a living
       member. The session checks at the start, after each abstract round and when a group joins. In `battle`,
-      closing stops at 120 feet from such a group. If a melee attack gets `combat.attack.out_of_reach`,
-      declare `action` `"move"` with `move` `"close"` and `target_group_id` alone. In `tactical`, another
+      closing stops at 120 feet from such a group. A melee attack from farther away gets
+      `combat.attack.out_of_reach`. A weapon you can also throw, such as a dagger, counts as a missile
+      and gets `combat.attack.out_of_range` beyond its long range. To close without attacking,
+      declare `action` `"move"` with `move` `"close"` and `target_group_id`. In `tactical`, another
       `resolve_battle_round` gets `session.command.wrong_mode`. Refresh positions, movement rates and ranges
       from the player view with `include=view`.
     - **Battles on a grid (`declare_tactical_round`, `move_combatant`, `take_tactical_action`,
@@ -1317,7 +1319,9 @@ def send_command(
 
     To retry safely after a lost connection or timeout, send an `Idempotency-Key` header (which replays the original
     `CommandOutcome`) or pass `expected_revision` (which returns 409 `revision_conflict` if the first attempt
-    already succeeded).
+    already succeeded). A retry with `Idempotent-Replayed: true` can return the original event and view
+    fields for 24 hours from the first request, even across an upgrade. Fetch the session's `events` and
+    `view` again for the current format.
     """
     _require_visibility(visibility, principal)
     _require_sender(command, principal)
@@ -1668,8 +1672,11 @@ def preview_tactical_turn(
 
     **Exits.** `exits` lists the exits the member can leave the battle by. Build the path to an option's `square`
     as for a move, or send that square alone when the member stands on it, and send the option's `exit` as
-    `move_combatant`'s `exit`. On a wilderness hex, leaving the field can start a chase. Check `mode`
-    and `travel` after the last member leaves.
+    `move_combatant`'s `exit`. While the fight continues, `encounter.tactical.left` lists the members who've
+    left. Once one member has left and nobody still on the field can move, the party flees, carrying
+    those who can't move. On a hex, check `mode` and `travel` after `battle.ended.fled`. Successful evasion
+    returns the party to `traveling`, as does victory. If the monsters still pursue after a day of flight,
+    `mode` is `encounter`. Check `encounter.evade_rejections` before offering `evade` again.
 
     **Attacks.** `attacks` has one `TacticalAttackOption` for each monster the party sees and each weapon the member
     wields that can attack it. Send `take_tactical_action` with an `action` of `"attack"`, the option's `target_id`
@@ -1959,13 +1966,20 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       at the end of the battlefield. Read `exits` first, because an exit takes precedence over a wall.
       On a referee's field or the open field of a wilderness hex, `seen` is `null`. Draw the full rectangle from
       `width`, `height` and `origin`. The open field measures 37 by 25 squares from `[0, 0]`, with an exit on
-      every outer edge. The view omits a campfire's square. Read `lit` and `seen_by` on each group for lighting.
+      every outer edge. Keys in `walls` and `exits` name a square's `north` or `west` side. On the open field,
+      `"37,12:west"` is the east edge of `[36, 12]` and `"6,25:north"` is the south edge of `[6, 24]`.
+      Use the turn preview's `square` and `exit` together. The view omits a campfire's square.
+      Read `lit` and `seen_by` on each group for lighting.
     - `encounter.groups[].approaching` is `true` for a group on its way to the grid on a hex. Leave it out of
       target lists. Its `distance_feet` measures the gap to where the party formed up. At 120 feet,
       the group tries to enter on the next declaration. Otherwise `distance_feet` on a grid measures from the
       nearest member to the nearest visible monster in the group, or is `null` if none is visible there.
-      A group that joins an open field within 120 feet shows `approaching: false` and `distance_feet: null`
-      until it enters at the east edge. Read `combatants` for positions. Darkness doesn't hide monsters here.
+      A group that joins a grid within 120 feet on a hex or at any distance in a dungeon shows
+      `approaching: false` and `distance_feet: null` while it waits to enter. Arriving monsters try the east
+      edge first on the open field or the monsters' anchor first on other fields. Read `combatants` for
+      positions. Darkness doesn't hide monsters here. Keep declaring rounds and ending turns while `mode`
+      is `tactical`, even when the field looks empty. If no living monster is on the field or waiting to
+      enter, the nearest approaching group can advance to 120 feet in one round.
     - `take_items_rejections`: the rejections a `take_items` would get now, keyed by the member whose goods are
       taken and then by the member who takes them. Offer a member's goods to another member when the list is
       empty. The taker has to be able to act, and the source has to be dead, paralysed, or asleep.
@@ -2034,8 +2048,10 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       `label`, `family_id`, and `categories` of the template it appears as until the creature dies.
       A group's `intro` is the description of the creature the players are shown, or `""` when it has none. For a
       monster the adventure bundles, that's the `player_intro` its author wrote.
-      In `tactical` mode `ranks`, `front_rank` and `declarers` are empty. Otherwise `ranks` lists the rows of
-      living members toward the nearest group, each in marching order. Its first row is `front_rank`.
+      In `tactical` mode, `ranks`, `front_rank`, `declarers`, `advance_feet`, `turn_undead_rejections`,
+      `can_hide`, `hiding` and `can_back_stab` are empty, as are each group's `member_distance_feet` and
+      `front_rank`. Use the turn preview for the member's choices. Outside `tactical` mode, `ranks` lists
+      the rows of living members toward the nearest group in marching order. Its first row is `front_rank`.
       To find catalog templates matching a group's `family_id`, search
       `GET /v1/rules/monsters` with `q` and check `family_id` on `GET /v1/rules/monsters/{monster_id}`. In
       `encounter` mode, `evade_rejections` maps each `evade` `drop` value (`"none"`, `"treasure"`, and `"food"`) to
@@ -2285,13 +2301,13 @@ def list_events(
     Pass `next_after` from the previous page as `after` to catch up after a reconnect. You have reached the end of
     the log when `next_after` equals `total`.
 
-    With `player` visibility, each event is osrlib's player copy of the logged event, the same copy that
-    `POST /v1/sessions/{session_id}/commands` returns under the current rules. `messages` uses the copies. The copy
-    blanks each field that can contain an id the adventure's author wrote, such as a trap's `trap_ref` or a defeated
-    monster's `template_id`, and a defeated monster's `xp`. An entry that a newer osrlib wrote and this server's
-    osrlib has no class for comes back as a JSON object with only its `event_type`, `code`, and `visibility`. With
-    `referee` visibility, every event is as the log stores it. osrlib returns a copy for every player event, so
-    `after`, `next_after`, and `total` count the log's player events one for one.
+    With `player` visibility, you get osrlib's player copy of each player event in the loaded game.
+    `messages` uses the copies. Each copy blanks fields that can contain an id the adventure's author wrote,
+    such as a trap's `trap_ref` or a defeated monster's `template_id`. It also blanks a defeated monster's `xp`.
+    If a newer osrlib wrote an event this server doesn't recognize, the player gets only its `event_type`,
+    `code` and `visibility`. With `referee` visibility, you get every event from the loaded game with all its
+    fields. osrlib returns a copy for every player event, so `after`, `next_after` and `total` count the log's
+    player events one for one.
 
     On a wilderness hex, `battlefield_set` with code `tactical.field.open` includes `width` and `height` even
     for players. Visible placements follow. A `group_approached` event (`tactical.group.approached`) reports
@@ -2300,6 +2316,7 @@ def list_events(
 
     The log uses the current event format even for an older save. Read `cause` on `game_over` and use the
     matching line in `messages` for display. A purchase lists one id per unit in `item_acquired.item_ids`.
+    A command response with `Idempotent-Replayed: true` can still use the format from before an upgrade.
 
     Because `POST /v1/sessions/{session_id}/commands` already returns the events caused by each command, you only
     need this endpoint when reconnecting, syncing across multiple clients, or reading events from before a save was
