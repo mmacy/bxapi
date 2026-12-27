@@ -22,9 +22,8 @@ from bxapi.campaign_models import (
 )
 from bxapi.errors import INTERNAL_ERROR, VALIDATION_ERROR, problem_responses
 from bxapi.idempotency import IdempotentRoute
-from bxapi.json_body import MAX_JSON_DEPTH, SMALL_BODY_BYTES
+from bxapi.json_body import MAX_JSON_DEPTH, SMALL_BODY_BYTES, refuse_body
 from bxapi.models import ApiModel, NameText, RequestModel
-from bxapi.routers.replays import _refuse_body
 from bxapi.routers.sessions import NAME_MAX_LENGTH, SessionInfo, session_info
 from bxapi.seeds import Seed, referee_seed
 
@@ -223,9 +222,9 @@ def open_campaign_run(
                 "`GET /v1/campaigns/{campaign_id}`.\n"
                 "  - `other_session` means that the session doesn't belong to this run. Name a session whose "
                 "`campaign` has this campaign's `id` and this `run`.\n"
-                "  - `state_invalid` means that the game's state was changed outside play, so osrlib couldn't read the "
-                "campaign after the close. Restore another save of the run and close with its session, or abandon the "
-                "run.",
+                "  - `state_invalid` means that osrlib can't read back the campaign that the close would store, for "
+                "example because the game's save was edited. Restore another save of the run and close with its "
+                "session, or abandon the run.",
                 CAMPAIGN_BUSY,
                 _SESSION_BUSY,
             ],
@@ -268,7 +267,7 @@ def close_campaign_run(
 
 @router.post(
     "/{campaign_id}/runs/{run}/abandon",
-    dependencies=[Depends(_refuse_body)],
+    dependencies=[Depends(refuse_body)],
     summary="Abandon a run",
     response_description="The campaign with the party as it was before the run, and no open run.",
     responses=problem_responses(

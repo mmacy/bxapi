@@ -18,6 +18,9 @@ that many bytes to an operation marked with [`accepts_import`][bxapi.json_body.a
 Most bodies are small, so [`JsonRequest`][bxapi.json_body.JsonRequest] refuses a body larger than
 [`SMALL_BODY_BYTES`][bxapi.json_body.SMALL_BODY_BYTES] on every operation that isn't marked with
 [`accepts_document`][bxapi.json_body.accepts_document].
+
+An operation that takes no body depends on [`refuse_body`][bxapi.json_body.refuse_body], because
+FastAPI doesn't read the body of a route that declares none.
 """
 
 import json
@@ -29,7 +32,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import Request
 from starlette.types import Receive, Scope
 
-from bxapi.errors import content_too_large
+from bxapi.errors import ApiError, content_too_large, validation_error
 
 __all__ = [
     "IMPORT_MULTIPLIER",
@@ -41,6 +44,7 @@ __all__ = [
     "allows_import",
     "body_limit",
     "parse_json",
+    "refuse_body",
 ]
 
 MAX_JSON_DEPTH = 100
@@ -256,3 +260,53 @@ class JsonRequest(Request):
         if not hasattr(self, "_json"):
             self._json = parse_json(await self.body())
         return self._json
+
+
+async def refuse_body(request: Request) -> None:
+    """Refuse a request that has a body, as the dependency of a route that takes none.
+
+    FastAPI never reads the body of a route that declares none, so without this check the server would ignore what
+    the client sent. [`create_app`][bxapi.app.create_app] checks the content type of every `POST` before this runs, so
+    a body gets the same errors here as on an operation that takes one, except that well-formed JSON of any value gets
+    a 422.
+
+    Args:
+        request: The request, whose body the route's [`JsonRequest`][bxapi.json_body.JsonRequest] limits in size.
+
+    Raises:
+        ApiError: With status 422 and the code `validation_error`, if the body is well-formed JSON or isn't JSON at
+            all. With status 400 and the code `bad_request`, if the body doesn't decode as text or has an integer
+            with more digits than Python converts.
+        starlette.exceptions.HTTPException: With status 400, if the body has a value that
+            [`parse_json`][bxapi.json_body.parse_json] refuses. With status 413, if the body is larger than the
+            route's limit.
+
+    Examples:
+        ```python
+        from fastapi import APIRouter, Depends
+
+        from bxapi.idempotency import IdempotentRoute
+        from bxapi.json_body import refuse_body
+
+        router = APIRouter(route_class=IdempotentRoute)
+
+
+        @router.post("/bell", dependencies=[Depends(refuse_body)])
+        def ring_bell() -> str:
+            return "The bell rings."
+        ```
+    """
+    if not await request.body():
+        return
+    try:
+        await request.json()
+    except json.JSONDecodeError as error:
+        raise validation_error(
+            [{"type": "json_invalid", "loc": ("body", error.pos), "msg": "JSON decode error"}]
+        ) from error
+    except (ValueError, RecursionError) as error:
+        raise ApiError(400, "bad_request", "There was an error parsing the body") from error
+    refused = validation_error([{"type": "extra_forbidden", "loc": ("body",), "msg": "The operation takes no body."}])
+    raise ApiError(
+        refused.status, refused.code, "The operation takes no body. Send the request without one.", **refused.extras
+    )
