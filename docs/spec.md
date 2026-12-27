@@ -488,7 +488,7 @@ The body of `POST /v1/sessions`:
 | `party_document` | one of the two | Referee only. A party document, in place of stored characters, with at most 20 characters. |
 | `name` | no | A label for the session, 1 to 200 characters, with no control character. Defaults to the adventure's name. |
 | `ruleset` | no | osrlib's `Ruleset` fields, to change optional rules. Defaults to the rules as written. `ability_score_method`, `hp_reroll_at_first_level`, and `max_hp_at_first_level` apply when a character is created. In a session, they apply to the player character that `roll_recruit` and `enrol_recruit` make in town, and to nobody who is already in the party. `referee` set to `"absent"` starts a game with no referee, as **A game with no referee** describes. `combat_mode` set to `"tactical"` makes the session fight its battles in dungeons on a grid, as **Modes** describes, and `tactical_side_turns` and `back_stab_engaged_foe` change only those battles. `readying_takes_action` set to `false` makes readying a weapon or shield free, as **Readying a weapon or shield** describes. `companion_control` decides who gives the orders of a companion who joins, as **Who gives a member's orders** describes. A session keeps its ruleset for life, and session info returns it. |
-| `seed` | no | Referee only. A JSON integer from 0 to 2^53 - 1. A boolean, string or fractional number gets 422 `validation_error`. |
+| `seed` | no | Referee only. |
 
 Send `setting_id` and `placement` together to replace any map and placement the adventure includes. The session and its saves include the new map. Omit both to play the adventure as written, even if its upload reported unknown fields in the bundled placement.
 

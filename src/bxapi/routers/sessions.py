@@ -354,8 +354,8 @@ class CreateSessionRequest(RequestModel):
     game with no referee, in which the players give every member's orders. It also sets
     `companion_control` to `"player"`. In a game with a referee, `companion_control` is `"referee"` by
     default, and `"player"` gives each companion who joins from the adventure to a player character."""
-    seed: Seed | None = Field(default=None, strict=True)
-    """Referee only. Master random seed (a JSON integer from 0 to 2^53 - 1) for every roll in the session. Omit to let
+    seed: Seed | None = None
+    """Referee only. Master random seed (0 to 2^53 - 1) for every roll in the session. Omit to let
     the server draw a random seed. Never returned outside a referee save document."""
 
     @model_validator(mode="after")

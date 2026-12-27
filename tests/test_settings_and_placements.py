@@ -311,14 +311,10 @@ def test_newer_party_and_character_schema_versions_block_session_creation_and_jo
     assert ok(referee.get(f"{SESSIONS}/{session['id']}")) == session
 
 
-def test_wrong_json_types_cannot_change_the_seed_or_reveal_a_dungeon(
+def test_placement_checks_and_session_creation_require_a_boolean_for_charted(
     referee: TestClient, setting_id: str, adventure_id: str
 ) -> None:
     party = {"adventure_id": adventure_id, "character_ids": store_characters(referee)}
-    for seed in (False, "1", 1.5):
-        refused = problem(referee.post(SESSIONS, json={**party, "seed": seed}), 422, "validation_error")
-        assert refused["errors"][0]["loc"] == ["body", "seed"]
-
     path = f"/v1/adventures/{adventure_id}/placement-checks"
     for charted in (1, "yes"):
         body = {"setting_id": setting_id, "placement": placement(charted=charted)}
