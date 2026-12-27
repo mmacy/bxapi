@@ -175,9 +175,10 @@ def test_openapi_documents_server_errors_and_body_limits(client: TestClient) -> 
             for status in ("401", "500", "503"):
                 assert list(responses[status]["content"]) == ["application/problem+json"], f"{method} {path} {status}"
                 assert responses[status]["content"]["application/problem+json"]["schema"] == problem, status
-            has_body = "requestBody" in operation
-            for status in ("400", "408", "413"):
-                assert (status in responses) == has_body, f"{method} {path} {status}"
+            # The server reads the body of every request with one of these methods, also to refuse it.
+            reads_body = method in ("post", "put", "patch")
+            for status in ("400", "408", "413", "415"):
+                assert (status in responses) == reads_body, f"{method} {path} {status}"
     assert schema["info"]["license"] == {"name": "MIT", "identifier": "MIT"}
     assert "ValidationError" not in schema["components"]["schemas"]
 
