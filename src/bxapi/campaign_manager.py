@@ -24,8 +24,9 @@ replaced and never changed. A change to a campaign goes through these steps:
 A request that needs a campaign and a session takes the campaign's lock first. No session command reads or changes a
 campaign, so no request takes the two in the other order.
 
-A read takes no lock. It uses the cached campaign, or loads the row, so it sees the campaign before a change or after
-it, and never a part of one.
+A read doesn't wait for the campaign's lock, so a change in progress doesn't hold it up. It uses the cached campaign, or
+loads the row, and it sees the campaign before a change or after it, and never a part of one. A view of a cached
+campaign and a copy of the same one take turns, so a view can wait for as long as a copy takes.
 """
 
 import json
@@ -40,14 +41,21 @@ from dataclasses import dataclass, field, fields
 from osrlib.core.events import Visibility
 from osrlib.core.ruleset import Ruleset
 from osrlib.core.validation import Rejection
-from osrlib.crawl.adventure import Adventure, AdventurePlacement, Setting
+from osrlib.crawl.adventure import Setting
 from osrlib.crawl.campaign import Campaign, CampaignAdventure
 from osrlib.crawl.party import Party
 from osrlib.crawl.session import GameSession
 from osrlib.crawl.states import PartyState
 from osrlib.crawl.views import CampaignView
 from osrlib.errors import ContentValidationError, OsrlibError, StartRefused
-from osrlib.persistence import MAX_CAMPAIGN_ADVENTURES, load_campaign, load_game, save_campaign
+from osrlib.persistence import (
+    MAX_CAMPAIGN_ADVENTURES,
+    load_campaign,
+    load_game,
+    load_party_state,
+    save_campaign,
+    save_party_state,
+)
 
 from bxapi.auth import Principal
 from bxapi.campaign_models import (
@@ -71,6 +79,7 @@ from bxapi.db import (
     fits_integer_column,
 )
 from bxapi.errors import (
+    MAX_DETAIL_LENGTH,
     ApiError,
     campaign_busy,
     campaign_conflict,
@@ -82,14 +91,16 @@ from bxapi.errors import (
     not_found,
     player_rejections,
     session_in_campaign,
+    shorten,
     stored_content_error,
 )
 from bxapi.ids import new_id
+from bxapi.maps import SentPlacement, find_adventure_and_placement, require_known_placements
 from bxapi.models import has_control_character
 from bxapi.pagination import Page, PageParams, paginate
 from bxapi.session_manager import LOCK_TIMEOUT_SECONDS, SessionManager, session_busy, session_fields
 
-__all__ = ["CACHED_CAMPAIGNS", "CampaignManager", "OpenedCampaignRun", "hand_off_party"]
+__all__ = ["CACHED_CAMPAIGNS", "CampaignManager", "OpenedCampaignRun", "party_state_document"]
 
 CACHED_CAMPAIGNS = 32
 """The most campaigns the manager has loaded by default.
@@ -109,6 +120,11 @@ _NOT_HANDED_OFF = {
     ),
 }
 """What to do about each reason that osrlib can take a party out of a session and not start a campaign with it."""
+
+_UNKNOWN_IN_ADVENTURE = (
+    "The placement that the adventure includes has fields that osrlib doesn't define and would ignore. Upload a "
+    "corrected adventure and add that one, or send a placement."
+)
 
 _log = logging.getLogger("bxapi")
 
@@ -162,24 +178,38 @@ class _Slot:
         self.users = 0
 
 
-def hand_off_party(game: GameSession, *, referee: bool) -> PartyState:
-    """Return the party of an ended game, for another campaign or a `party_state` document.
+def party_state_document(game: GameSession) -> JsonObject:
+    """Return the party of an ended game as a `party_state` document that osrlib can load.
 
-    Call it while you hold the session, in [`hold`][bxapi.session_manager.SessionManager.hold] or
-    [`read`][bxapi.session_manager.SessionManager.read]. The game doesn't change. osrlib can still refuse to start a
+    Call it in [`read`][bxapi.session_manager.SessionManager.read], for a caller who's a referee, because the document
+    has secrets such as an unidentified item's powers. The game doesn't change. osrlib can still refuse to start a
     campaign with the party, because a party that left on the road or fell can be handed off.
+
+    osrlib loads fewer items from a `party_state` document than a session can have. So the function loads what it wrote,
+    and refuses a document that nobody could use.
+    [`promote_session`][bxapi.campaign_manager.CampaignManager.promote_session] has no such limit.
 
     Args:
         game: The session's game.
-        referee: Whether the caller is a referee.
 
     Returns:
-        A copy of the party's state.
+        osrlib's `party_state` document.
 
     Raises:
         ApiError: With status 409 and the code `hand_off_refused`, if osrlib refuses the hand-off, for example because
-            the game hasn't ended. The error has osrlib's `rejections`.
+            the game hasn't ended, or if it can't load the document. The error has osrlib's `rejections`, which is empty
+            in the second case, where `detail` has the reason.
     """
+    document = save_party_state(_hand_off(game, referee=True))
+    try:
+        load_party_state(json.loads(_written(document)))
+    except ContentValidationError as error:
+        detail = f"osrlib can't load the party from a party_state document. {error}"
+        raise hand_off_refused([], shorten(detail, MAX_DETAIL_LENGTH)) from error
+    return document
+
+
+def _hand_off(game: GameSession, *, referee: bool) -> PartyState:
     if rejections := game.check_hand_off():
         raise hand_off_refused(_shown(rejections, referee=referee))
     return game.hand_off().party_state
@@ -247,7 +277,6 @@ class CampaignManager:
         from osrlib.crawl.commands import LeaveAdventure
         from osrlib.crawl.party import Party
 
-        from bxapi.adventures import builtin_adventures
         from bxapi.auth import Principal
         from bxapi.campaign_manager import CampaignManager
         from bxapi.db import Database
@@ -258,7 +287,6 @@ class CampaignManager:
         hero = create_character(
             name="Hild", class_id="fighter", alignment=Alignment.LAWFUL, ruleset=Ruleset(), stream=stream
         ).character
-        barrow = builtin_adventures()["builtin-barrow"].adventure
 
         db = Database(":memory:")
         sessions = SessionManager(db, cache_size=8)
@@ -272,7 +300,6 @@ class CampaignManager:
             referee,
             campaign.id,
             adventure_id="builtin-barrow",
-            adventure=barrow,
             key="barrow",
             placement=None,
             published=True,
@@ -366,8 +393,9 @@ class CampaignManager:
             The stored campaign, at revision 0.
 
         Raises:
-            ApiError: With status 422 and the code `content_invalid`, if the campaign's name, its id, or the name of one
-                of its adventures has a control character, or if its clock is larger than the server can store.
+            ApiError: With status 422 and the code `content_invalid`, if an adventure's placement has a field that
+                osrlib doesn't define, if the campaign's name, its id, or the name of one of its adventures has a
+                control character, or if its clock is larger than the server can store.
             osrlib.errors.ContentValidationError: If osrlib refuses the document. The API sends it as 422
                 `content_invalid`.
             osrlib.errors.SaveVersionError: If the document needs a newer osrlib. The API sends it as 409
@@ -375,6 +403,7 @@ class CampaignManager:
             StorageFull: If the client has reached the limit on its stored bytes.
         """
         campaign = load_campaign(document)
+        require_known_placements(document)
         texts = {
             "The campaign's name": [campaign.name],
             "The campaign's id": [campaign.id],
@@ -420,14 +449,14 @@ class CampaignManager:
             StorageFull: If the client has reached the limit on its stored bytes.
         """
         client = principal.client
-        with self._sessions.hold(client, session_id) as held:
+        with self._sessions.hold(client, session_id) as held, _write_conflicts():
             # An imported save's opening can contain anything, and only text can be a campaign's id.
             opening_id = (held.game.opening or {}).get("campaign_id")
             opening_id = opening_id if isinstance(opening_id, str) else None
             owner = self._db.find_session_campaign(client, session_id, opening_id=opening_id)
             if owner is not None:
                 raise session_in_campaign(owner)
-            party = hand_off_party(held.game, referee=principal.is_referee)
+            party = _hand_off(held.game, referee=principal.is_referee)
             campaign_id = new_id("cmp")
             rules = held.game.ruleset if ruleset is None else ruleset
             try:
@@ -586,9 +615,8 @@ class CampaignManager:
         campaign_id: str,
         *,
         adventure_id: str,
-        adventure: Adventure,
         key: str,
-        placement: AdventurePlacement | None,
+        placement: SentPlacement | None,
         published: bool,
     ) -> CampaignAdventureInfo:
         """Add an adventure to a campaign. A run can be open.
@@ -596,39 +624,46 @@ class CampaignManager:
         Args:
             principal: The caller, who has to be a referee.
             campaign_id: The campaign's id.
-            adventure_id: The adventure's id, for the info of the adventure and of its sessions.
-            adventure: The adventure with that id, from [`find_adventure`][bxapi.adventures.find_adventure].
+            adventure_id: The id of a stored or built-in adventure. The campaign gets its own copy.
             key: The adventure's key in the campaign. The request model has to check it as an
                 [`AdventureKey`][bxapi.campaign_models.AdventureKey], because osrlib's error for a malformed key is the
                 one that this method reports as `key_taken`.
-            placement: Where the adventure is on the campaign's map, from
-                [`known`][bxapi.maps.SentPlacement.known]. With `None`, osrlib uses the placement that the adventure
-                includes if its map is the campaign's. Otherwise the adventure has no place yet.
+            placement: Where the adventure is on the campaign's map, as the request has it. With `None`, osrlib uses the
+                placement that the adventure includes if its map is the campaign's. Otherwise the adventure has no place
+                yet.
             published: Whether players may see and open the adventure.
 
         Returns:
             The new adventure. Its `placed` says whether it has a place on the map.
 
         Raises:
-            ApiError: With status 409 and the code `campaign_conflict`, and the reason `adventures_full`, `key_taken`,
-                `no_map`, `other_map`, or `document_full`. With status 422 and the code `content_invalid`, if osrlib
-                can't play the adventure at the placement. Also the errors of every change: 404 `not_found`, 409
-                `campaign_busy`, and 500 `campaign_unreadable`.
+            ApiError: With status 404 and the code `not_found`, if the client has no such adventure or campaign. With
+                status 409 and the code `campaign_conflict`, and the reason `adventures_full`, `key_taken`, `no_map`,
+                `other_map`, or `document_full`. With status 422 and the code `content_invalid`, if osrlib refuses the
+                adventure or can't play it at the placement, or if the placement has a field that osrlib doesn't define,
+                wherever the placement came from. Also 409 `campaign_busy` and 500 `campaign_unreadable`.
+            osrlib.errors.SaveVersionError: If a newer osrlib wrote the stored adventure. The API sends it as 409
+                `version_unsupported`.
             StorageFull: If the client has reached the limit on its stored bytes.
         """
+        sent = None if placement is None else placement.known()
+        adventure, bundled = find_adventure_and_placement(self._db, principal, adventure_id)
         with self._locked(principal, campaign_id) as stored:
             campaign = stored.campaign
             if len(campaign.adventures) >= MAX_CAMPAIGN_ADVENTURES:
                 raise campaign_conflict("adventures_full")
             if any(entry.key == key for entry in campaign.adventures):
                 raise campaign_conflict("key_taken")
-            if campaign.setting is None and (placement is not None or adventure.setting is not None):
+            if campaign.setting is None and (sent is not None or adventure.setting is not None):
                 raise campaign_conflict("no_map")
             draft = stored.draft()
-            if placement is None and adventure.setting not in (None, draft.campaign.setting):
-                raise campaign_conflict("other_map")
+            if sent is None and adventure.setting is not None:
+                if adventure.setting != draft.campaign.setting:
+                    raise campaign_conflict("other_map")
+                if bundled is not None:
+                    bundled.known(detail=_UNKNOWN_IN_ADVENTURE)
             try:
-                draft.campaign.add_adventure(adventure, key=key, placement=placement)
+                draft.campaign.add_adventure(adventure, key=key, placement=sent)
             except ContentValidationError as error:
                 raise stored_content_error(error, referee=principal.is_referee) from error
             except ValueError as error:
@@ -645,7 +680,7 @@ class CampaignManager:
         campaign_id: str,
         key: str,
         *,
-        placement: AdventurePlacement | None = None,
+        placement: SentPlacement | None = None,
         published: bool | None = None,
         expected_revision: int | None = None,
     ) -> CampaignAdventureInfo:
@@ -655,7 +690,7 @@ class CampaignManager:
             principal: The caller, who has to be a referee.
             campaign_id: The campaign's id.
             key: The adventure's key.
-            placement: Its new place on the map, from [`known`][bxapi.maps.SentPlacement.known], or `None` to leave it.
+            placement: Its new place on the map, as the request has it, or `None` to leave it.
             published: Whether players may see and open the adventure before anyone has opened it, or `None` to leave
                 it.
             expected_revision: The revision the caller expects the campaign to have, or `None` to skip the check.
@@ -668,19 +703,21 @@ class CampaignManager:
                 campaign has no adventure with the key. With status 409 and the code `campaign_conflict`, if `placement`
                 isn't `None` and the campaign has no map (the reason `no_map`) or the adventure was opened
                 (`already_opened`), or `revision_conflict`. With status 422 and the code `content_invalid`, if osrlib
-                can't play the adventure at the placement. Also 409 `campaign_busy` and 500 `campaign_unreadable`.
+                can't play the adventure at the placement, or if the placement has a field that osrlib doesn't define.
+                Also 409 `campaign_busy` and 500 `campaign_unreadable`.
             StorageFull: If the client has reached the limit on its stored bytes.
         """
+        sent = None if placement is None else placement.known()
         with self._locked(principal, campaign_id, expected_revision) as stored:
             _entry(stored.campaign, key)
             draft = stored.draft()
-            if placement is not None:
+            if sent is not None:
                 if stored.campaign.setting is None:
                     raise campaign_conflict("no_map")
                 if _was_opened(stored.campaign, key):
                     raise campaign_conflict("already_opened")
                 try:
-                    draft.campaign.place_adventure(key, placement)
+                    draft.campaign.place_adventure(key, sent)
                 except ContentValidationError as error:
                     raise stored_content_error(error, referee=principal.is_referee) from error
             if published is not None:
@@ -802,20 +839,30 @@ class CampaignManager:
                 draft.campaign.close(held.game)
                 link = draft.links.runs.setdefault(run, RunLink())
                 link.closed_by, link.closed_revision = session_id, held.revision
-                return self._commit(
-                    principal,
-                    stored,
-                    draft,
-                    lambda changed: self._db.close_run(
-                        client,
-                        campaign_id,
-                        expected_revision=stored.row.revision,
-                        run=run,
-                        session_id=session_id,
-                        session_revision=held.revision,
-                        campaign=changed,
-                    ),
-                )
+                try:
+                    return self._commit(
+                        principal,
+                        stored,
+                        draft,
+                        lambda changed: self._db.close_run(
+                            client,
+                            campaign_id,
+                            expected_revision=stored.row.revision,
+                            run=run,
+                            session_id=session_id,
+                            session_revision=held.revision,
+                            campaign=changed,
+                        ),
+                    )
+                except WriteConflict as error:
+                    if error.resource == "session" or error.revision is None:
+                        raise
+                    # Another process changed the campaign. If it ended this run, say so, as if it had been first.
+                    latest = self._current(client, campaign_id)
+                    if latest.links.run(run).closed_by == session_id:
+                        return campaign_info(latest.row)
+                    _require_open(latest, run)
+                    raise
 
     def abandon_run(self, principal: Principal, campaign_id: str, run: int) -> CampaignInfo:
         """Give up a run, and put the party back where it was before the run.
@@ -869,11 +916,13 @@ class CampaignManager:
         """
         client = principal.client
         with self._locked(principal, campaign_id) as stored:
+            # Another process can link the session at any time. Reading the owner first means that a link to this run,
+            # made before either read, is seen below. The transaction sees one that's made after them.
+            owner = self._db.find_session_campaign(client, session_id)
             session = self._session(client, session_id)
             if (session.campaign_id, session.campaign_run) == (campaign_id, run):
                 return session
             _require_open(stored, run)
-            owner = self._db.find_session_campaign(client, session_id)
             if owner is not None:
                 raise session_in_campaign(owner)
             with self._sessions.hold(client, session_id) as held:
@@ -882,15 +931,14 @@ class CampaignManager:
                 mismatches = [rejection for rejection in rejections if rejection.code == "campaign.run.mismatch"]
                 if mismatches:
                     raise campaign_refused(mismatches)
-                with _write_conflicts():
-                    return self._db.attach_session(
-                        client,
-                        session_id,
-                        expected_revision=held.revision,
-                        campaign_id=campaign_id,
-                        campaign_revision=stored.row.revision,
-                        run=run,
-                    )
+                return self._db.attach_session(
+                    client,
+                    session_id,
+                    expected_revision=held.revision,
+                    campaign_id=campaign_id,
+                    campaign_revision=stored.row.revision,
+                    run=run,
+                )
 
     # How a campaign changes
 
@@ -898,8 +946,8 @@ class CampaignManager:
     def _locked(
         self, principal: Principal, campaign_id: str, expected_revision: int | None = None
     ) -> Iterator[_Stored]:
-        """Take a campaign's lock and yield the campaign as the database has it."""
-        with self._waiting((principal.client, campaign_id)):
+        """Take a campaign's lock and yield the campaign, and turn a conflict of the caller's write into its error."""
+        with self._waiting((principal.client, campaign_id)), _write_conflicts():
             stored = self._current(principal.client, campaign_id)
             revision = stored.row.revision
             if expected_revision is not None and expected_revision != revision:
@@ -978,8 +1026,7 @@ class CampaignManager:
             links=links.model_dump(mode="json"),
             document=document,
         )
-        with _write_conflicts():
-            row = write(changed)
+        row = write(changed)
         self._remember((principal.client, row.id), _Stored(row, campaign, links))
         return campaign_info(row)
 
@@ -1033,7 +1080,8 @@ class CampaignManager:
     def _remember(self, key: _Key, stored: _Stored) -> None:
         """Put a campaign in the cache as the latest used, and drop the oldest past the limit."""
         with self._mutex:
-            # A read takes no lock, so another request can have written and cached a later revision since this one read.
+            # A read doesn't take the campaign's lock, so another request can have written and cached a later
+            # revision since this one read.
             cached = self._cache.get(key)
             if cached is None or cached.row.revision < stored.row.revision:
                 self._cache[key] = stored

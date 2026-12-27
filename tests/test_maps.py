@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from osrlib.crawl.adventure import Adventure, AdventurePlacement, Setting
+from osrlib.crawl.adventure import AdventurePlacement, Setting
 from osrlib.errors import ContentValidationError, SaveVersionError
 from osrlib.persistence import save_setting
 from pydantic import ValidationError
@@ -20,10 +20,12 @@ from bxapi.errors import MAX_DETAIL_LENGTH, ApiError, PayloadValidationError, Pr
 from bxapi.maps import (
     SentPlacement,
     campaign_setting,
+    find_adventure_and_placement,
     find_bundled_setting,
     find_setting,
+    inspect_placement,
+    inspect_setting,
     parse_setting,
-    place_adventure,
     unknown_map_fields,
 )
 from bxapi.models import RequestModel
@@ -202,27 +204,90 @@ def test_unknown_fields_of_a_setting_match_those_of_the_same_map_in_an_adventure
     }
 
 
-# Placing an adventure
+# Checking a document or a placement for a response
 
 
-def _plain() -> Adventure:
-    return MARSH.model_copy(update={"setting": None, "placement": None})
+def test_a_checked_setting_has_its_unknown_fields_whether_or_not_osrlib_accepts_it() -> None:
+    found = inspect_setting(document(climate="wet"))
+    assert (found.setting, found.refusal, found.unknown_field_count) == (SETTING, None, 1)
+    off_the_map = [document()["payload"]["towns"][0] | {"at": "0909"}]
+    for changes, errors in (({"towns": off_the_map}, 0), ({"towns": []}, 1), ({"name": 7}, 1)):
+        found = inspect_setting(document(climate="wet", **changes))
+        assert found.setting is None and found.refusal is not None
+        assert (found.refusal.code, found.refusal.error_count) == ("content_invalid", errors)
+        assert len(found.refusal.errors) == errors and found.refusal.detail
+        assert [field.location for field in found.unknown_fields] == ["climate"]
 
 
-def test_a_placed_adventure_has_the_map_and_the_place() -> None:
-    adventure = _plain()
-    assert place_adventure(adventure, SETTING, PLACEMENT, referee=True) == MARSH
-    assert (adventure.setting, adventure.placement) == (None, None)
-    other = SETTING.model_copy(update={"name": "The Green Marsh"})
-    assert place_adventure(MARSH, other, PLACEMENT, referee=True).setting == other
+def test_a_checked_setting_from_a_newer_osrlib_or_of_another_kind_has_no_unknown_fields() -> None:
+    for envelope, code in (({"schema_version": 999}, "version_unsupported"), ({"kind": "party"}, "content_invalid")):
+        found = inspect_setting(document(climate="wet") | envelope)
+        assert found.refusal is not None and found.refusal.code == code
+        assert (found.setting, found.unknown_fields, found.unknown_field_count) == (None, (), 0)
 
 
-def test_a_place_off_the_map_tells_only_a_referee_which_dungeon_it_is(caplog: pytest.LogCaptureFixture) -> None:
+def test_a_document_without_an_engine_version_is_a_setting() -> None:
+    made = document()
+    del made["engine_version"]
+    assert parse_setting(made) == SETTING and inspect_setting(made).refusal is None
+
+
+def _stored(
+    db: Database, adventure: dict[str, Any] | None = None, setting: dict[str, Any] | None = None
+) -> dict[str, str]:
+    plain: Any = adventure_document(MARSH.model_copy(update={"setting": None, "placement": None}))
+    return {
+        "adventure_id": db.insert_adventure("game", name="A", info={}, document=adventure or plain).id,
+        "setting_id": db.insert_setting("game", name="S", info={}, document=setting or document()).id,
+    }
+
+
+def test_an_adventure_is_checked_at_a_placement_on_a_setting(db: Database) -> None:
+    ids = _stored(db)
+    found = inspect_placement(db, REFEREE, **ids, placement=PLACEMENT)
+    assert (found.adventure, found.refusal) == (MARSH, None)
+    # The setting replaces a map that the adventure includes.
+    other = _stored(db, adventure_document(MARSH), document(name="The Green Marsh"))
+    found = inspect_placement(db, REFEREE, **other, placement=PLACEMENT)
+    assert found.adventure is not None and found.adventure.setting is not None
+    assert found.adventure.setting.name == "The Green Marsh"
+
+
+def test_a_place_off_the_map_is_a_refusal_that_names_the_dungeon(db: Database) -> None:
     sent = placement()
     sent["dungeons"]["crypt"]["at"] = "0909"
-    known = Place.model_validate({"placement": sent}).placement.known()
-    with caplog.at_level(logging.WARNING, logger="bxapi"):
-        told = refused(lambda: place_adventure(_plain(), SETTING, known, referee=True), 422, "content_invalid")
-        kept = refused(lambda: place_adventure(_plain(), SETTING, known, referee=False), 422, "content_invalid")
-    assert "crypt" in told.detail and "crypt" in caplog.text
-    assert "crypt" not in kept.model_dump_json() and "0909" not in kept.model_dump_json()
+    off_the_map = Place.model_validate({"placement": sent}).placement.placement
+    found = inspect_placement(db, REFEREE, **_stored(db), placement=off_the_map)
+    assert found.adventure is None and found.refusal is not None
+    assert found.refusal.code == "content_invalid" and "crypt" in found.refusal.detail
+
+
+def test_stored_content_that_osrlib_refuses_is_a_refusal_and_a_missing_id_is_an_error(db: Database) -> None:
+    broken: Any = adventure_document(MARSH)
+    broken["payload"]["name"] = 7
+    newer = document() | {"schema_version": 999}
+    for ids, code in (
+        (_stored(db, adventure=broken), "content_invalid"),
+        (_stored(db, setting=document(towns=[])), "content_invalid"),
+        (_stored(db, setting=newer), "version_unsupported"),
+    ):
+        found = inspect_placement(db, REFEREE, **ids, placement=PLACEMENT)
+        assert found.adventure is None and found.refusal is not None and found.refusal.code == code
+    for missing in ({"adventure_id": "adv_none"}, {"setting_id": "set_none"}):
+        ids = _stored(db, adventure=broken, setting=document(towns=[])) | missing
+        problem = refused(lambda ids=ids: inspect_placement(db, REFEREE, **ids, placement=PLACEMENT), 404, "not_found")
+        assert problem.id in missing.values()
+
+
+# The placement that an adventure includes
+
+
+def test_an_adventure_is_found_with_the_unknown_fields_of_its_own_placement(db: Database) -> None:
+    made: Any = adventure_document(MARSH)
+    made["payload"]["placement"]["dungeons"]["vault"]["chated"] = False
+    adventure, bundled = find_adventure_and_placement(db, REFEREE, _stored(db, adventure=made)["adventure_id"])
+    assert adventure == MARSH and bundled is not None
+    assert (bundled.placement, bundled.unknown_field_count) == (PLACEMENT, 1)
+    assert [field.location for field in bundled.unknown_fields] == ["dungeons.vault.chated"]
+    assert find_adventure_and_placement(db, REFEREE, BARROW_ID)[1] is None
+    refused(lambda: find_adventure_and_placement(db, REFEREE, "adv_none"), 404, "not_found")

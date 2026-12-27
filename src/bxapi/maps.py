@@ -9,7 +9,10 @@ chooses either one for a party that has a history. A route refuses a placement f
 here, and [`campaign_setting`][bxapi.maps.campaign_setting] refuses a campaign's map from a player itself.
 
 osrlib ignores a field that its models don't define, so `chated: false` in a placement would leave a hidden dungeon on
-the players' map. A request model declares a placement as [`SentPlacement`][bxapi.maps.SentPlacement], which has the
+the players' map. A campaign's placement can't change after someone opens the adventure, so nothing puts a placement
+with an unknown field into a campaign, wherever the placement came from.
+
+A request model declares a placement as [`SentPlacement`][bxapi.maps.SentPlacement], which has the
 unknown fields beside osrlib's model:
 
 ```python
@@ -29,9 +32,9 @@ assert [field.location for field in body.placement.unknown_fields] == ["dungeons
 The module is `maps` because `bxapi.settings` is the server's configuration.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, NoReturn
 
 from osrlib.crawl.adventure import (
     Adventure,
@@ -42,16 +45,18 @@ from osrlib.crawl.adventure import (
     validate_placement,
     validate_setting,
 )
-from osrlib.errors import ContentValidationError
+from osrlib.errors import ContentValidationError, SaveVersionError
 from osrlib.persistence import load_setting
+from osrlib.versioning import check_document
 from pydantic import GetCoreSchemaHandler, ValidationError, ValidatorFunctionWrapHandler
 from pydantic_core import CoreSchema, core_schema
 
-from bxapi.adventures import MAX_UNKNOWN_FIELDS, find_adventure
+from bxapi.adventures import MAX_UNKNOWN_FIELDS, builtin_adventures, find_adventure
 from bxapi.auth import Principal
 from bxapi.db import Database
 from bxapi.errors import (
     MAX_DETAIL_LENGTH,
+    FieldError,
     PayloadValidationError,
     content_invalid,
     forbidden,
@@ -63,12 +68,18 @@ from bxapi.errors import (
 from bxapi.models import has_control_character
 
 __all__ = [
+    "PlacementCheck",
+    "Refusal",
     "SentPlacement",
+    "SettingCheck",
     "campaign_setting",
+    "find_adventure_and_placement",
     "find_bundled_setting",
     "find_setting",
+    "inspect_placement",
+    "inspect_setting",
     "parse_setting",
-    "place_adventure",
+    "require_known_placements",
     "unknown_map_fields",
 ]
 
@@ -76,6 +87,16 @@ _MAX_PATH_STEP_LENGTH = 128
 
 _FIELDS_NAMED = 5
 """How many unknown fields the message of a refused placement names. Its `errors` list more."""
+
+_UNKNOWN_IN_REQUEST = (
+    "The placement has fields that osrlib doesn't define and would ignore. Correct or remove each one, and send the "
+    "request again."
+)
+
+_UNKNOWN_IN_IMPORT = (
+    "The placement of an adventure in the campaign has fields that osrlib doesn't define and would ignore. Correct or "
+    "remove each one in the document, and import it again."
+)
 
 _MODELS = {"setting": "Setting", "placement": "AdventurePlacement"}
 
@@ -118,14 +139,28 @@ def unknown_map_fields(
     return shown, len(found)
 
 
+def _refuse_unknown(found: Sequence[UnknownField], count: int, detail: str) -> NoReturn:
+    named = [field.location for field in found[:_FIELDS_NAMED]]
+    if count > len(named):
+        named.append(f"and {count - len(named)} more")
+    entries = [
+        {"type": "extra_forbidden", "loc": field.path, "msg": f"osrlib's {field.model} has no field with this name."}
+        for field in found
+    ]
+    error = PayloadValidationError(f"{detail} The fields: {', '.join(named)}", entries)
+    error.error_count = count
+    raise content_invalid(error)
+
+
 @dataclass(frozen=True, slots=True)
 class SentPlacement:
     """A placement from a request, with the fields that osrlib ignored in it.
 
     Use it as the type of a field in a request model. The field's schema is osrlib's `AdventurePlacement`, and a value
     that doesn't fit, such as a malformed hex address, gets 422 `validation_error`. An operation that reports unknown
-    fields reads them from the object. Every other operation calls [`known`][bxapi.maps.SentPlacement.known], which
-    refuses them.
+    fields reads them from the object. Every other operation refuses them with
+    [`known`][bxapi.maps.SentPlacement.known], which [`CampaignManager`][bxapi.campaign_manager.CampaignManager] calls
+    itself.
     """
 
     placement: AdventurePlacement
@@ -136,8 +171,12 @@ class SentPlacement:
     unknown_field_count: int = 0
     """How many there are, which can exceed the number of `unknown_fields`."""
 
-    def known(self) -> AdventurePlacement:
+    def known(self, *, detail: str = _UNKNOWN_IN_REQUEST) -> AdventurePlacement:
         """Return the placement if osrlib defines every field in it.
+
+        Args:
+            detail: What to tell the caller before the names of the fields, for a placement that didn't come from the
+                request itself.
 
         Returns:
             The placement.
@@ -156,26 +195,9 @@ class SentPlacement:
             assert SentPlacement(placement).known() == placement
             ```
         """
-        if not self.unknown_field_count:
-            return self.placement
-        named = [field.location for field in self.unknown_fields[:_FIELDS_NAMED]]
-        if self.unknown_field_count > len(named):
-            named.append(f"and {self.unknown_field_count - len(named)} more")
-        entries = [
-            {
-                "type": "extra_forbidden",
-                "loc": field.path,
-                "msg": f"osrlib's {field.model} has no field with this name.",
-            }
-            for field in self.unknown_fields
-        ]
-        error = PayloadValidationError(
-            "The placement has a field that osrlib doesn't define and would ignore. Correct or remove each one: "
-            + ", ".join(named),
-            entries,
-        )
-        error.error_count = self.unknown_field_count
-        raise content_invalid(error)
+        if self.unknown_field_count:
+            _refuse_unknown(self.unknown_fields, self.unknown_field_count, detail)
+        return self.placement
 
     @classmethod
     def __get_pydantic_core_schema__(cls, source: Any, handler: GetCoreSchemaHandler) -> CoreSchema:
@@ -225,6 +247,83 @@ def parse_setting(document: Mapping[str, object]) -> Setting:
     return setting
 
 
+@dataclass(frozen=True, slots=True)
+class Refusal:
+    """Why osrlib refuses a document or a placement, for a response that reports the refusal with status 200."""
+
+    code: Literal["content_invalid", "version_unsupported"]
+    """The error code that an operation that needs the content returns for it."""
+    detail: str
+    """osrlib's reason, at most 1,000 characters."""
+    errors: list[FieldError]
+    """The first 20 problems in a payload that doesn't fit osrlib's model. Empty for any other refusal."""
+    error_count: int
+    """How many problems the payload has. 0 when `errors` is empty."""
+
+
+def _refusal(error: ContentValidationError | SaveVersionError) -> Refusal:
+    if isinstance(error, SaveVersionError):
+        return Refusal("version_unsupported", shorten(str(error), MAX_DETAIL_LENGTH), [], 0)
+    problem = content_invalid(error).problem()
+    return Refusal("content_invalid", problem.detail, problem.errors or [], problem.error_count or 0)
+
+
+@dataclass(frozen=True, slots=True)
+class SettingCheck:
+    """What [`inspect_setting`][bxapi.maps.inspect_setting] found. Either `setting` or `refusal` is `None`."""
+
+    setting: Setting | None
+    """The setting, if osrlib accepts the document."""
+    refusal: Refusal | None
+    """Why osrlib refuses the document."""
+    unknown_fields: tuple[UnknownField, ...]
+    """The first [`MAX_UNKNOWN_FIELDS`][bxapi.adventures.MAX_UNKNOWN_FIELDS] fields that osrlib doesn't define, each
+    with a path that starts at the document's `payload`. Empty if the envelope is malformed, is of another kind, or has
+    a newer `schema_version`, because the server can't tell which fields the document should define."""
+    unknown_field_count: int
+    """How many there are, which can exceed the number of `unknown_fields`."""
+
+
+def inspect_setting(document: Mapping[str, object]) -> SettingCheck:
+    """Check a setting document, and report what's wrong with it instead of raising an error.
+
+    It makes the checks of [`parse_setting`][bxapi.maps.parse_setting]. It also looks for unknown fields, in a payload
+    that osrlib refuses too.
+
+    Args:
+        document: A setting document, as decoded JSON.
+
+    Returns:
+        The setting or the refusal, and the unknown fields.
+
+    Examples:
+        ```python
+        from bxapi.maps import inspect_setting
+
+        document = {"kind": "setting", "schema_version": 6, "payload": {"id": "vale", "climate": "wet"}}
+        found = inspect_setting(document)
+        assert found.setting is None and found.refusal is not None
+        assert found.refusal.code == "content_invalid"
+        assert [field.location for field in found.unknown_fields] == ["climate"]
+        ```
+    """
+    try:
+        fields, count = unknown_map_fields(check_document(document, "setting"), "setting")
+    except (ContentValidationError, SaveVersionError) as error:
+        return SettingCheck(None, _refusal(error), (), 0)
+    try:
+        return SettingCheck(parse_setting(document), None, tuple(fields), count)
+    except ContentValidationError as error:
+        return SettingCheck(None, _refusal(error), tuple(fields), count)
+
+
+def _load_stored_setting(db: Database, principal: Principal, setting_id: str) -> Setting:
+    document = db.get_setting_document(principal.client, setting_id)
+    if document is None:
+        raise not_found("setting", setting_id)
+    return parse_setting(document)
+
+
 def find_setting(db: Database, principal: Principal, setting_id: str) -> Setting:
     """Return the stored setting with an id.
 
@@ -244,11 +343,8 @@ def find_setting(db: Database, principal: Principal, setting_id: str) -> Setting
             and the code `content_invalid`, if the installed osrlib refuses the stored document. Only a referee's error
             has osrlib's reason.
     """
-    document = db.get_setting_document(principal.client, setting_id)
-    if document is None:
-        raise not_found("setting", setting_id)
     try:
-        return parse_setting(document)
+        return _load_stored_setting(db, principal, setting_id)
     except ContentValidationError as error:
         raise stored_content_error(error, referee=principal.is_referee) from error
 
@@ -276,6 +372,67 @@ def find_bundled_setting(db: Database, principal: Principal, adventure_id: str) 
     if adventure.setting is None:
         raise invalid("content_invalid", "The adventure has no map. Name an adventure that includes a setting.")
     return adventure.setting
+
+
+def find_adventure_and_placement(
+    db: Database, principal: Principal, adventure_id: str
+) -> tuple[Adventure, SentPlacement | None]:
+    """Return a stored or built-in adventure, and the placement in its document with the fields that osrlib ignored.
+
+    An upload stores a document with unknown fields and reports them, so the placement that an adventure includes can
+    have one. Use this function to put an adventure on a campaign's map. To play an adventure in a session of its own,
+    call [`find_adventure`][bxapi.adventures.find_adventure], because the upload already reported the fields.
+
+    Args:
+        db: The database.
+        principal: The caller, whose client the adventure belongs to.
+        adventure_id: The id from the request.
+
+    Returns:
+        The adventure, and its placement, or `None` if it includes none. The function doesn't refuse unknown fields.
+
+    Raises:
+        ApiError: With status 404 and the code `not_found`, if no adventure has the id. With status 422 and the code
+            `content_invalid`, if the installed osrlib refuses the adventure. Only a referee's error has osrlib's
+            reason.
+    """
+    try:
+        adventure = find_adventure(db, principal, adventure_id)
+    except ContentValidationError as error:
+        raise stored_content_error(error, referee=principal.is_referee) from error
+    if adventure.placement is None:
+        return adventure, None
+    builtin = builtin_adventures().get(adventure_id)
+    document = db.get_adventure_document(principal.client, adventure_id) if builtin is None else builtin.document
+    if document is None:
+        # Another request deleted the adventure after the first read.
+        raise not_found("adventure", adventure_id)
+    payload: Any = document["payload"]
+    fields, count = unknown_map_fields(payload["placement"], "placement")
+    return adventure, SentPlacement(adventure.placement, tuple(fields), count)
+
+
+def require_known_placements(document: Mapping[str, object]) -> None:
+    """Refuse a campaign document in which an adventure's placement has a field that osrlib doesn't define.
+
+    Args:
+        document: A campaign document that osrlib's `load_campaign` accepts, as decoded JSON.
+
+    Raises:
+        ApiError: With status 422 and the code `content_invalid`, if a placement has an unknown field. `errors` lists
+            the first 20, each with a `loc` that starts at the document's `payload`.
+    """
+    payload: Any = document["payload"]
+    found: list[UnknownField] = []
+    total = 0
+    for index, entry in enumerate(payload["adventures"]):
+        if entry.get("placement") is not None:
+            fields, count = unknown_map_fields(entry["placement"], "placement")
+            path = ("adventures", index, "placement")
+            found.extend(UnknownField(path=(*path, *field.path), model=field.model) for field in fields)
+            total += count
+    if total:
+        _refuse_unknown(found, total, _UNKNOWN_IN_IMPORT)
 
 
 def campaign_setting(
@@ -310,30 +467,56 @@ def campaign_setting(
     return find_bundled_setting(db, principal, map_adventure_id)
 
 
-def place_adventure(
-    adventure: Adventure, setting: Setting, placement: AdventurePlacement, *, referee: bool
-) -> Adventure:
-    """Check an adventure at a placement on a setting, and return it with the two as its own map.
+@dataclass(frozen=True, slots=True)
+class PlacementCheck:
+    """What [`inspect_placement`][bxapi.maps.inspect_placement] found. Either `adventure` or `refusal` is `None`."""
 
-    The result is what osrlib plays, so pass it to [`run_review`][bxapi.reviews.run_review] to review the adventure on
-    the map.
+    adventure: Adventure | None
+    """The adventure with the setting and the placement, if osrlib can play it there. Pass it to
+    [`run_review`][bxapi.reviews.run_review]."""
+    refusal: Refusal | None
+    """Why osrlib can't play the adventure there."""
+
+
+def inspect_placement(
+    db: Database, principal: Principal, *, adventure_id: str, setting_id: str, placement: AdventurePlacement
+) -> PlacementCheck:
+    """Check a stored adventure at a placement on a stored setting, and report what's wrong instead of raising an error.
+
+    osrlib can refuse the stored adventure or the stored setting too, for example after the server's osrlib was
+    upgraded. That's a refusal like any other. Only a missing adventure or setting is an error, even when osrlib refuses
+    the other one.
 
     Args:
-        adventure: The adventure, from [`find_adventure`][bxapi.adventures.find_adventure]. It doesn't change.
-        setting: The map, from [`find_setting`][bxapi.maps.find_setting]. It replaces a map that the adventure includes.
-        placement: Where the adventure is on the map.
-        referee: Whether the caller is a referee.
+        db: The database.
+        principal: The caller, who has to be a referee, because a refusal can name a hidden dungeon.
+        adventure_id: The adventure's id from the request.
+        setting_id: The setting's id from the request.
+        placement: The `placement` of the request's [`SentPlacement`][bxapi.maps.SentPlacement], which has the unknown
+            fields to report beside this result.
 
     Returns:
-        A copy of the adventure with `setting` and `placement`.
+        The placed adventure or the refusal.
 
     Raises:
-        ApiError: With status 422 and the code `content_invalid`, if osrlib can't play the adventure there, for example
-            because a dungeon is off the map or on water. Only a referee's error has osrlib's reason, because it can
-            name a hidden dungeon.
+        ApiError: With status 404 and the code `not_found`, if the client has no such adventure or setting.
     """
+    adventure: Adventure | Refusal
+    setting: Setting | Refusal
+    try:
+        adventure = find_adventure(db, principal, adventure_id)
+    except (ContentValidationError, SaveVersionError) as error:
+        adventure = _refusal(error)
+    try:
+        setting = _load_stored_setting(db, principal, setting_id)
+    except (ContentValidationError, SaveVersionError) as error:
+        setting = _refusal(error)
+    if isinstance(adventure, Refusal):
+        return PlacementCheck(None, adventure)
+    if isinstance(setting, Refusal):
+        return PlacementCheck(None, setting)
     try:
         validate_placement(adventure, setting, placement)
     except ContentValidationError as error:
-        raise stored_content_error(error, referee=referee) from error
-    return adventure.model_copy(update={"setting": setting, "placement": placement})
+        return PlacementCheck(None, _refusal(error))
+    return PlacementCheck(adventure.model_copy(update={"setting": setting, "placement": placement}), None)

@@ -29,13 +29,16 @@ from osrlib.crawl.commands import (
 from osrlib.crawl.party import Party
 from osrlib.crawl.region import HexDirection
 from osrlib.errors import ContentValidationError
-from osrlib.persistence import load_campaign, load_game, save_campaign, save_party_state
+from osrlib.persistence import load_campaign, load_game, load_party_state, save_campaign
+from pydantic import TypeAdapter, ValidationError
 
+from bxapi.adventures import adventure_document
 from bxapi.auth import Principal
-from bxapi.campaign_manager import CampaignManager, OpenedCampaignRun, hand_off_party
-from bxapi.campaign_models import CampaignInfo
-from bxapi.db import Database, StorageFull
+from bxapi.campaign_manager import CampaignManager, OpenedCampaignRun, party_state_document
+from bxapi.campaign_models import CampaignAdventureInfo, CampaignInfo
+from bxapi.db import Database, SessionRow, StorageFull
 from bxapi.errors import ApiError
+from bxapi.maps import SentPlacement
 from bxapi.pagination import PageParams
 from bxapi.session_manager import SessionManager, session_fields
 from bxapi.settings import Role
@@ -43,6 +46,7 @@ from bxapi.settings import Role
 from .support import campaigns as support
 from .support.adventures import BARROW, BARROW_ID, MARSH
 from .support.characters import roll_characters
+from .support.sessions import ok
 
 REFEREE = Principal(client="game", role=Role.REFEREE)
 PLAYER = Principal(client="game", role=Role.PLAYER)
@@ -72,9 +76,28 @@ class Server:
             self.add(info.id, key, published=published)
         return info.id
 
-    def add(self, campaign_id: str, key: str = "barrow", **fields: Any) -> Any:
-        values = {"adventure_id": BARROW_ID, "adventure": BARROW, "placement": None, "published": True}
-        return self.campaigns.add_adventure(REFEREE, campaign_id, key=key, **values | fields)
+    def add(
+        self,
+        campaign_id: str,
+        key: str = "barrow",
+        *,
+        adventure: Adventure | dict[str, Any] | None = None,
+        placement: AdventurePlacement | None = None,
+        published: bool = True,
+    ) -> CampaignAdventureInfo:
+        """Add the built-in barrow, or an adventure or an adventure document that's stored first."""
+        adventure_id = BARROW_ID
+        if adventure is not None:
+            document = adventure_document(adventure) if isinstance(adventure, Adventure) else adventure
+            adventure_id = self.db.insert_adventure("game", name="Stored", info={}, document=document).id
+        return self.campaigns.add_adventure(
+            REFEREE,
+            campaign_id,
+            adventure_id=adventure_id,
+            key=key,
+            placement=None if placement is None else SentPlacement(placement),
+            published=published,
+        )
 
     def open(
         self, campaign_id: str, key: str = "barrow", caller: Principal = REFEREE, **fields: Any
@@ -190,7 +213,7 @@ def test_a_party_with_a_history_starts_a_campaign_with_what_it_has(server: Serve
 
 def test_a_party_that_osrlib_refuses_starts_no_campaign(server: Server) -> None:
     session_id = server.standalone(*KILL_ALL)
-    fallen = server.sessions.read("game", session_id, lambda game: hand_off_party(game, referee=True))
+    fallen = load_party_state(server.sessions.read("game", session_id, party_state_document))
     error = refused(lambda: server.campaign(party=fallen), 422, "party_invalid")
     assert codes(error) == ["session.start.party_fallen"]
     assert server.campaigns.list_campaigns(REFEREE, FIRST_PAGE).total == 0
@@ -309,8 +332,12 @@ def test_an_open_run_keeps_the_ruleset_and_not_the_name(server: Server) -> None:
     campaign_id = server.campaign("barrow")
     server.open(campaign_id)
     before = server.stored(campaign_id)
-    both = lambda: server.campaigns.update(REFEREE, campaign_id, name="New", ruleset=Ruleset())  # noqa: E731
-    refused(both, 409, "campaign_conflict", "run_open")
+    refused(
+        lambda: server.campaigns.update(REFEREE, campaign_id, name="New", ruleset=Ruleset()),
+        409,
+        "campaign_conflict",
+        "run_open",
+    )
     assert server.stored(campaign_id) == before
     assert server.campaigns.update(PLAYER, campaign_id, name="New").name == "New"
 
@@ -374,24 +401,82 @@ def test_a_placement_changes_until_the_adventure_is_opened(server: Server) -> No
     off_the_map = placement.model_copy(
         update={"dungeons": dict(placement.dungeons) | {"hall": SitePlacement(at="0909")}}
     )
-    refused(lambda: place(REFEREE, campaign_id, "marsh", placement=off_the_map), 422, "content_invalid")
+    refused(lambda: place(REFEREE, campaign_id, "marsh", placement=SentPlacement(off_the_map)), 422, "content_invalid")
     assert server.info(campaign_id).revision == 1
-    assert place(REFEREE, campaign_id, "marsh", placement=placement, expected_revision=1).placed
+    assert place(REFEREE, campaign_id, "marsh", placement=SentPlacement(placement), expected_revision=1).placed
     refused(
         lambda: place(REFEREE, campaign_id, "marsh", published=False, expected_revision=1), 409, "revision_conflict"
     )
     server.open(campaign_id, "marsh")
     refused(
-        lambda: place(REFEREE, campaign_id, "marsh", placement=placement), 409, "campaign_conflict", "already_opened"
+        lambda: place(REFEREE, campaign_id, "marsh", placement=SentPlacement(placement)),
+        409,
+        "campaign_conflict",
+        "already_opened",
     )
     assert not place(REFEREE, campaign_id, "marsh", published=False).published
     missing = refused(lambda: place(REFEREE, campaign_id, "vault", published=True), 404, "not_found")
     assert (missing.problem().resource, missing.problem().id) == ("adventure", "vault")
 
 
+def _misspelled(placement: dict[str, Any]) -> dict[str, Any]:
+    """Misspell the field that keeps the marsh's vault off the players' map."""
+    placement["dungeons"]["vault"]["chated"] = placement["dungeons"]["vault"].pop("charted")
+    return placement
+
+
+def test_a_misspelled_field_enters_no_campaign_wherever_the_placement_comes_from(server: Server) -> None:
+    placement = MARSH.placement
+    assert placement is not None
+    campaign_id = server.campaign(setting=MARSH.setting)
+    server.add(campaign_id, "placed", adventure=MARSH)
+    before = server.stored(campaign_id)
+
+    # In the request.
+    sent = TypeAdapter(SentPlacement).validate_python(_misspelled(placement.model_dump(mode="json")))
+    for call in (
+        lambda: server.campaigns.update_adventure(REFEREE, campaign_id, "placed", placement=sent),
+        lambda: server.campaigns.add_adventure(
+            REFEREE, campaign_id, adventure_id=BARROW_ID, key="new", placement=sent, published=True
+        ),
+    ):
+        assert "dungeons.vault.chated" in refused(call, 422, "content_invalid").problem().detail
+
+    # In a stored adventure, whose upload only reported it.
+    document: Any = adventure_document(MARSH)
+    _misspelled(document["payload"]["placement"])
+    error = refused(lambda: server.add(campaign_id, "stored", adventure=document), 422, "content_invalid").problem()
+    assert "dungeons.vault.chated" in error.detail and "Upload a corrected adventure" in error.detail
+    assert server.stored(campaign_id) == before
+    # osrlib doesn't use the adventure's own placement when the request has one, or on another map.
+    assert server.add(campaign_id, "stored", adventure=document, placement=placement).placed
+    refused(lambda: server.add(server.campaign(), "m", adventure=document), 409, "campaign_conflict", "no_map")
+
+    # In a campaign document.
+    exported = _exported(server, campaign_id)
+    _misspelled(exported["payload"]["adventures"][1]["placement"])
+    error = refused(lambda: server.campaigns.import_document(REFEREE, exported), 422, "content_invalid").problem()
+    assert error.errors is not None
+    assert [entry.loc for entry in error.errors] == [["adventures", 1, "placement", "dungeons", "vault", "chated"]]
+    assert "adventures[1].placement.dungeons.vault.chated" in error.detail
+    assert server.campaigns.list_campaigns(REFEREE, FIRST_PAGE).total == 2
+
+
+def test_a_missing_adventure_is_not_added(server: Server) -> None:
+    campaign_id = server.campaign()
+    error = refused(
+        lambda: server.campaigns.add_adventure(
+            REFEREE, campaign_id, adventure_id="adv_none", key="new", placement=None, published=True
+        ),
+        404,
+        "not_found",
+    )
+    assert (error.problem().resource, error.problem().id) == ("adventure", "adv_none")
+
+
 def test_a_placement_needs_a_map(server: Server) -> None:
     campaign_id = server.campaign("barrow")
-    placement = AdventurePlacement(town="alder")
+    placement = SentPlacement(AdventurePlacement(town="alder"))
     refused(
         lambda: server.campaigns.update_adventure(REFEREE, campaign_id, "barrow", placement=placement),
         409,
@@ -570,9 +655,13 @@ def test_a_game_that_was_edited_in_its_save_changes_nothing(server: Server, capl
     before = server.stored(campaign_id)
     with server.sessions.hold("game", edited) as held:
         assert load_campaign(before.document).check_close(held.game) == ()
-    close = lambda: server.campaigns.close_run(REFEREE, campaign_id, 1, session_id=edited)  # noqa: E731
     with caplog.at_level(logging.WARNING, logger="bxapi"):
-        refused(close, 409, "campaign_conflict", "state_invalid")
+        refused(
+            lambda: server.campaigns.close_run(REFEREE, campaign_id, 1, session_id=edited),
+            409,
+            "campaign_conflict",
+            "state_invalid",
+        )
     assert campaign_id in caplog.text
     assert server.stored(campaign_id) == before
     with mock.patch.object(server.db, "get_campaign_with_document", side_effect=AssertionError("loaded again")):
@@ -594,13 +683,14 @@ def test_an_open_stores_nothing_if_either_document_cannot_be_read_back(server: S
     assert server.open(campaign_id).run == 1
 
 
+def _start(server: Server, caller: Principal) -> CampaignInfo:
+    return server.campaigns.create(caller, name="Road", party=a_party(), ruleset=None, setting=None)
+
+
 def test_a_party_that_osrlib_cannot_read_back_starts_no_campaign(server: Server) -> None:
     with mock.patch("bxapi.campaign_manager.load_campaign", side_effect=ContentValidationError("the crypt")):
         for caller, told in ((REFEREE, True), (PLAYER, False)):
-            create = lambda caller=caller: server.campaigns.create(  # noqa: E731
-                caller, name="Road", party=a_party(), ruleset=None, setting=None
-            )
-            error = refused(create, 422, "content_invalid")
+            error = refused(lambda caller=caller: _start(server, caller), 422, "content_invalid")
             assert ("crypt" in error.problem().detail) is told
     assert server.campaigns.list_campaigns(REFEREE, FIRST_PAGE).total == 0
 
@@ -724,6 +814,54 @@ def test_a_close_takes_the_party_only_as_the_stored_session_has_it(serve: Callab
     with _just_before(here, "close_run", lambda: there.db.delete_session("game", opened.session.id)):
         refused(lambda: here.close(campaign_id, opened), 404, "not_found")
     assert here.stored(campaign_id) == before
+
+
+def test_the_slower_of_two_closes_hears_that_the_run_has_ended(serve: Callable[..., Server]) -> None:
+    here, there = serve(), serve()
+    campaign_id = here.campaign("barrow", "second", "third")
+    opened = _left(here, here.open(campaign_id))
+    twin = here.restored(opened.session.id)
+    with _just_before(here, "close_run", lambda: there.close(campaign_id, opened)):
+        refused(
+            lambda: here.campaigns.close_run(REFEREE, campaign_id, 1, session_id=twin),
+            409,
+            "campaign_conflict",
+            "run_not_open",
+        )
+    last_run = here.info(campaign_id).last_run
+    assert last_run is not None and last_run.session_id == opened.session.id
+
+    # The same session closed by both, after which the other process opens another run.
+    second = _left(here, here.open(campaign_id, "second"))
+
+    def close_and_go_on() -> None:
+        there.close(campaign_id, second)
+        there.open(campaign_id, "third")
+
+    with _just_before(here, "close_run", close_and_go_on):
+        assert here.close(campaign_id, second) == there.info(campaign_id)
+    assert here.campaigns.view(REFEREE, campaign_id, Visibility.PLAYER).run_open
+
+
+def test_a_close_is_sent_again_after_an_unrelated_change(serve: Callable[..., Server]) -> None:
+    here, there = serve(), serve()
+    campaign_id = here.campaign("barrow")
+    opened = _left(here, here.open(campaign_id))
+    with _just_before(here, "close_run", lambda: there.campaigns.update(REFEREE, campaign_id, name="Theirs")):
+        refused(lambda: here.close(campaign_id, opened), 409, "campaign_busy")
+    assert here.close(campaign_id, opened).name == "Theirs"
+
+
+@pytest.mark.parametrize("step", ["find_session_campaign", "get_session", "attach_session"])
+def test_two_processes_attach_the_same_session_at_once(serve: Callable[..., Server], step: str) -> None:
+    here, there = serve(), serve()
+    info, session_id = _imported_run(here)
+
+    def attach(server: Server) -> SessionRow:
+        return server.campaigns.attach_session(REFEREE, info.id, 1, session_id=session_id)
+
+    with _just_before(here, step, lambda: attach(there)):
+        assert attach(here).campaign_id == info.id
 
 
 def test_a_close_waits_for_a_command_in_the_session(serve: Callable[..., Server]) -> None:
@@ -905,14 +1043,22 @@ def test_a_promotion_is_refused_if_another_process_changed_the_session(serve: Ca
     assert here.campaigns.list_campaigns(REFEREE, FIRST_PAGE).total == 1
 
 
-def test_a_handed_off_party_is_what_a_new_campaign_takes(server: Server) -> None:
+def test_an_ended_session_gives_the_document_of_a_party_that_starts_a_campaign(server: Server) -> None:
     session_id = server.standalone(support.GRANT_CURSED_SWORD)
-    hand_off = lambda: server.sessions.read("game", session_id, lambda game: hand_off_party(game, referee=True))  # noqa: E731
-    refused(hand_off, 409, "hand_off_refused")
+    error = refused(lambda: server.sessions.read("game", session_id, party_state_document), 409, "hand_off_refused")
+    assert codes(error) == ["session.hand_off.still_playing"]
     server.play(session_id, LEAVE)
-    party = hand_off()
-    assert save_party_state(party)["kind"] == "party_state"
-    assert server.info(server.campaign(party=party)).run_count == 0
+    document = server.sessions.read("game", session_id, party_state_document)
+    assert document["kind"] == "party_state" and "sword_minus_1_cursed" in json.dumps(document)
+    assert server.info(server.campaign(party=load_party_state(document))).run_count == 0
+
+
+def test_a_party_with_more_than_a_document_can_have_is_promoted_and_not_exported(server: Server) -> None:
+    session_id = server.standalone(support.GRANT_CURSED_SWORD, LEAVE)
+    with mock.patch("osrlib.persistence.MAX_PARTY_STATE_ITEMS", 0):
+        error = refused(lambda: server.sessions.read("game", session_id, party_state_document), 409, "hand_off_refused")
+        assert codes(error) == [] and "separate items" in error.problem().detail
+        assert _promote(server, session_id).run_count == 0
 
 
 # Importing and attaching
@@ -971,8 +1117,13 @@ def _imported_run(server: Server) -> tuple[CampaignInfo, str]:
 def test_an_attached_session_closes_the_run_of_an_imported_campaign(server: Server) -> None:
     info, session_id = _imported_run(server)
     assert info.open_run is not None and info.open_run.session_id is None
-    close = lambda: server.campaigns.close_run(REFEREE, info.id, 1, session_id=session_id)  # noqa: E731
-    attach = lambda: server.campaigns.attach_session(REFEREE, info.id, 1, session_id=session_id)  # noqa: E731
+
+    def close() -> CampaignInfo:
+        return server.campaigns.close_run(REFEREE, info.id, 1, session_id=session_id)
+
+    def attach() -> SessionRow:
+        return server.campaigns.attach_session(REFEREE, info.id, 1, session_id=session_id)
+
     refused(close, 409, "campaign_conflict", "other_session")
     before = server.stored(info.id)
     session = attach()
@@ -1005,7 +1156,38 @@ def test_each_reason_for_not_attaching_a_session(server: Server) -> None:
 
 def test_the_application_has_a_manager_that_the_test_helpers_use(player: TestClient, referee: TestClient) -> None:
     campaign = support.a_campaign(referee)
-    assert support.add(referee, campaign.id).published
+    assert support.add(referee, campaign.id).adventure_id == BARROW_ID
     info = support.visit(player, campaign.id)
     assert info.last_run is not None and info.last_run.outcome == "left"
     assert support.campaigns_of(referee).info(support.principal_of(referee), campaign.id) == info
+    # A party that returns to an adventure has to resume it before it can leave.
+    assert support.visit(player, campaign.id).run_count == 2
+    assert support.a_campaign(player).run_count == 0
+
+
+def test_the_helpers_store_a_custom_adventure_under_its_own_id(referee: TestClient) -> None:
+    campaign = support.a_campaign(referee, setting=MARSH.setting)
+    added = support.add(referee, campaign.id, key="marsh", adventure=MARSH)
+    assert added.adventure_id is not None and added.adventure_id != BARROW_ID
+    assert ok(referee.get(f"/v1/adventures/{added.adventure_id}"))["name"] == MARSH.name
+    assert support.open_run(referee, campaign.id, "marsh").session.adventure_id == added.adventure_id
+
+
+def test_the_helpers_do_only_what_a_request_can(player: TestClient, referee: TestClient) -> None:
+    campaign = support.a_campaign(referee)
+    support.add(referee, campaign.id)
+    opened = support.open_run(player, campaign.id)
+    refused(lambda: support.a_campaign(player, setting=MARSH.setting), 403, "referee_required")
+    refused(lambda: support.a_campaign(player, party=support.played_party()), 403, "referee_required")
+    refused(lambda: support.add(player, campaign.id, key="more"), 403, "referee_required")
+    refused(lambda: support.open_run(player, campaign.id, seed=7), 403, "referee_required")
+    with pytest.raises(AssertionError, match="referee_command"):
+        support.play(player, opened.session.id, support.GRANT_CURSED_SWORD)
+    crowd = Party(members=[character for _ in range(11) for character in roll_characters()][:21])
+    refused(lambda: support.a_campaign(referee, party=crowd), 422, "party_invalid")
+    for call in (
+        lambda: support.a_campaign(referee, name="The\nRoad"),
+        lambda: support.add(referee, campaign.id, key="The Barrow"),
+    ):
+        with pytest.raises(ValidationError):
+            call()
