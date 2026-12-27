@@ -217,7 +217,9 @@ def _party(request: Request, principal: Principal, body: CreateCampaignRequest) 
             ],
             409: [
                 "`version_unsupported`: The `schema_version` of `party_document` or `party_state_document` exceeds the "
-                "`schema_version` that `GET /v1/meta` reports. Use a server that runs a newer osrlib."
+                "`schema_version` that `GET /v1/meta` reports. Use a server that runs a newer osrlib. The code also "
+                "applies to a stored character, setting, or adventure that a server with a newer osrlib stored. Name "
+                "other content, or ask the server's operator to run the newer osrlib again."
             ],
             422: [
                 VALIDATION_ERROR + " Sending no party or more than one, sending both `setting_id` and "
@@ -478,6 +480,9 @@ def list_campaign_adventures(
                 "another campaign: read the party with `GET /v1/sessions/{session_id}/party-state` from the session "
                 "that closed the last run, and send it as `party_state_document` to `POST /v1/campaigns`. For that, "
                 "the party has to be in a town.",
+                "`version_unsupported`: A server with a newer osrlib stored the adventure, so its `schema_version` "
+                "exceeds the `schema_version` that `GET /v1/meta` reports. Add another adventure, or ask the server's "
+                "operator to run the newer osrlib again.",
                 CAMPAIGN_BUSY,
             ],
             422: [

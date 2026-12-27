@@ -29,6 +29,7 @@ from importlib import resources
 from typing import Any
 
 from fastapi.routing import APIRoute
+from osrlib.versioning import SCHEMA_VERSION
 
 from bxapi.auth import misdirected_request, unauthorized
 from bxapi.db import BUSY_TIMEOUT_SECONDS
@@ -351,6 +352,17 @@ def shared_problems() -> tuple[SharedProblem, ...]:
             "The response to a request with a `ruleset` while the campaign has an open run.",
             campaign_conflict("run_open"),
             "update_campaign",
+        ),
+        shared(
+            "campaign_adventure_from_newer_osrlib",
+            "Add an adventure that a newer osrlib stored",
+            "The response when a server with a newer osrlib stored the adventure.",
+            ApiError(
+                409,
+                "version_unsupported",
+                f"document schema_version {SCHEMA_VERSION + 1} is newer than the supported {SCHEMA_VERSION}",
+            ),
+            "add_campaign_adventure",
         ),
         shared(
             "storage_full",

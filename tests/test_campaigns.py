@@ -1,6 +1,7 @@
 """Campaigns and their adventures through the API: who may do what, what each request changes, and each refusal."""
 
 import json
+import sqlite3
 from collections.abc import Callable
 from typing import Any
 from unittest import mock
@@ -19,6 +20,7 @@ from osrlib.crawl.region import HexDirection
 from osrlib.crawl.session import GameSession
 from osrlib.crawl.states import PartyState
 from osrlib.persistence import load_campaign, save_party_state, save_setting
+from osrlib.versioning import SCHEMA_VERSION
 
 from bxapi.adventures import adventure_document
 from bxapi.campaign_models import CampaignInfo
@@ -393,6 +395,38 @@ def test_a_campaign_of_missing_or_unusable_content_is_not_created(referee: TestC
     late["payload"]["clock"]["rounds"] = 2**63
     problem(referee.post(CAMPAIGNS, json={"name": NAME, "party_state_document": late}), 422, "content_invalid")
     assert ok(referee.get(CAMPAIGNS))["total"] == 0
+
+
+def test_content_that_a_newer_osrlib_stored_is_an_unsupported_version(
+    referee: TestClient, keyed_settings: Settings
+) -> None:
+    # A database can have such content after its server went back to an older release.
+    assert MARSH.setting is not None
+    newer = SCHEMA_VERSION + 1
+    party = store_characters(referee)
+    adventure, setting = upload(referee, MARSH), store_setting(referee)
+    campaign = a_campaign(referee, setting=MARSH.setting).id
+    before = info_of(referee, campaign)
+
+    def restamp(table: str, resource_id: str) -> None:
+        with sqlite3.connect(keyed_settings.database) as connection:
+            change = f"UPDATE {table} SET document = json_set(document, '$.schema_version', ?) WHERE id = ?"
+            assert connection.execute(change, (newer, resource_id)).rowcount == 1
+
+    restamp("adventures", adventure)
+    restamp("settings", setting)
+    body = {"name": NAME, "character_ids": party}
+    refused = [
+        referee.post(CAMPAIGNS, json=body | {"map_adventure_id": adventure}),
+        referee.post(CAMPAIGNS, json=body | {"setting_id": setting}),
+        referee.post(f"{CAMPAIGNS}/{campaign}/adventures", json={"adventure_id": adventure, "key": "marsh"}),
+    ]
+    restamp("characters", party[0])
+    refused.append(referee.post(CAMPAIGNS, json=body))
+    for response in refused:
+        assert f"schema_version {newer}" in problem(response, 409, "version_unsupported")["detail"]
+    assert info_of(referee, campaign) == before
+    assert ok(referee.get(CAMPAIGNS))["total"] == 1
 
 
 def test_only_a_referee_sends_a_larger_body_for_a_new_campaign(

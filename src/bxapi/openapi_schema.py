@@ -170,9 +170,12 @@ request for one gets the same 404 `not_found` as an id that doesn't exist.
 - **Body size.** A body is at most 65,536 bytes. On operations that accept an osrlib
   document, the limit is the server's `BXAPI_MAX_BODY_BYTES` setting instead (8,388,608 bytes by
   default): `POST /v1/adventures`, `POST /v1/adventures/validate`, `POST /v1/characters/import`,
-  `POST /v1/saves/import`, `POST /v1/sessions`, `POST /v1/generate/wandering-encounter`, and
-  `POST /v1/generate/stocked-level`. A referee can send four times that limit to
-  `POST /v1/saves/import` (33,554,432 bytes by default). A larger body gets 413 `content_too_large`.
+  `POST /v1/saves/import`, `POST /v1/sessions`, `POST /v1/generate/wandering-encounter`,
+  `POST /v1/generate/stocked-level`, `POST /v1/campaigns`,
+  `POST /v1/campaigns/{campaign_id}/adventures`, and
+  `PATCH /v1/campaigns/{campaign_id}/adventures/{key}`. A referee can send four times that limit to
+  `POST /v1/saves/import` and `POST /v1/campaigns` (33,554,432 bytes by default). A larger body gets
+  413 `content_too_large`.
 - **Compression.** Send `Accept-Encoding: gzip`, and the server compresses every response of 1,024
   bytes or more. Most HTTP clients send the header and decompress the response automatically.
 - **Conditional requests and caching.** Every 200 response to a `GET` includes a weak `ETag`
