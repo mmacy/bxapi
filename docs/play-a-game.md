@@ -19,7 +19,7 @@ Walk through a dungeon-crawl session (one game in progress) of `builtin-barrow`,
 
    ```json
    {
-     "api_version": "0.25.1",
+     "api_version": "0.26.0",
      "engine_version": "3.2.0",
      "schema_version": 6,
      "auth_enabled": true,
