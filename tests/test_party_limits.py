@@ -1,9 +1,16 @@
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from osrlib.core.character import party_to_document
+from osrlib.crawl.adventure import Adventure, validate_adventure
 from osrlib.crawl.commands import LeaveBehind
+from osrlib.data import load_equipment, load_monsters
+from osrlib.errors import ContentValidationError
 from osrlib.persistence import save_game
+from pydantic import ValidationError
+
+from bxapi.errors import MAX_DETAIL_LENGTH
 
 from .support.adventures import BARROW_ID, a_document
 from .support.characters import roll_characters
@@ -101,3 +108,28 @@ def test_only_the_referee_gets_the_stored_adventures_validation_errors(referee: 
         full = problem(referee.post(path, json=body), 422, "content_invalid")
         assert "hidden-dungeon" in full["detail"]
         assert full["errors"][0]["loc"][-1] == "hidden-dungeon"
+
+
+@pytest.mark.parametrize("turns", [2, "invalid"])
+def test_start_logs_the_adventure_id_and_the_whole_refusal(
+    referee: TestClient, player: TestClient, caplog: pytest.LogCaptureFixture, turns: int | str
+) -> None:
+    document = a_document()
+    document["payload"]["town"]["travel_turns"] = {f"dungeon-{i:02}": turns for i in range(40)}
+    with pytest.raises((ContentValidationError, ValidationError)) as caught:
+        adventure = Adventure.model_validate(document["payload"])
+        validate_adventure(adventure, load_monsters(), load_equipment())
+    message = str(caught.value)
+    assert len(message) > MAX_DETAIL_LENGTH and "dungeon-39" in message
+
+    row = database(referee).insert_adventure("game", name="Old", info={}, document=document)
+    body = {"adventure_id": row.id, "character_ids": store_characters(referee)}
+    for client in (player, referee):
+        caplog.clear()
+        response = client.post("/v1/sessions", json=body)
+        detail = problem(response, 422, "content_invalid")["detail"]
+        assert any(row.id in line and message in line for line in caplog.messages)
+        if client is player:
+            assert "dungeon-" not in response.text
+        else:
+            assert "dungeon-00" in detail and len(detail) <= MAX_DETAIL_LENGTH

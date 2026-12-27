@@ -428,4 +428,5 @@ def find_adventure(db: Database, principal: Principal, adventure_id: str) -> Adv
     try:
         return parse_adventure(document)
     except ContentValidationError as error:
+        error.add_note(f"adventure {adventure_id}")
         raise stored_content_error(error, referee=principal.is_referee) from error

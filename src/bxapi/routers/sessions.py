@@ -785,6 +785,7 @@ def create_session(request: Request, principal: CurrentPrincipal, body: CreateSe
             ruleset=body.ruleset,
         )
     except ContentValidationError as error:
+        error.add_note(f"adventure {body.adventure_id}")
         raise stored_content_error(error, referee=principal.is_referee) from error
     return session_info(row)
 

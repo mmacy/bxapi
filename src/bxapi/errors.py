@@ -744,6 +744,8 @@ def player_rejections(rejections: Sequence[Rejection]) -> list[Rejection]:
 def stored_content_error(error: ContentValidationError, *, referee: bool, code: str = "content_invalid") -> ApiError:
     """Log osrlib's full message and build a 422 for invalid stored content.
 
+    Use `error.add_note` to identify the stored resource in the log. The response omits the notes.
+
     Args:
         error: The failure while reading or checking a stored adventure, map, or campaign.
         referee: Whether the caller may see the message, field errors, and all rejection parameters.
@@ -753,7 +755,11 @@ def stored_content_error(error: ContentValidationError, *, referee: bool, code: 
         An [`ApiError`][bxapi.errors.ApiError]. Players get a fixed message and any reasons
         from [`player_rejections`][bxapi.errors.player_rejections].
     """
-    _log.warning("osrlib refused stored content (%s): %s", code, error)
+    # The adventure parser chains its shortened detail to the original validation failure.
+    cause = error.__cause__
+    original = cause if isinstance(error, PayloadValidationError) or isinstance(cause, ContentValidationError) else None
+    context = ", ".join((code, *getattr(error, "__notes__", ())))
+    _log.warning("osrlib refused stored content (%s): %s", context, original or error)
     if referee:
         return _content_error(error, code)
     detail = "The server can't use the stored content. Ask the referee to check it."
