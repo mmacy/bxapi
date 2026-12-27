@@ -448,7 +448,9 @@ class WanderingEncounterRequest(_SeededRequest):
     level_number: int | None = None
     """Dungeon level, counting from 1 at the top. See `GET /v1/rules/encounter-table`."""
     encounter_table: EncounterTable | None = None
-    """Your dungeon table. Its rows must cover all totals of its dice in order, without gaps or overlaps."""
+    """Your dungeon table. Its rows must cover all totals of its dice in order, without gaps or overlaps.
+    The server rolls on the table as given without checking whether its monster ids exist in the built-in
+    catalog. `POST /v1/generate/stocked-level` checks every monster id."""
     terrain: Terrain | None = None
     """Land terrain from `GET /v1/rules/wilderness` for an outdoor encounter."""
 

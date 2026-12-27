@@ -206,7 +206,9 @@ Either role can use these generators without a session. The same seed and body g
 | `catch_up` | `fleeing_rate` and `pursuit_rate`, each 0 to 1,000,000 in the same units. | `roll` and `caught`, whether the pursuers catch up in a day. |
 | `flight_direction` | None | `roll` from 1 to 6 for the neighbouring hexes in your map's direction order. |
 
-**Wandering encounters.** Once you know a group appears, roll on the built-in table for a dungeon level, a dungeon table you supply or the wilderness tables for the terrain. The server doesn't roll how many appear. Read `count_fixed` or roll `count_dice` separately. If the row has `role_counts`, osrlib has already chosen the number in each role. Pass the whole row to `POST /v1/generate/high-level-party`.
+**Wandering encounters.** Once you know a group appears, roll on the built-in table for a dungeon level, a dungeon table you supply or the wilderness tables for the terrain. When you supply `encounter_table`, `POST /v1/generate/wandering-encounter` rolls on the table as given without checking whether its monster ids exist in the built-in catalog. `POST /v1/generate/stocked-level` checks every monster id.
+
+The server doesn't roll how many appear. Read `count_fixed` or roll `count_dice` separately. If the row has `role_counts`, osrlib has already chosen the number in each role. Pass the whole row to `POST /v1/generate/high-level-party`.
 
 An argument osrlib refuses when rolling a wilderness check, selecting an encounter or generating a high-level party gets 422 `content_invalid`. A rate over 1,000,000, a request without exactly one encounter source or a high-level party request with missing or inconsistent role counts gets 422 `validation_error`.
 
