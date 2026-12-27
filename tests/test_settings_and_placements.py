@@ -5,6 +5,8 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx2 import Response
+from osrlib.core.character import party_to_document
 from osrlib.core.events import Visibility
 from osrlib.core.ruleset import Ruleset
 from osrlib.crawl.adventure import AdventurePlacement, find_unknown_fields, validate_placement, validate_setting
@@ -21,6 +23,7 @@ from osrlib.versioning import SCHEMA_VERSION
 
 from bxapi.adventures import adventure_document
 from bxapi.json_body import SMALL_BODY_BYTES
+from bxapi.openapi_examples import EXAMPLE_REQUEST_ID, shared_problems
 from bxapi.settings import Settings
 from tests.conftest import REFEREE_KEY, problem_without_id
 from tests.support.adventures import BARROW_ID, MARSH
@@ -142,22 +145,36 @@ def test_setting_field_errors_and_newer_versions_are_validation_results(referee:
 def test_only_the_clients_referee_can_access_a_stored_map(
     player: TestClient, referee: TestClient, other: TestClient, setting_id: str
 ) -> None:
-    path = f"{SETTINGS}/{setting_id}"
-    request = {"setting_id": setting_id, "placement": {"town": "mill"}}
-    problem(player.get(SETTINGS), 403, "referee_required")
-    assert ok(other.get(SETTINGS))["total"] == 0
-    for caller, status, code in ((player, 403, "referee_required"), (other, 404, "not_found")):
-        characters = store_characters(other if caller is other else referee)
-        for response in (
+    def requests(caller: TestClient, key: str, characters: list[str]) -> tuple[Response, ...]:
+        path = f"{SETTINGS}/{key}"
+        request = {"setting_id": key, "placement": {"town": "mill"}}
+        return (
             caller.get(path),
             caller.get(f"{path}/document"),
             caller.delete(path),
             caller.post(BARROW_CHECK, json=request),
             caller.post(SESSIONS, json={"adventure_id": BARROW_ID, "character_ids": characters, **request}),
-        ):
-            refused = problem(response, status, code)
-            if status == 404:
-                assert (refused["resource"], refused["id"]) == ("setting", setting_id)
+        )
+
+    problem(player.get(SETTINGS), 403, "referee_required")
+    for response in requests(player, setting_id, store_characters(referee)):
+        problem(response, 403, "referee_required")
+
+    assert ok(other.get(SETTINGS))["total"] == 0
+    # Keep the request id and the length of the setting id fixed so every header must match.
+    other.headers["X-Request-Id"] = "compare-setting-lookups"
+    characters = store_characters(other)
+    missing_id = "set_" + "A" * 22
+    foreign = requests(other, setting_id, characters)
+    missing = requests(other, missing_id, characters)
+    for hidden, absent in zip(foreign, missing, strict=True):
+        refused = problem(hidden, 404, "not_found")
+        assert (refused["resource"], refused["id"]) == ("setting", setting_id)
+        assert hidden.status_code == absent.status_code
+        assert hidden.headers == absent.headers
+        assert hidden.content.replace(setting_id.encode(), missing_id.encode()) == absent.content
+
+    path = f"{SETTINGS}/{setting_id}"
     assert ok(referee.get(path))["id"] == setting_id
     ok(referee.delete(path), 204)
     problem(referee.delete(path), 404, "not_found")
@@ -247,6 +264,68 @@ def test_checks_require_both_resources_and_report_a_refused_stored_map(
 
 
 # Sessions
+
+
+def test_newer_map_and_adventure_schema_versions_are_check_results_but_block_session_creation(
+    referee: TestClient, setting_id: str, adventure_id: str
+) -> None:
+    db = database(referee)
+    newer = {"schema_version": SCHEMA_VERSION + 1}
+    setting = db.insert_setting("game", name="The Vale", info={}, document=vale() | newer)
+    adventure = db.insert_adventure("game", name=MARSH.name, info={}, document=adventure_document(MARSH) | newer)
+    characters = store_characters(referee)
+    for map_id, game_id in ((setting.id, adventure_id), (setting_id, adventure.id)):
+        body = {"setting_id": map_id, "placement": placement()}
+        checked = ok(referee.post(f"/v1/adventures/{game_id}/placement-checks", json=body))
+        assert checked["valid"] is False and checked["code"] == "version_unsupported"
+        response = referee.post(SESSIONS, json={**body, "adventure_id": game_id, "character_ids": characters})
+        assert problem(response, 409, "version_unsupported")["detail"] == checked["detail"]
+    assert ok(referee.get(SESSIONS))["total"] == 0
+
+
+def test_newer_party_and_character_schema_versions_block_session_creation_and_joining(referee: TestClient) -> None:
+    members = roll_characters()
+    newer = {"schema_version": SCHEMA_VERSION + 1}
+    party = party_to_document(members) | newer
+    first = members[0]
+    character = database(referee).insert_character(
+        "game",
+        name=first.name,
+        class_id=first.class_id,
+        level=first.level,
+        max_hp=first.max_hp,
+        document=first.to_document() | newer,
+    )
+    for source in ({"party_document": party}, {"character_ids": [character.id]}):
+        problem(referee.post(SESSIONS, json={"adventure_id": BARROW_ID, **source}), 409, "version_unsupported")
+    assert ok(referee.get(SESSIONS))["total"] == 0
+
+    session = start(referee)
+    response = referee.post(
+        f"{SESSIONS}/{session['id']}/members",
+        json={"character_id": character.id},
+        headers={"X-Request-Id": EXAMPLE_REQUEST_ID},
+    )
+    example = next(item for item in shared_problems() if item.name == "stored_character_newer_schema")
+    assert problem(response, 409, "version_unsupported") == example.problem.model_dump(mode="json")
+    assert ok(referee.get(f"{SESSIONS}/{session['id']}")) == session
+
+
+def test_wrong_json_types_cannot_change_the_seed_or_reveal_a_dungeon(
+    referee: TestClient, setting_id: str, adventure_id: str
+) -> None:
+    party = {"adventure_id": adventure_id, "character_ids": store_characters(referee)}
+    for seed in (False, "1", 1.5):
+        refused = problem(referee.post(SESSIONS, json={**party, "seed": seed}), 422, "validation_error")
+        assert refused["errors"][0]["loc"] == ["body", "seed"]
+
+    path = f"/v1/adventures/{adventure_id}/placement-checks"
+    for charted in (1, "yes"):
+        body = {"setting_id": setting_id, "placement": placement(charted=charted)}
+        for response in (referee.post(path, json=body), referee.post(SESSIONS, json=body | party)):
+            refused = problem(response, 422, "validation_error")
+            assert refused["errors"][0]["loc"] == ["body", "placement", "dungeons", "hall", "charted"]
+    assert ok(referee.get(SESSIONS))["total"] == 0
 
 
 def test_a_referees_map_replaces_the_bundled_map_for_travel_and_restores_from_a_save(

@@ -304,6 +304,17 @@ def shared_problems() -> tuple[SharedProblem, ...]:
             replay_busy(),
         ),
         shared(
+            "stored_character_newer_schema",
+            "Add a character with an unsupported schema version",
+            "The stored character's schema version exceeds the version in `GET /v1/meta`.",
+            ApiError(
+                409,
+                "version_unsupported",
+                f"document schema_version {SCHEMA_VERSION + 1} is newer than the supported {SCHEMA_VERSION}",
+            ),
+            "add_session_member",
+        ),
+        shared(
             "stored_character_invalid",
             "Read a character the server's osrlib refuses",
             "The response when the server's osrlib refuses a stored character that an older osrlib version accepted. "

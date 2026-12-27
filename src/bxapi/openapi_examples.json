@@ -36947,5 +36947,136 @@
         "request_id": "req_v2U_aVjdHZyPYVrflyDBag"
       }
     }
+  },
+  {
+    "name": "session_newer_party",
+    "operation": "create_session",
+    "summary": "Start a session with a party from a newer schema version",
+    "role": "referee",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions",
+      "body": {
+        "adventure_id": "builtin-barrow",
+        "party_document": {
+          "kind": "party",
+          "schema_version": 99,
+          "engine_version": "{meta.engine_version}",
+          "payload": {
+            "characters": [
+              "{fighter_from_roll.character}"
+            ]
+          }
+        }
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions",
+      "body": {
+        "adventure_id": "builtin-barrow",
+        "party_document": {
+          "kind": "party",
+          "schema_version": 99,
+          "engine_version": "3.2.0",
+          "payload": {
+            "characters": [
+              {
+                "id": null,
+                "name": "Aldric",
+                "class_id": "fighter",
+                "custom_class": null,
+                "race": "human",
+                "level": 1,
+                "xp": 0,
+                "scores": {
+                  "str": 9,
+                  "int": 9,
+                  "wis": 12,
+                  "dex": 15,
+                  "con": 12,
+                  "cha": 5
+                },
+                "alignment": "lawful",
+                "extra_languages": [],
+                "max_hp": 8,
+                "current_hp": 8,
+                "nonregen_damage": 0,
+                "inventory": {
+                  "items": [],
+                  "purse": {
+                    "pp": 0,
+                    "gp": 80,
+                    "ep": 0,
+                    "sp": 0,
+                    "cp": 0
+                  },
+                  "valuables": [],
+                  "worn_armour": {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "armour",
+                      "id": "leather",
+                      "name": "Leather",
+                      "display_name": "suit of leather armour",
+                      "display_name_plural": "suits of leather armour",
+                      "cost_gp": 20,
+                      "weight_coins": 200,
+                      "ac": 7,
+                      "ac_ascending": 12,
+                      "ac_bonus": null,
+                      "category": "light",
+                      "overrides_applied": [
+                        "display_name",
+                        "display_name_plural"
+                      ]
+                    },
+                    "quantity": 1
+                  },
+                  "shield": null,
+                  "wielded": [
+                    {
+                      "instance_type": "item",
+                      "template": {
+                        "item_type": "weapon",
+                        "id": "sword",
+                        "name": "Sword",
+                        "display_name": "sword",
+                        "display_name_plural": "swords",
+                        "cost_gp": 10,
+                        "weight_coins": 60,
+                        "damage": "1d8",
+                        "qualities": [
+                          "melee"
+                        ],
+                        "missile_ranges": null,
+                        "material": "standard",
+                        "overrides_applied": []
+                      },
+                      "quantity": 1
+                    }
+                  ],
+                  "rings": []
+                },
+                "carrying_treasure": false,
+                "conditions": [],
+                "stat_modifiers": [],
+                "spell_book": [],
+                "memorized_spells": []
+              }
+            ]
+          }
+        }
+      },
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "document schema_version 99 is newer than the supported 6",
+        "code": "version_unsupported",
+        "request_id": "req_6Y7VviTMmRhcIwkcDPQJ7A"
+      }
+    }
   }
 ]

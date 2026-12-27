@@ -332,7 +332,7 @@ class CreateSessionRequest(RequestModel):
     """Referee only. Map `id` from `GET /v1/settings` or `POST /v1/settings`. Send it with `placement` to
     replace any map in the adventure. Omit both to play the adventure as written."""
     placement: SentPlacement | None = None
-    """Referee only. osrlib's `AdventurePlacement` for the map in `setting_id`. Set `town` to the home town's
+    """Referee only. A placement identifies the home town and dungeon entrances on the map. Set `town` to the town's
     id and `dungeons` to the entrance sites by dungeon id. The server refuses unknown fields."""
     character_ids: list[str] | None = Field(default=None, max_length=MAX_PARTY_SIZE)
     """Stored character `id` values from `POST /v1/characters` or `GET /v1/characters` (1 to 20
@@ -354,8 +354,8 @@ class CreateSessionRequest(RequestModel):
     game with no referee, in which the players give every member's orders. It also sets
     `companion_control` to `"player"`. In a game with a referee, `companion_control` is `"referee"` by
     default, and `"player"` gives each companion who joins from the adventure to a player character."""
-    seed: Seed | None = None
-    """Referee only. Master random seed (0 to 2^53 - 1) for every roll in the session. Omit to let
+    seed: Seed | None = Field(default=None, strict=True)
+    """Referee only. Master random seed (a JSON integer from 0 to 2^53 - 1) for every roll in the session. Omit to let
     the server draw a random seed. Never returned outside a referee save document."""
 
     @model_validator(mode="after")
@@ -741,6 +741,11 @@ def _run(
                 "`not_found`: Your client has no adventure, setting or character matching an id in the request. "
                 "Check `resource` and `id` against `GET /v1/adventures`, `GET /v1/settings` or `GET /v1/characters`."
             ],
+            409: [
+                "`version_unsupported`: The stored adventure, the stored setting you chose for the placement, a stored "
+                "character or `party_document` uses a schema version newer than the server supports. Use documents "
+                "that match the `schema_version` in `GET /v1/meta` or ask the operator to upgrade the server."
+            ],
             422: [
                 VALIDATION_ERROR
                 + " Sending both `character_ids` and `party_document`, sending neither, or passing more than 20 "
@@ -771,10 +776,13 @@ def create_session(request: Request, principal: CurrentPrincipal, body: CreateSe
     `GET /v1/sessions/{session_id}/commands` for legal actions, `POST /v1/sessions/{session_id}/commands` to act, and
     `GET /v1/sessions/{session_id}/view` to render the screen.
 
-    Either role can play the adventure with any map it includes. A referee can choose a different map by sending
-    `setting_id` and `placement` together, even if the adventure has no map. Check them first with
-    `POST /v1/adventures/{adventure_id}/placement-checks`. Correct any unknown fields before you start the game.
-    A misspelling of `charted` could reveal a hidden dungeon. The session and its saves include the chosen map.
+    Either role can play the adventure with any map it includes. A referee can supply a map by sending
+    `setting_id` and `placement` together. A placement identifies the adventure's home town and dungeon entrances
+    on that map. The pair replaces any map and placement in the adventure for this session and its saves.
+
+    If the placement contains an unknown field, the server refuses the request with 422 `content_invalid`.
+    A misspelled `charted` could reveal a hidden dungeon. Check the placement first with
+    `POST /v1/adventures/{adventure_id}/placement-checks` and correct every field in `unknown_fields`.
 
     Sessions copy their party members and adventure at start, so play never mutates stored characters or adventures.
     A referee may pass `party_document` (up to `BXAPI_MAX_BODY_BYTES`, 8,388,608 bytes by default) instead of
@@ -1306,7 +1314,13 @@ def send_command(
                 "`not_found`: Your client has no stored character with `character_id` (`resource` is `character`). "
                 "`GET /v1/characters` lists your characters.",
             ],
-            409: [_REVISION_CONFLICT, _COMMAND_BUSY],
+            409: [
+                _REVISION_CONFLICT,
+                _COMMAND_BUSY,
+                "`version_unsupported`: The stored character uses a schema version newer than the server supports. "
+                "Choose a character that matches the `schema_version` in `GET /v1/meta` or ask the operator to "
+                "upgrade the server.",
+            ],
             422: [
                 VALIDATION_ERROR,
                 _PARTY_FULL,

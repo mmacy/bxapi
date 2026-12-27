@@ -168,8 +168,8 @@ def _invalid(refusal: Refusal, source: SettingCheck | SentPlacement) -> InvalidM
         {
             403: [_REFEREE],
             409: [
-                "`version_unsupported`: The document uses a newer schema. Export it for the `schema_version` "
-                "in `GET /v1/meta` or upgrade the server."
+                "`version_unsupported`: The document uses a newer schema version than the server supports. "
+                "Export it for the `schema_version` in `GET /v1/meta` or upgrade the server."
             ],
             422: [
                 VALIDATION_ERROR,
@@ -208,8 +208,9 @@ def validate_setting(document: SettingDocument) -> ValidSetting | InvalidMap:
 
     The server runs the same checks as `POST /v1/settings`, including checks on references that osrlib can load
     in a draft. Read `valid` on the 200 response. If true, a referee can upload the document. Otherwise fix the
-    problems in `detail` and `errors`. Check `unknown_fields` either way. A malformed envelope, another document
-    kind or a newer schema version prevents the server from checking for unknown fields.
+    problems in `detail` and `errors`. A schema version newer than the server supports gives `valid: false`
+    with `code` set to `version_unsupported`. Check `unknown_fields` either way. The list is empty for an
+    unsupported schema version, a malformed envelope or another document kind.
     """
     found = inspect_setting(document)
     if found.refusal is not None:
@@ -321,8 +322,11 @@ def check_placement(
     Choose an adventure from `GET /v1/adventures` and a map from `GET /v1/settings`. The server checks the pair
     without changing either document. Set the query parameters `referee` and `combat_mode` to match your ruleset.
 
-    Read `valid` on the 200 response. A site outside the map gives `false` with the reason in `detail`. A valid
-    placement gets a review, even if the party might miss a dungeon. Check `unknown_fields` in either case.
+    Read `valid` on the 200 response. A site outside the map gives `false` with the reason in `detail`. If either
+    stored document uses a schema version newer than the server supports, you get `valid: false` with
+    `code` set to `version_unsupported`. A valid placement gets a review, even if the party might miss a dungeon.
+
+    Check `unknown_fields` whether the placement is valid or invalid.
     For example, osrlib ignores `chated: false`, so players could see a hidden site. Fix any unknown fields
     before sending the same `setting_id` and `placement` to `POST /v1/sessions`, which refuses them.
     """
