@@ -1,0 +1,134 @@
+"""Rows that bxapi 0.25.1 wrote with osrlib 2.38.0, read by this server.
+
+`tests/data/osrlib_2_38.db.gz` is a file of that release, and `tests/data/build_osrlib_2_38.py` builds it. The table
+layout is the same, so the server opens the file as it is, and osrlib upgrades each document when the server reads it.
+"""
+
+import gzip
+import json
+import sqlite3
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from osrlib.versioning import SCHEMA_VERSION
+
+from bxapi.settings import Settings
+from tests.support.sessions import ok, problem, send
+
+DATA = Path(__file__).parent / "data"
+IDS: dict[str, str] = json.loads((DATA / "osrlib_2_38.json").read_text())
+"""The ids of the rows, by the names `build_osrlib_2_38.py` gives them."""
+
+OLD_SCHEMA = 5
+FINISH = {"command_type": "complete_quest", "quest_id": "the-idol"}
+
+
+@pytest.fixture
+def keyed_settings(keyed_settings: Settings) -> Settings:
+    """Settings whose database file is the one that bxapi 0.25.1 wrote."""
+    Path(keyed_settings.database).write_bytes(gzip.decompress((DATA / "osrlib_2_38.db.gz").read_bytes()))
+    return keyed_settings
+
+
+def stored(settings: Settings, table: str, row_id: str) -> dict[str, Any]:
+    connection = sqlite3.connect(settings.database)
+    try:
+        return json.loads(connection.execute(f"SELECT document FROM {table} WHERE id = ?", (row_id,)).fetchone()[0])
+    finally:
+        connection.close()
+
+
+def test_the_file_has_documents_of_the_old_schema(keyed_settings: Settings) -> None:
+    for table, name in (("sessions", "session"), ("saves", "save"), ("adventures", "adventure")):
+        document = stored(keyed_settings, table, IDS[name])
+        assert document["schema_version"] == OLD_SCHEMA < SCHEMA_VERSION, name
+    assert stored(keyed_settings, "characters", IDS["character"])["engine_version"] == "2.38.0"
+
+
+def test_an_old_session_reads_unchanged_and_plays_on(
+    player: TestClient, referee: TestClient, keyed_settings: Settings
+) -> None:
+    session_id = IDS["session"]
+    assert ok(player.get(f"/v1/sessions/{session_id}"))["schema_version"] == OLD_SCHEMA
+    view = ok(player.get(f"/v1/sessions/{session_id}/view"))
+    assert view["mode"] == "exploring" and [member["name"] for member in view["party"]] == ["Hild"]
+    ok(referee.get(f"/v1/sessions/{session_id}/referee-view"))
+    assert ok(player.get(f"/v1/sessions/{session_id}/events"))["events"]
+    # Reading writes nothing. The next accepted command stores the session in the new schema.
+    assert stored(keyed_settings, "sessions", session_id)["schema_version"] == OLD_SCHEMA
+    assert send(player, session_id, {"command_type": "move_party", "direction": "west"})["accepted"]
+    assert stored(keyed_settings, "sessions", session_id)["schema_version"] == SCHEMA_VERSION
+    assert ok(player.get(f"/v1/sessions/{session_id}"))["schema_version"] == SCHEMA_VERSION
+
+
+def test_an_old_session_is_won_when_its_last_quest_is_complete(referee: TestClient) -> None:
+    # Under osrlib 3, a new document's quest wins the adventure on the party's return to town instead.
+    outcome = send(referee, IDS["session"], FINISH)
+    assert (outcome["accepted"], outcome["mode"], outcome["ended"]) == (True, "victory", True)
+
+
+def test_an_old_save_downloads_as_stored_restores_and_imports(
+    player: TestClient, referee: TestClient, keyed_settings: Settings
+) -> None:
+    document = ok(referee.get(f"/v1/saves/{IDS['save']}/document"))
+    assert document == stored(keyed_settings, "saves", IDS["save"])
+    imported = ok(referee.post("/v1/saves/import", json=document), 201)["id"]
+    for save_id in (IDS["save"], imported):
+        restored = ok(referee.post(f"/v1/saves/{save_id}/restore"), 201)
+        assert (restored["mode"], restored["schema_version"]) == ("exploring", SCHEMA_VERSION)
+        assert send(referee, restored["id"], FINISH)["mode"] == "victory"
+
+
+def test_an_old_adventure_keeps_its_ending(player: TestClient, referee: TestClient) -> None:
+    adventure_id = IDS["adventure"]
+    assert ok(player.get(f"/v1/adventures/{adventure_id}"))["name"] == "The second barrow"
+    document = ok(referee.get(f"/v1/adventures/{adventure_id}/document"))
+    assert document["schema_version"] == OLD_SCHEMA and "wins_on" not in document["payload"]["quests"][0]
+    parsed = ok(referee.get(f"/v1/adventures/{adventure_id}/parsed"))
+    assert parsed["quests"][0]["wins_on"] == "completion"
+
+    body = {"adventure_id": adventure_id, "character_ids": [IDS["character"]], "seed": 1}
+    session_id = ok(referee.post("/v1/sessions", json=body), 201)["id"]
+    assert send(referee, session_id, {"command_type": "enter_dungeon", "dungeon_id": "barrow"})["accepted"]
+    assert send(referee, session_id, FINISH)["mode"] == "victory"
+
+    # The same payload under the new schema version wins on the party's return.
+    renewed = ok(referee.post("/v1/adventures", json=document | {"schema_version": SCHEMA_VERSION}), 201)
+    parsed = ok(referee.get(f"/v1/adventures/{renewed['id']}/parsed"))
+    assert parsed["quests"][0]["wins_on"] == "return"
+
+
+def test_an_old_character_reads_and_renames(player: TestClient) -> None:
+    path = f"/v1/characters/{IDS['character']}"
+    assert ok(player.get(path))["name"] == "Hild"
+    assert ok(player.patch(path, json={"name": "Hilde"}))["name"] == "Hilde"
+    assert ok(player.get(path))["character"]["name"] == "Hilde"
+
+
+def test_an_old_game_with_a_reserved_id_plays_on_and_its_saves_restore_and_import(
+    player: TestClient, referee: TestClient
+) -> None:
+    # osrlib 3 reserves ids of the form @<key>/<id> in a new adventure, and still loads an older save that has one.
+    session_id = IDS["reserved_session"]
+    west = {"command_type": "move_party", "direction": "west"}
+    assert send(player, session_id, west)["accepted"]
+    later = ok(player.post(f"/v1/sessions/{session_id}/saves", json={}), 201)["id"]
+    for save_id in (IDS["reserved_save"], later):
+        document = ok(referee.get(f"/v1/saves/{save_id}/document"))
+        assert "@mines/shrine" in json.dumps(document)
+        imported = ok(referee.post("/v1/saves/import", json=document), 201)["id"]
+        for stored_id in (save_id, imported):
+            restored = ok(player.post(f"/v1/saves/{stored_id}/restore"), 201)["id"]
+            assert send(player, restored, {"command_type": "rest", "kind": "turn"})["accepted"]
+
+
+def test_an_adventure_with_a_reserved_id_is_refused(referee: TestClient) -> None:
+    adventure_id = IDS["reserved_adventure"]
+    problem(referee.get(f"/v1/adventures/{adventure_id}/parsed"), 422, "content_invalid")
+    body = {"adventure_id": adventure_id, "character_ids": [IDS["character"]]}
+    problem(referee.post("/v1/sessions", json=body), 422, "content_invalid")
+    document = ok(referee.get(f"/v1/adventures/{adventure_id}/document"))
+    refused = problem(referee.post("/v1/adventures", json=document), 422, "content_invalid")
+    assert "@mines/shrine" in refused["detail"]

@@ -74,9 +74,7 @@ def test_a_party_that_carries_a_statue_can_walk_climb_and_travel(player: TestCli
     assert play.view()["mode"] == "exploring"
 
 
-def test_a_party_with_no_living_member_cannot_move_in_town_or_underground(
-    player: TestClient, referee: TestClient
-) -> None:
+def test_a_party_with_no_living_member_cannot_leave_town(player: TestClient, referee: TestClient) -> None:
     play = pair(player, referee)
     hild, bran = play.members
     play.play(ENTER)
@@ -84,16 +82,13 @@ def test_a_party_with_no_living_member_cannot_move_in_town_or_underground(
         play.play({"command_type": "damage_member", "character_id": member, "amount": 999})
     assert play.view()["mode"] == "game_over"
 
-    # A referee can place a dead party in town or in a dungeon, and it can't walk out of either.
+    # A referee can bring a fallen party to town and nowhere else, and it can't go back out until somebody is restored.
+    play.refuse(AT_THE_ENTRANCE, "party.fallen")
     play.play(TO_TOWN)
-    assert play.refuse(ENTER, "exploration.move.cannot_move")["rejections"][0]["params"] == {
-        "reason": "no_living_member"
-    }
-    play.play(AT_THE_ENTRANCE)
-    for command in (EAST, STAIRS, TOWN):
-        refused = play.refuse(command, "exploration.move.cannot_move")
-        assert refused["rejections"][0]["params"] == {"reason": "no_living_member"}
-    assert play.view()["can_travel_to_town"] is False
+    view = play.view()
+    assert view["mode"] == "town" and view["party_fallen"] is True and view["can_travel_to_town"] is False
+    play.refuse(ENTER, "party.fallen")
+    play.refuse(AT_THE_ENTRANCE, "party.fallen")
 
 
 def test_a_party_with_an_entangled_member_cannot_walk_and_names_the_member(

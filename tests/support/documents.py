@@ -44,9 +44,9 @@ def add_effect(kind: str, params: dict[str, object]) -> Change:
         effect = {
             "effect_id": "effect-0099",
             "definition": {"kind": kind, "params": params},
-            "target_ref": payload["party"]["members"][0]["id"],
+            "target_ref": payload["party_state"]["party"]["members"][0]["id"],
             "attached_round": 0,
         }
-        payload["ledger"]["effects"].append(effect)
+        payload["party_state"]["ledger"]["effects"].append(effect)
 
     return apply

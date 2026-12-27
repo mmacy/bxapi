@@ -803,7 +803,7 @@ def test_same_seed_sessions_match_except_for_independent_feature_handles(
     for session_id in (first["id"], second["id"]):
         saved = expect(player.post(f"/v1/sessions/{session_id}/saves"), 201)
         document = expect(referee.get(f"/v1/saves/{saved['id']}/document"), 200)
-        encoded_key = document["payload"]["player_handle_key"]
+        encoded_key = document["payload"]["run"]["player_handle_key"]
         assert len(bytes.fromhex(encoded_key)) == 32
         keys.append(encoded_key)
         assert "player_handle_key" not in view(player, session_id)
@@ -843,7 +843,7 @@ def test_a_feature_handle_survives_a_new_application(keyed_settings: Settings) -
         )
         created = expect(before.post(f"/v1/sessions/{session['id']}/saves"), 201)
         document = expect(before.get(f"/v1/saves/{created['id']}/document"), 200)
-        encoded_key = document["payload"]["player_handle_key"]
+        encoded_key = document["payload"]["run"]["player_handle_key"]
     with TestClient(create_app(keyed_settings), headers=bearer(REFEREE_KEY)) as after:
         restored_handle = next(
             feature["id"] for level in view(after, session["id"])["explored"] for feature in level["features"]
@@ -856,7 +856,7 @@ def test_a_feature_handle_survives_a_new_application(keyed_settings: Settings) -
         )["accepted"]
         saved_again = expect(after.post(f"/v1/sessions/{session['id']}/saves"), 201)
         continued = expect(after.get(f"/v1/saves/{saved_again['id']}/document"), 200)
-        assert continued["payload"]["player_handle_key"] == encoded_key
+        assert continued["payload"]["run"]["player_handle_key"] == encoded_key
 
 
 def test_a_cache_of_one_session_alternates_without_mixing_sessions(
@@ -966,7 +966,7 @@ def test_play_to_victory(player: TestClient, referee: TestClient) -> None:
     session = create_session(referee, adventure["id"])
     assert [send(player, session["id"], command) for command in ROUTE_TO_VICTORY] == expected
     current = info(player, session["id"])
-    assert (current["mode"], current["ended"], current["revision"]) == ("victory", True, 2)
+    assert (current["mode"], current["ended"], current["revision"]) == ("victory", True, len(ROUTE_TO_VICTORY))
     assert "session.adventure.completed" in [event["code"] for event in expected[-1]["events"]]
 
     before = snapshot(player, session["id"])

@@ -166,12 +166,12 @@ def test_a_session_takes_the_tactical_ruleset_fields(player: TestClient, referee
     fields = {"combat_mode": "tactical", "tactical_side_turns": "combatants", "back_stab_engaged_foe": False}
     session = start(player, party_document=None, seed=None, character_ids=_stored(referee), ruleset=fields)
     save = ok(player.post(f"/v1/sessions/{session['id']}/saves"), 201)
-    ruleset = ok(referee.get(f"/v1/saves/{save['id']}/document"))["payload"]["ruleset"]
+    ruleset = ok(referee.get(f"/v1/saves/{save['id']}/document"))["payload"]["run"]["ruleset"]
     assert {name: ruleset[name] for name in fields} == fields
 
     default = start(player, party_document=None, seed=None, character_ids=_stored(referee))
     save = ok(player.post(f"/v1/sessions/{default['id']}/saves"), 201)
-    assert ok(referee.get(f"/v1/saves/{save['id']}/document"))["payload"]["ruleset"]["combat_mode"] == (
+    assert ok(referee.get(f"/v1/saves/{save['id']}/document"))["payload"]["run"]["ruleset"]["combat_mode"] == (
         DEFAULT_COMBAT_MODE
     )
 
@@ -801,7 +801,7 @@ def test_a_save_in_the_middle_of_a_round_restores_the_round(player: TestClient, 
 
     # An imported copy of the save document restores to the same round too.
     document = ok(referee.get(f"/v1/saves/{save['id']}/document"))
-    assert document["payload"]["mode"] == "tactical"
+    assert document["payload"]["run"]["mode"] == "tactical"
     imported = ok(referee.post("/v1/saves/import", json=document), 201)
     again = ok(referee.post(f"/v1/saves/{imported['id']}/restore"), 201)
     assert ok(player.get(f"/v1/sessions/{again['id']}/view"))["encounter"]["tactical"] == field

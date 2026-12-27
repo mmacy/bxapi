@@ -176,7 +176,7 @@ def test_the_document_is_for_referees(player: TestClient, referee: TestClient) -
     expect(player.get(f"/v1/saves/{created['id']}/document"), 403, "referee_required")
     document = expect(referee.get(f"/v1/saves/{created['id']}/document"), 200)
     assert document["kind"] == "save"
-    assert document["payload"]["master_seed"] == SEED
+    assert document["payload"]["run"]["master_seed"] == SEED
     assert load_game(document).view(Visibility.PLAYER).model_dump(mode="json") == oracle.view()
 
 
@@ -184,7 +184,7 @@ def test_new_session_handle_key_round_trips_through_a_restore(player: TestClient
     session_id = started(referee)
     created = save(player, session_id)
     document = expect(referee.get(f"/v1/saves/{created['id']}/document"), 200)
-    encoded_key = document["payload"]["player_handle_key"]
+    encoded_key = document["payload"]["run"]["player_handle_key"]
     assert len(bytes.fromhex(encoded_key)) == 32
     assert encoded_key not in json.dumps(view(player, session_id))
     assert "player_handle_key" not in expect(
@@ -195,7 +195,7 @@ def test_new_session_handle_key_round_trips_through_a_restore(player: TestClient
     restored = restore(player, created["id"])
     saved_again = save(player, restored["id"])
     restored_document = expect(referee.get(f"/v1/saves/{saved_again['id']}/document"), 200)
-    assert restored_document["payload"]["player_handle_key"] == encoded_key
+    assert restored_document["payload"]["run"]["player_handle_key"] == encoded_key
     assert view(player, restored["id"]) == load_game(document).view(Visibility.PLAYER).model_dump(mode="json")
 
 
@@ -206,12 +206,12 @@ def test_a_legacy_save_stays_keyless_and_keeps_its_compatibility_handle(
     oracle.run([ENTER, TO_ANTECHAMBER])
     document = json_copy(save_game(oracle.session))
     assert document["schema_version"] == SCHEMA_VERSION
-    assert "player_handle_key" not in document["payload"]
+    assert "player_handle_key" not in document["payload"]["run"]
     expected_handle = build_player_view(load_game(document)).explored[0].features[0].id
 
     imported = expect(referee.post("/v1/saves/import", json=document), 201)
     imported_document = expect(referee.get(f"/v1/saves/{imported['id']}/document"), 200)
-    assert "player_handle_key" not in imported_document["payload"]
+    assert "player_handle_key" not in imported_document["payload"]["run"]
     restored = restore(player, imported["id"])
     restored_view = view(player, restored["id"])
     handle = restored_view["explored"][0]["features"][0]["id"]
@@ -224,7 +224,7 @@ def test_a_legacy_save_stays_keyless_and_keeps_its_compatibility_handle(
 
     saved_again = save(player, restored["id"])
     continued_document = expect(referee.get(f"/v1/saves/{saved_again['id']}/document"), 200)
-    assert "player_handle_key" not in continued_document["payload"]
+    assert "player_handle_key" not in continued_document["payload"]["run"]
 
 
 def test_a_save_moves_to_another_server(
@@ -275,7 +275,7 @@ def test_import_refuses_a_newer_or_malformed_document(referee: TestClient) -> No
     expect(referee.post("/v1/saves/import", json=future_document(document)), 409, "version_unsupported")
     expect(referee.post("/v1/saves/import", json=adventure_document()), 422)
     broken = json_copy(document)
-    del broken["payload"]["party"]
+    del broken["payload"]["party_state"]["party"]
     expect(referee.post("/v1/saves/import", json=broken), 422)
     expect(referee.post("/v1/saves/import", json={"label": "Not a document"}), 422)
     assert expect(referee.get("/v1/saves"), 200)["total"] == 0
@@ -347,12 +347,15 @@ def test_a_player_never_sees_the_drawn_seed_or_handle_key(player: TestClient, re
         assert all(event["visibility"] == "player" for event in log["events"]), "a player read a referee event"
     record(player.get("/v1/sessions"))
 
-    seed = expect(referee.get(f"/v1/saves/{created['id']}/document"), 200)["payload"]["master_seed"]
+    seed = expect(referee.get(f"/v1/saves/{created['id']}/document"), 200)["payload"]["run"]["master_seed"]
     assert isinstance(seed, int)
     text = "\n".join(bodies)
     assert str(seed) not in text, "a response to a player contains the master seed"
     assert "player_handle_key" not in text
-    assert expect(referee.get(f"/v1/saves/{created['id']}/document"), 200)["payload"]["player_handle_key"] not in text
+    assert (
+        expect(referee.get(f"/v1/saves/{created['id']}/document"), 200)["payload"]["run"]["player_handle_key"]
+        not in text
+    )
     leaked = [secret for secret in PLAYER_SECRETS if secret in text]
     assert not leaked, f"a response to a player contains {leaked}"
     assert ANTECHAMBER_TEXT in text and GUARD_ROOM_TEXT in text

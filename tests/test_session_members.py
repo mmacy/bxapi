@@ -246,6 +246,21 @@ def test_a_full_party_refuses_every_command_that_adds_a_member(referee: TestClie
     assert send(referee, session_id, {"command_type": "hold_until_encounter_ends", "command": leave})["accepted"]
 
 
+def test_a_full_party_refuses_a_character_who_stayed_in_town(referee: TestClient) -> None:
+    ash, bree = store_characters(referee)
+    body = {"adventure_id": BARROW_ID, "character_ids": [ash] * MAX_PARTY_SIZE}
+    session_id = ok(referee.post("/v1/sessions", json=body), 201)["id"]
+    first = ok(referee.get(f"/v1/sessions/{session_id}/view"))["marching_order"][0]
+    assert send(referee, session_id, {"command_type": "leave_behind", "character_id": first})["accepted"]
+    assert ok(add_member(referee, session_id, bree))["accepted"]
+    rejoin = {"command_type": "rejoin", "character_id": first}
+    _refuse_for_size(referee, session_id, rejoin)
+    second = ok(referee.get(f"/v1/sessions/{session_id}/view"))["marching_order"][0]
+    assert send(referee, session_id, {"command_type": "leave_behind", "character_id": second})["accepted"]
+    assert send(referee, session_id, rejoin)["accepted"]
+    assert len(ok(referee.get(f"/v1/sessions/{session_id}/view"))["marching_order"]) == MAX_PARTY_SIZE
+
+
 def test_a_character_who_joins_through_a_trigger_can_pass_the_limit(referee: TestClient) -> None:
     session_id = _start_full(referee, _guided_hall(joins_on_entry=True))
     assert send(referee, session_id, ENTER_HALL)["accepted"]

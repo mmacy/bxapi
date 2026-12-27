@@ -37,7 +37,7 @@ from bxapi.settings import Settings
 from .support.adventures import BARROW_ID, barrow_document
 from .support.characters import FIGHTER, roll_characters, two_list_caster
 from .support.documents import Change, ability_param, add_effect, add_monster, monster_field
-from .support.sessions import EAST, ENTER, TO_BATTLE, Oracle, entered, in_the_barrow, ok, problem, save
+from .support.sessions import EAST, ENTER, TO_BATTLE, Oracle, entered, in_the_barrow, ok, problem, save, send
 
 # Adventure payloads
 
@@ -189,6 +189,11 @@ ADVENTURE_CASES = pytest.mark.parametrize(
     ("change", "reason"), ADVENTURES_OSRLIB_REFUSES.values(), ids=ADVENTURES_OSRLIB_REFUSES.keys()
 )
 
+TOLERATED_IN_PLAY = "unguarded cache outside a keyed area"
+"""The case whose adventure an upload refuses and a save may have, because play doesn't depend on it."""
+
+ADVENTURES_PLAY_FAILS_ON = {name: case for name, case in ADVENTURES_OSRLIB_REFUSES.items() if name != TOLERATED_IN_PLAY}
+
 
 @ADVENTURE_CASES
 def test_an_adventure_osrlib_refuses_is_content_invalid(player: TestClient, change: Change, reason: str) -> None:
@@ -202,7 +207,7 @@ def test_an_adventure_osrlib_refuses_is_content_invalid(player: TestClient, chan
     assert ok(player.get("/v1/adventures"))["total"] == len(builtin_adventures())
 
 
-@ADVENTURE_CASES
+@pytest.mark.parametrize(("change", "reason"), ADVENTURES_PLAY_FAILS_ON.values(), ids=ADVENTURES_PLAY_FAILS_ON.keys())
 def test_a_save_whose_adventure_osrlib_refuses_is_content_invalid(
     referee: TestClient, change: Change, reason: str
 ) -> None:
@@ -211,6 +216,17 @@ def test_a_save_whose_adventure_osrlib_refuses_is_content_invalid(
     refused = problem(referee.post("/v1/saves/import", json=document), 422, "content_invalid")
     assert reason in refused["detail"]
     assert ok(referee.get("/v1/saves"))["total"] == 0
+
+
+def test_a_save_loads_when_its_adventure_breaks_a_rule_that_play_tolerates(
+    player: TestClient, referee: TestClient
+) -> None:
+    # An upload of this adventure is refused. osrlib loads a save that has it, and the game plays on.
+    document = in_the_barrow()
+    unguarded_cache_outside_a_keyed_area(document["payload"]["adventure"])
+    imported = ok(referee.post("/v1/saves/import", json=document), 201)["id"]
+    restored = ok(player.post(f"/v1/saves/{imported}/restore"), 201)["id"]
+    assert send(player, restored, {"command_type": "rest", "kind": "turn"})["accepted"]
 
 
 @ADVENTURE_CASES
@@ -287,7 +303,7 @@ def test_a_character_osrlib_refuses_is_content_invalid(referee: TestClient, chan
     )
     assert reason in refused["detail"]
     saved = in_the_barrow()
-    member = saved["payload"]["party"]["members"][0]
+    member = saved["payload"]["party_state"]["party"]["members"][0]
     member["class_id"], member["custom_class"] = document["payload"]["class_id"], document["payload"]["custom_class"]
     change(member)
     refused = problem(referee.post("/v1/saves/import", json=saved), 422, "content_invalid")
@@ -319,27 +335,27 @@ def test_a_stored_character_osrlib_refuses_is_content_invalid(
 
 
 def bad_map_key(payload: dict[str, Any]) -> None:
-    payload["dungeon_state"]["explored"]["barrow"] = [[0, 0]]
+    payload["adventure_state"]["dungeon"]["explored"]["barrow"] = [[0, 0]]
 
 
 def member_without_id(payload: dict[str, Any]) -> None:
-    payload["party"]["members"][0]["id"] = None
+    payload["party_state"]["party"]["members"][0]["id"] = None
 
 
 def members_with_one_id(payload: dict[str, Any]) -> None:
-    payload["party"]["members"][1]["id"] = payload["party"]["members"][0]["id"]
+    payload["party_state"]["party"]["members"][1]["id"] = payload["party_state"]["party"]["members"][0]["id"]
 
 
 def exploring_in_town(payload: dict[str, Any]) -> None:
-    payload["dungeon_state"]["location"] = {"kind": "town"}
+    payload["adventure_state"]["dungeon"]["location"] = {"kind": "town"}
 
 
 def provisions_day_off_the_clock(payload: dict[str, Any]) -> None:
-    payload["exploration"]["provisions_day"] = payload["exploration"]["provisions_day"] + 5
+    payload["party_state"]["provisions_day"] = payload["party_state"]["provisions_day"] + 5
 
 
 def keyed_group_without_its_monster(payload: dict[str, Any]) -> None:
-    payload["dungeon_state"]["keyed_groups"] = {"barrow:1:guard_room": [{"monster_ids": ["monster-0999"]}]}
+    payload["adventure_state"]["dungeon"]["keyed_groups"] = {"barrow:1:guard_room": [{"monster_ids": ["monster-0999"]}]}
 
 
 def wrong_type(*path: str, value: object) -> tuple[Change, str]:
@@ -356,36 +372,36 @@ def wrong_type(*path: str, value: object) -> tuple[Change, str]:
 
 WRONG_TYPES_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
     # Each of these made osrlib 2.13.0's load_game raise AttributeError, so the import returned 500 internal_error.
-    "listener_state is a list": wrong_type("listener_state", value=[]),
-    "listener_state is a number": wrong_type("listener_state", value=1),
-    "listener_state is null": wrong_type("listener_state", value=None),
-    "quests is a string": wrong_type("quests", value="x"),
-    "quests is a list": wrong_type("quests", value=[]),
-    "rng_streams is a number": wrong_type("rng_streams", value=0),
-    "rng_streams is a string": wrong_type("rng_streams", value="x"),
-    "deprivation is a number": wrong_type("deprivation", value=0.5),
-    "deprivation is a string": wrong_type("deprivation", value="x"),
-    "death_records is a number": wrong_type("death_records", value=1),
-    "last_prepared_sleep is a string": wrong_type("exploration", "last_prepared_sleep", value="x"),
-    "last_prepared_sleep is false": wrong_type("exploration", "last_prepared_sleep", value=False),
+    "listener_state is a list": wrong_type("adventure_state", "listener_state", value=[]),
+    "listener_state is a number": wrong_type("adventure_state", "listener_state", value=1),
+    "listener_state is null": wrong_type("adventure_state", "listener_state", value=None),
+    "quests is a string": wrong_type("adventure_state", "quests", value="x"),
+    "quests is a list": wrong_type("adventure_state", "quests", value=[]),
+    "rng_streams is a number": wrong_type("run", "rng_streams", value=0),
+    "rng_streams is a string": wrong_type("run", "rng_streams", value="x"),
+    "deprivation is a number": wrong_type("party_state", "deprivation", value=0.5),
+    "deprivation is a string": wrong_type("party_state", "deprivation", value="x"),
+    "death_records is a number": wrong_type("party_state", "death_records", value=1),
+    "last_prepared_sleep is a string": wrong_type("party_state", "last_prepared_sleep", value="x"),
+    "last_prepared_sleep is false": wrong_type("party_state", "last_prepared_sleep", value=False),
     # Each of these loaded in osrlib 2.13.0, and the referee view then returned 500 internal_error.
-    "heard_areas has numbers": wrong_type("exploration", "heard_areas", value=[99, 99]),
-    "alerted_areas has numbers": wrong_type("exploration", "alerted_areas", value=[0, 0]),
-    "a flag is a list": wrong_type("flags", "door", value=[1]),
+    "heard_areas has numbers": wrong_type("adventure_state", "heard_areas", value=[99, 99]),
+    "alerted_areas has numbers": wrong_type("adventure_state", "alerted_areas", value=[0, 0]),
+    "a flag is a list": wrong_type("adventure_state", "flags", "door", value=[1]),
     # osrlib 2.13.0 read each of these silently.
-    "fired_triggers is a string": wrong_type("fired_triggers", value="abc"),
-    "flags is a list": wrong_type("flags", value=[]),
-    "monsters is a map": wrong_type("monsters", value={}),
-    "npcs is a map": wrong_type("npcs", value={}),
-    "journal is a map": wrong_type("journal", value={}),
-    "defeated_monsters is a map": wrong_type("defeated_monsters", value={}),
-    "command_log is a map": wrong_type("command_log", value={}),
-    "event_log is a map": wrong_type("event_log", value={}),
+    "fired_triggers is a string": wrong_type("adventure_state", "fired_triggers", value="abc"),
+    "flags is a list": wrong_type("adventure_state", "flags", value=[]),
+    "monsters is a list": wrong_type("adventure_state", "monsters", value=[]),
+    "npcs is a list": wrong_type("adventure_state", "npcs", value=[]),
+    "journal is a map": wrong_type("adventure_state", "journal", value={}),
+    "defeated_monsters is a map": wrong_type("party_state", "expedition", "defeated_monsters", value={}),
+    "command_log is a map": wrong_type("run", "command_log", value={}),
+    "event_log is a map": wrong_type("run", "event_log", value={}),
     "a listener_state entry is a list of pairs": (
-        wrong_type("listener_state", "osrlib.interpreter", value=[["a", 1]])[0],
-        "listener_state.osrlib.interpreter",
+        wrong_type("adventure_state", "listener_state", "osrlib.interpreter", value=[["a", 1]])[0],
+        "adventure_state.listener_state.osrlib.interpreter",
     ),
-    "noise_since_check is a number": wrong_type("exploration", "noise_since_check", value=7),
+    "noise_since_check is a number": wrong_type("adventure_state", "noise_since_check", value=7),
 }
 """Changes that give a field of a save payload the wrong JSON type, and the path that osrlib's refusal names."""
 
@@ -394,21 +410,24 @@ def logged_command(command: dict[str, Any]) -> Change:
     """Return a change that appends a command to a save payload's command log."""
 
     def apply(payload: dict[str, Any]) -> None:
-        payload["command_log"].append(command)
+        payload["run"]["command_log"].append(command)
 
     return apply
 
 
 def logged_dusk_with_the_code_of_dawn(payload: dict[str, Any]) -> None:
     event = {"event_type": "dawn_dusk", "code": "session.time.dawn", "moment": "dusk", "rounds_total": 3600}
-    payload["event_log"].append(event | {"visibility": "referee"})
+    payload["run"]["event_log"].append(event | {"visibility": "referee"})
 
 
 SAVES_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
     **WRONG_TYPES_OSRLIB_REFUSES,
     "saved effect param": (add_effect("light", {"light_radius_feet": "far"}), "light_radius_feet"),
     "saved effect flag": (add_effect("darkness", {"blocks_infravision": "yes"}), "blocks_infravision"),
-    "unknown magic item": (lambda payload: unknown_magic_item(payload["party"]["members"][0]), "no_such_sword"),
+    "unknown magic item": (
+        lambda payload: unknown_magic_item(payload["party_state"]["party"]["members"][0]),
+        "no_such_sword",
+    ),
     "map key": (bad_map_key, "{dungeon}:{level}"),
     "member without an id": (member_without_id, "has no id"),
     "two members with one id": (members_with_one_id, "more than one member"),
@@ -429,7 +448,7 @@ SAVES_OSRLIB_REFUSES: dict[str, tuple[Change, str]] = {
         "covers nobody",
     ),
     "carried armour classes disagree": (
-        lambda payload: carried_armour_disagrees(payload["party"]["members"][0]),
+        lambda payload: carried_armour_disagrees(payload["party_state"]["party"]["members"][0]),
         "ac 7 and ac_ascending 13",
     ),
     "keyed group names a missing monster": (keyed_group_without_its_monster, "monster-0999"),
@@ -480,8 +499,8 @@ def test_a_save_whose_encounter_names_a_missing_monster_is_content_invalid(refer
     for command in (ENTER, EAST, EAST):
         assert oracle.execute(command)["accepted"]
     document = save_game(oracle.game)
-    assert document["payload"]["mode"] == "encounter"
-    document["payload"]["encounter"]["groups"][0]["monster_ids"].append("monster-0999")
+    assert document["payload"]["run"]["mode"] == "encounter"
+    document["payload"]["run"]["encounter"]["groups"][0]["monster_ids"].append("monster-0999")
     refused = problem(referee.post("/v1/saves/import", json=document), 422, "content_invalid")
     assert "monster-0999" in refused["detail"]
 
@@ -492,8 +511,8 @@ def test_a_save_whose_battle_hides_a_missing_member_is_content_invalid(referee: 
     for command in TO_BATTLE:
         assert oracle.execute(command)["accepted"]
     document = save_game(oracle.game)
-    assert document["payload"]["mode"] == "battle"
-    document["payload"]["battle"]["hiding"] = {"character-0099": True}
+    assert document["payload"]["run"]["mode"] == "battle"
+    document["payload"]["run"]["battle"]["hiding"] = {"character-0099": True}
     refused = problem(referee.post("/v1/saves/import", json=document), 422, "content_invalid")
     assert "character-0099" in refused["detail"]
     assert ok(referee.get("/v1/saves"))["total"] == 0

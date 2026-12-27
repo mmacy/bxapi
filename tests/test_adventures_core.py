@@ -67,7 +67,10 @@ def test_the_two_steps_make_up_parse_adventure() -> None:
     document = _barrow_document()
     before = copy.deepcopy(document)
     payload = adventure_payload(document)
-    assert payload == document["payload"] and payload is not document["payload"]
+    # The barrow's document has osrlib's schema version 5, in which a quest ends the adventure when it's completed.
+    expected = copy.deepcopy(document["payload"])
+    expected["quests"][0]["wins_on"] = "completion"
+    assert payload == expected
     assert document == before
     assert load_adventure(payload) == parse_adventure(document)
     with pytest.raises(ContentValidationError):
@@ -135,7 +138,7 @@ def test_a_newer_schema_version_is_refused() -> None:
 def test_a_malformed_payload_lists_each_problem() -> None:
     document = _barrow_document()
     del document["payload"]["town"]
-    document["payload"]["dungeons"] = []
+    document["payload"]["dungeons"] = 5
     with pytest.raises(ContentValidationError) as refused:
         parse_adventure(document)
     assert "town" in str(refused.value)

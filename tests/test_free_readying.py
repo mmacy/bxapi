@@ -191,7 +191,7 @@ def test_a_save_keeps_free_readying(player: TestClient, referee: TestClient) -> 
     hild, _ = play.members
     save = ok(player.post(session_url(play, "/saves")), 201)
     document = ok(referee.get(f"/v1/saves/{save['id']}/document"))
-    assert document["payload"]["ruleset"]["readying_takes_action"] is False
+    assert document["payload"]["run"]["ruleset"]["readying_takes_action"] is False
 
     restored = Scenario.restored(player, referee, document)
     restored.accept(goblins(40))

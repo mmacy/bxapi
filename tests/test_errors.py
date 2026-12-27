@@ -7,7 +7,8 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from osrlib.errors import ContentValidationError, ReplayVersionError, SaveVersionError
+from osrlib.core.validation import Rejection
+from osrlib.errors import ContentValidationError, ReplayVersionError, SaveVersionError, StartRefused
 from pydantic import BaseModel, ConfigDict
 from starlette.types import Message, Receive, Scope
 
@@ -15,6 +16,7 @@ from bxapi.app import create_app
 from bxapi.errors import (
     PROBLEM_MEDIA_TYPE,
     conflict,
+    content_invalid,
     content_too_large,
     database_busy,
     forbidden,
@@ -331,3 +333,9 @@ def test_a_body_with_many_unknown_fields_gets_one_error(referee: TestClient) -> 
     [entry] = many["errors"]
     assert (entry["loc"], entry["type"]) == (["body"], "extra_forbidden")
     assert "4000" in entry["msg"]
+
+
+def test_a_refused_start_has_osrlibs_reasons() -> None:
+    reason = Rejection(code="session.start.placement_invalid")
+    problem = content_invalid(StartRefused("the placement names no town", (reason,))).problem()
+    assert (problem.status, problem.code, problem.rejections) == (422, "content_invalid", [reason])

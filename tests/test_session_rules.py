@@ -7,7 +7,11 @@ from osrlib.core.classes import ClassDefinition
 from osrlib.core.rng import RngStreams
 from osrlib.core.ruleset import Ruleset
 from osrlib.core.spells import SpellTemplate
+from osrlib.crawl.commands import LeaveAdventure
+from osrlib.crawl.party import Party
+from osrlib.crawl.session import GameSession
 from osrlib.data import load_classes, load_spells
+from osrlib.persistence import save_game
 
 from bxapi.adventures import adventure_document
 
@@ -111,3 +115,29 @@ def test_session_rules_change_nothing(player: TestClient, referee: TestClient) -
     ok(player.get(f"/v1/sessions/{session_id}/rules/spells/{GLIMMER.id}"))
     ok(player.get(f"/v1/sessions/{session_id}/rules/classes/{WITCH.id}"))
     assert state(player, session_id) == before
+
+
+def test_a_session_serves_a_spell_the_party_brought_from_another_adventure(
+    player: TestClient, referee: TestClient
+) -> None:
+    # No operation takes a party from one adventure to the next, so only a save that osrlib wrote has such a spell.
+    witch = create_character(
+        name="Hex",
+        class_id="magic_user",
+        alignment=Alignment.NEUTRAL,
+        ruleset=Ruleset(),
+        stream=RngStreams(master_seed=5).get(CHARACTER_CREATION_STREAM),
+        spell_catalog=load_spells().model_copy(update={"spells": (*load_spells().spells, GLIMMER)}),
+        starting_spell_ids=[GLIMMER.id],
+    ).character
+    first = GameSession.new(Party(members=[witch]), BARROW.model_copy(update={"spells": (GLIMMER,)}), seed=1)
+    assert first.execute(LeaveAdventure()).accepted
+    second = GameSession.new(first.hand_off().party_state, BARROW, seed=1)
+    imported = ok(referee.post("/v1/saves/import", json=save_game(second)), 201)
+    session_id = ok(player.post(f"/v1/saves/{imported['id']}/restore"), 201)["id"]
+    [brought] = [spell for spell in ok(player.get(f"/v1/sessions/{session_id}/view"))["spell_names"] if "/" in spell]
+    assert brought.startswith("@") and brought.endswith(f"/{GLIMMER.id}")
+    for name in (brought, brought.replace("/", "%2F")):
+        spell = ok(player.get(f"/v1/sessions/{session_id}/rules/spells/{name}"))
+        assert (spell["id"], spell["name"]) == (brought, GLIMMER.name)
+    problem(player.get(f"/v1/sessions/{session_id}/rules/spells/@nowhere/{GLIMMER.id}"), 404, "not_found")

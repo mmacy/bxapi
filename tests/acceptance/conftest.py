@@ -109,9 +109,14 @@ ROUTE_TO_ENCOUNTER = (ENTER, TO_ANTECHAMBER, OPEN_GUARD_ROOM, TO_GUARD_ROOM)
 """In town, enter the vault, step into the antechamber (its trigger fires), open the door, and step
 into the guard room, where two goblins start an encounter."""
 
-ROUTE_TO_VICTORY = (ENTER, TO_SHRINE)
-"""Enter the vault and step south into the shrine, which completes the quest that ends the
-adventure."""
+ROUTE_TO_VICTORY = (
+    ENTER,
+    TO_SHRINE,
+    {"command_type": "move_party", "direction": "north"},
+    {"command_type": "travel_to_town"},
+)
+"""Enter the vault, step south into the shrine, which completes the quest that ends the adventure,
+and walk back to town, where the party wins."""
 
 ID_PATTERN = r"[A-Za-z0-9_-]{22}"
 TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")

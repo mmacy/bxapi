@@ -282,7 +282,7 @@ def test_a_player_gets_only_the_type_and_code_of_an_unknown_event(
     stored = database(referee).get_session_with_document("game", session_id)
     assert stored is not None
     document = copy.deepcopy(stored.document)
-    document["payload"]["event_log"].extend(unknown)
+    document["payload"]["run"]["event_log"].extend(unknown)
     with sqlite3.connect(keyed_settings.database) as connection:
         connection.execute(
             "UPDATE sessions SET document = ?, revision = revision + 1 WHERE id = ?", (json.dumps(document), session_id)

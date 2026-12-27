@@ -156,8 +156,8 @@ def test_the_document_is_for_referees(player: TestClient, referee: TestClient) -
     created = save(player, entered(referee))
     problem(player.get(f"/v1/saves/{created['id']}/document"), 403, "referee_required")
     document = ok(referee.get(f"/v1/saves/{created['id']}/document"))
-    assert document["kind"] == "save" and document["payload"]["master_seed"] == SEED
-    assert len(bytes.fromhex(document["payload"]["player_handle_key"])) == 32
+    assert document["kind"] == "save" and document["payload"]["run"]["master_seed"] == SEED
+    assert len(bytes.fromhex(document["payload"]["run"]["player_handle_key"])) == 32
     assert load_game(document).view(Visibility.PLAYER).model_dump(mode="json") == ok(
         player.get(f"/v1/sessions/{created['session_id']}/view")
     )
@@ -191,7 +191,7 @@ def test_import_is_for_referees_and_refuses_what_osrlib_refuses(player: TestClie
     newer = copy.deepcopy(document) | {"schema_version": SCHEMA_VERSION + 1}
     problem(referee.post("/v1/saves/import", json=newer), 409, "version_unsupported")
     broken = copy.deepcopy(document)
-    del broken["payload"]["party"]
+    del broken["payload"]["party_state"]["party"]
     problem(referee.post("/v1/saves/import", json=broken), 422, "content_invalid")
     problem(referee.post("/v1/saves/import", json=party_to_document(roll_characters())), 422, "content_invalid")
     problem(referee.post("/v1/saves/import", json=["save"]), 422, "validation_error")
@@ -236,7 +236,7 @@ def test_a_player_never_receives_the_seed_or_handle_key_from_a_save(player: Test
     restored = player.post(f"/v1/saves/{save_id}/restore", json={})
     bodies += [restored.text, player.get(f"/v1/sessions/{restored.json()['id']}/view").text]
     document = ok(referee.get(f"/v1/saves/{save_id}/document"))
-    handle_key = document["payload"]["player_handle_key"]
+    handle_key = document["payload"]["run"]["player_handle_key"]
     text = "\n".join(bodies)
     assert str(seed) not in text
     assert handle_key not in text and "player_handle_key" not in text
@@ -264,32 +264,32 @@ def test_import_refuses_an_adventure_osrlib_refuses(referee: TestClient) -> None
 
 
 def nowhere(payload: dict[str, Any]) -> None:
-    payload["dungeon_state"]["location"]["dungeon_id"] = "nowhere"
+    payload["adventure_state"]["dungeon"]["location"]["dungeon_id"] = "nowhere"
 
 
 def off_the_grid(payload: dict[str, Any]) -> None:
-    payload["dungeon_state"]["location"]["position"] = [99, 99]
+    payload["adventure_state"]["dungeon"]["location"]["position"] = [99, 99]
 
 
 def encounter_without_an_encounter(payload: dict[str, Any]) -> None:
-    payload["mode"] = "encounter"
+    payload["run"]["mode"] = "encounter"
 
 
 def battle_without_a_battle(payload: dict[str, Any]) -> None:
-    payload["mode"] = "battle"
+    payload["run"]["mode"] = "battle"
 
 
 def keyed_groups_in_an_unkeyed_area(payload: dict[str, Any]) -> None:
-    payload["dungeon_state"]["keyed_groups"] = {"barrow:1:shrine": [{"monster_ids": ["monster-0001"]}]}
+    payload["adventure_state"]["dungeon"]["keyed_groups"] = {"barrow:1:shrine": [{"monster_ids": ["monster-0001"]}]}
 
 
 def entry_checked_in_no_area(payload: dict[str, Any]) -> None:
-    payload["dungeon_state"]["entry_checked_area"] = "barrow:1:nowhere"
+    payload["adventure_state"]["dungeon"]["entry_checked_area"] = "barrow:1:nowhere"
 
 
 def entry_found_away_elsewhere(payload: dict[str, Any]) -> None:
     # osrlib 2.18.0 latches a keyed area's absent monsters for the area whose entry it checked last.
-    payload["dungeon_state"]["entry_found_away"] = "barrow:1:guard_room"
+    payload["adventure_state"]["dungeon"]["entry_found_away"] = "barrow:1:guard_room"
 
 
 SAVES_OSRLIB_REFUSES = [
@@ -340,7 +340,7 @@ def test_a_stored_session_and_save_whose_state_osrlib_refuses_are_unreadable(
 
 def test_import_refuses_a_clock_the_database_cannot_store(referee: TestClient) -> None:
     document = save_game(Oracle(roll_characters()).game)
-    document["payload"]["clock_rounds"] = 10**30
+    document["payload"]["party_state"]["clock"]["rounds"] = 10**30
     problem(referee.post("/v1/saves/import", json=document), 422, "content_invalid")
     assert ok(referee.get("/v1/saves"))["total"] == 0
 
@@ -359,10 +359,12 @@ def test_import_refuses_a_party_larger_than_osrlib_allows(referee: TestClient) -
     """A save can claim any number of joined characters, which raises the server's limit, so osrlib's limit decides."""
     character = roll_characters()[0]
     document = save_game(Oracle([character.model_copy(deep=True) for _ in range(MAX_PARTY_SIZE)]).game)
-    members = document["payload"]["party"]["members"]
+    members = document["payload"]["party_state"]["party"]["members"]
     for number in range(MAX_PARTY_MEMBERS + 1 - len(members)):
         members.append(members[0] | {"id": f"joined-{number:04d}"})
-    document["payload"]["joined_characters"] = {member["id"]: member["id"] for member in members[MAX_PARTY_SIZE:]}
+    document["payload"]["adventure_state"]["joined_characters"] = {
+        member["id"]: member["id"] for member in members[MAX_PARTY_SIZE:]
+    }
     refused = problem(referee.post("/v1/saves/import", json=document), 422, "content_invalid")
     assert f"at most {MAX_PARTY_MEMBERS}" in refused["detail"]
     assert ok(referee.get("/v1/saves"))["total"] == 0
@@ -373,7 +375,7 @@ def test_a_stored_save_osrlib_cannot_load_is_unreadable_without_details(
 ) -> None:
     created = save(referee, entered(referee))
     document = ok(referee.get(f"/v1/saves/{created['id']}/document"))
-    document["payload"]["mode"] = "SECRET-TRAP-AT-3,4"
+    document["payload"]["run"]["mode"] = "SECRET-TRAP-AT-3,4"
     with sqlite3.connect(keyed_settings.database) as connection:
         connection.execute("UPDATE saves SET document = ? WHERE id = ?", (json.dumps(document), created["id"]))
     with caplog.at_level(logging.ERROR, logger="bxapi"):
