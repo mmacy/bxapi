@@ -655,7 +655,8 @@ class SettingRow:
     schema_version: int
     """The `schema_version` key of the setting's document."""
     engine_version: str
-    """The `engine_version` key of the setting's document."""
+    """The `engine_version` key of the setting's document, or `""` when the document has none or it isn't a string.
+    osrlib reads such a document, and the upload is stored unchanged."""
     created_at: str
     """When the setting was stored."""
 
@@ -912,7 +913,9 @@ class Database:
         return 0 if row is None else row["bytes"]
 
     def _require_room(self, client: str, adding: int = 0) -> None:
-        # The caller holds the lock. `adding` is the bytes to store before the last document.
+        # The caller holds the lock. A method that stores a document calls it in the write transaction that stores the
+        # document, after the checks of what the caller read, so the loser of a race learns that it lost and not that
+        # the winner filled the client's room. `adding` is the bytes to store before the last document.
         if self._max_client_bytes and (used := self._usage(client)) + adding >= self._max_client_bytes:
             raise StorageFull(used, self._max_client_bytes)
 
@@ -1026,12 +1029,12 @@ class Database:
         row = _character_row(character)
         insert, params = _insert_statement("characters", client, _character_values(row))
         with self._write_transaction() as connection:
-            self._require_room(client)
             claimed = connection.execute(
                 "UPDATE ability_rolls SET used = 1 WHERE id = ? AND client = ? AND used = 0", (roll_id, client)
             )
             if claimed.rowcount == 0:
                 return None
+            self._require_room(client)
             connection.execute(insert, params)
         return row
 
@@ -1235,7 +1238,7 @@ class Database:
     ) -> bool:
         """Write a session's new state, if the session still has the expected revision.
 
-        The check and the write are one statement, so no other thread, and no other process that
+        The check and the write are one transaction, so no other thread, and no other process that
         shares the file, can write the row between them. When two writers start from the same revision, one gets
         `True` and the other gets `False` and changes nothing. The method copies `schema_version`
         and `engine_version` from the document's keys into their columns.
@@ -1256,13 +1259,13 @@ class Database:
 
         Raises:
             KeyError: If the document has no `schema_version` or `engine_version` key.
-            StorageFull: If the client has reached the limit on its stored bytes. The method
-                writes nothing.
+            StorageFull: If the session has `expected_revision` and the client has reached the limit on its
+                stored bytes. The method writes nothing.
         """
         schema_version, engine_version = _envelope_versions(document)
         sql = (
             "UPDATE sessions SET document = ?, mode = ?, clock_rounds = ?, revision = ?, schema_version = ?,"
-            " engine_version = ?, updated_at = ? WHERE id = ? AND client = ? AND revision = ?"
+            " engine_version = ?, updated_at = ? WHERE id = ? AND client = ?"
         )
         params = (
             _dumps(document),
@@ -1274,11 +1277,16 @@ class Database:
             updated_at,
             session_id,
             client,
-            expected_revision,
         )
-        with self._lock:
+        with self._write_transaction() as connection:
+            found = connection.execute(
+                "SELECT revision FROM sessions WHERE id = ? AND client = ?", (session_id, client)
+            ).fetchone()
+            if found is None or found["revision"] != expected_revision:
+                return False
             self._require_room(client)
-            return self._connection.execute(sql, params).rowcount > 0
+            connection.execute(sql, params)
+            return True
 
     def delete_session(self, client: str, session_id: str) -> bool:
         """Delete a session and leave its saves. Return `False` if the client has no session with that id."""
@@ -1476,6 +1484,7 @@ class Database:
             WriteConflict: If the campaign has another revision, or the client has no campaign with that id.
         """
         with self._write_transaction() as connection:
+            self._require_campaign(connection, client, campaign_id, expected_revision)
             if needs_room:
                 self._require_room(client)
             return self._write_campaign(connection, client, campaign_id, expected_revision, campaign)
@@ -1528,6 +1537,7 @@ class Database:
         row = _session_row(session_id, session, campaign_id, run)
         values = _session_values(row)
         with self._write_transaction() as connection:
+            self._require_campaign(connection, client, campaign_id, expected_revision)
             # Every character of JSON text is one byte, because `_dumps` escapes characters outside ASCII.
             self._require_room(client, adding=len(values["document"]))
             stored = self._write_campaign(connection, client, campaign_id, expected_revision, campaign)
@@ -1577,6 +1587,7 @@ class Database:
             found = None if linked is None else linked["revision"]
             if found != session_revision:
                 raise WriteConflict("session", session_id, found)
+            self._require_campaign(connection, client, campaign_id, expected_revision)
             return self._write_campaign(connection, client, campaign_id, expected_revision, campaign)
 
     def find_session_campaign(self, client: str, session_id: str, *, opening_id: str | None = None) -> str | None:
@@ -1634,10 +1645,10 @@ class Database:
             WriteConflict: If the session has another revision, or the client has no session with that id.
         """
         with self._write_transaction() as connection:
-            self._require_room(client)
             self._require_session(connection, client, session_id, expected_revision)
             if (owner := self._campaign_of(connection, client, session_id, opening_id)) is not None:
                 raise SessionInCampaign(owner)
+            self._require_room(client)
             stored = self._insert_campaign(connection, client, campaign_id, campaign_id, campaign)
             connection.execute(
                 "UPDATE sessions SET promoted_to = ? WHERE id = ? AND client = ?", (campaign_id, session_id, client)
@@ -1709,7 +1720,7 @@ class Database:
         expected_revision: int,
         campaign: CampaignFields,
     ) -> CampaignRow:
-        self._require_campaign(connection, client, campaign_id, expected_revision)
+        # The caller has checked that the campaign has `expected_revision`.
         values = _campaign_values(campaign) | {"revision": expected_revision + 1}
         connection.execute(
             f"UPDATE campaigns SET {', '.join(f'{column} = ?' for column in values)} WHERE id = ? AND client = ?",
@@ -1760,22 +1771,23 @@ class Database:
             client: The client the setting belongs to.
             name: The setting's name.
             info: The setting's public fields, so a list reads no document.
-            document: The setting document.
+            document: The setting document, as the client uploaded it. osrlib reads one that has no
+                `engine_version`, so this method stores it too.
 
         Returns:
             The stored setting, with a new id.
 
         Raises:
-            KeyError: If the document has no `schema_version` or `engine_version` key.
+            KeyError: If the document has no `schema_version` key, which osrlib's `load_setting` requires.
             StorageFull: If the client has reached the limit on its stored bytes.
         """
-        schema_version, engine_version = _envelope_versions(document)
+        engine_version = document.get("engine_version")
         row = SettingRow(
             id=new_id("set"),
             name=name,
             info=info,
-            schema_version=schema_version,
-            engine_version=engine_version,
+            schema_version=int(document["schema_version"]),
+            engine_version=engine_version if isinstance(engine_version, str) else "",
             created_at=utc_now(),
         )
         self._insert("settings", client, _values(row) | {"info": _dumps(info), "document": _dumps(document)})
@@ -1888,9 +1900,10 @@ class Database:
 
     def _insert(self, table: str, client: str, values: dict[str, Any]) -> None:
         sql, params = _insert_statement(table, client, values)
-        with self._lock:
+        # The write lock comes before the check, so two processes can't both pass it and then both store a document.
+        with self._write_transaction() as connection:
             self._require_room(client)
-            self._connection.execute(sql, params)
+            connection.execute(sql, params)
 
     def _one(self, sql: str, *params: object) -> sqlite3.Row | None:
         with self._lock:

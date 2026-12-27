@@ -1,5 +1,6 @@
 import contextlib
 import dataclasses
+import json
 import multiprocessing
 import re
 import sqlite3
@@ -12,6 +13,9 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from osrlib.crawl.adventure import validate_setting
+from osrlib.errors import ContentValidationError
+from osrlib.persistence import load_setting, save_setting
 
 from bxapi.app import create_app
 from bxapi.db import (
@@ -21,6 +25,7 @@ from bxapi.db import (
     CampaignFields,
     Database,
     DatabaseOpenError,
+    JsonObject,
     SessionFields,
     SessionInCampaign,
     SessionRow,
@@ -32,6 +37,7 @@ from bxapi.ids import new_id
 from bxapi.settings import Settings
 
 from .conftest import LOCAL_URL
+from .support.adventures import MARSH
 
 ME = "game"
 OTHER = "other"
@@ -658,6 +664,15 @@ def _campaign(n: int = 0, *, name: str = "The long road", **links: Any) -> Campa
     }
 
 
+def _setting_document() -> JsonObject:
+    assert MARSH.setting is not None
+    return dict(save_setting(MARSH.setting))
+
+
+def _size(document: JsonObject) -> int:
+    return len(json.dumps(document, separators=(",", ":")))
+
+
 def _run_session(n: int = 0) -> SessionFields:
     return {
         "name": "Run",
@@ -729,9 +744,9 @@ def _conflict(resource: str, resource_id: str, revision: int | None) -> Iterator
     assert (found.resource, found.resource_id, found.revision) == (resource, resource_id, revision)
 
 
-def _race(path: str, act: Callable[[Database], object]) -> list[object]:
+def _race(path: str, act: Callable[[Database], object], *, max_client_bytes: int = 0) -> list[object]:
     """Call `act` in eight threads on two databases of one file, and return what each call returned or raised."""
-    databases = [Database(path), Database(path)]
+    databases = [Database(path, max_client_bytes=max_client_bytes) for _ in range(2)]
     barrier = threading.Barrier(8)
 
     def _try(index: int) -> object:
@@ -818,10 +833,13 @@ def test_open_run_stores_the_session_and_the_campaign(db: Database) -> None:
     assert whole is not None and whole.document == _document(7)
 
 
-def test_an_open_that_loses_stores_nothing(path: str) -> None:
+@pytest.mark.parametrize("fills_the_client", [False, True])
+def test_an_open_that_loses_stores_nothing(path: str, fills_the_client: bool) -> None:
     db = Database(path)
     campaign_id = _insert_campaign(db)
-    results = _race(path, lambda database: _open(database, campaign_id))
+    # With this limit, the open that wins leaves the client over the limit, and the others still learn that they lost.
+    limit = db.get_usage(ME) + _size(_run_session()["document"]) + 1 if fills_the_client else 0
+    results = _race(path, lambda database: _open(database, campaign_id), max_client_bytes=limit)
     opened = [result for result in results if isinstance(result, str)]
     lost = [result for result in results if isinstance(result, WriteConflict)]
     assert (len(opened), len(lost)) == (1, 7)
@@ -926,10 +944,12 @@ def test_promote_session_writes_only_when_the_session_is_as_read(db: Database) -
     assert _get_session(db, session_id).promoted_to is None
 
 
-def test_one_promotion_of_a_session_wins(path: str) -> None:
+@pytest.mark.parametrize("fills_the_client", [False, True])
+def test_one_promotion_of_a_session_wins(path: str, fills_the_client: bool) -> None:
     db = Database(path)
     session_id = _session(db)
-    results = _race(path, lambda database: _promote(database, session_id))
+    limit = db.get_usage(ME) + 1 if fills_the_client else 0
+    results = _race(path, lambda database: _promote(database, session_id), max_client_bytes=limit)
     promoted = [result for result in results if isinstance(result, str)]
     assert len(promoted) == 1
     assert [result.campaign_id for result in results if isinstance(result, SessionInCampaign)] == promoted * 7
@@ -1027,10 +1047,26 @@ def test_attach_session_refuses_a_session_of_a_campaign_the_client_has(db: Datab
 def test_deleting_a_campaign_leaves_its_sessions_and_saves(db: Database) -> None:
     campaign_id = _insert_campaign(db)
     session_id = _open(db, campaign_id)
+    save = db.insert_save(
+        ME,
+        session_id=session_id,
+        adventure_id=None,
+        adventure_name="The Keep",
+        label=None,
+        mode="town",
+        clock_rounds=0,
+        document=_document(5),
+        campaign_id=campaign_id,
+        campaign_run=1,
+    )
     assert db.delete_campaign(ME, campaign_id)
-    assert _get_session(db, session_id).campaign_id == campaign_id
+    session = _get_session(db, session_id)
+    assert (session.campaign_id, session.campaign_run) == (campaign_id, 1)
     assert db.find_session_campaign(ME, session_id) is None
-    assert db.list_sessions(ME, limit=10, offset=0, campaign_id=campaign_id).total == 1
+    assert db.list_sessions(ME, limit=10, offset=0, campaign_id=campaign_id).items == [session]
+    assert db.get_save(ME, save.id) == save and save.campaign_id == campaign_id
+    assert db.get_save_document(ME, save.id) == _document(5)
+    assert db.list_saves(ME, limit=10, offset=0, campaign_id=campaign_id, campaign_run=1).items == [save]
 
 
 def test_sessions_and_saves_have_a_campaign_link_and_lists_filter_on_it(db: Database) -> None:
@@ -1091,3 +1127,23 @@ def test_setting_round_trip_and_client_filter(db: Database) -> None:
         assert not db.delete_setting(client, missing)
     assert db.delete_setting(ME, row.id)
     assert db.get_setting(ME, row.id) is None
+
+
+@pytest.mark.parametrize("stamp", [{}, {"engine_version": None}, {"engine_version": 3.2}])
+def test_a_setting_without_an_engine_version_is_stored_as_sent(db: Database, stamp: dict[str, Any]) -> None:
+    document = {key: value for key, value in _setting_document().items() if key != "engine_version"} | stamp
+    # osrlib reads the document, so the database has to store it.
+    validate_setting(load_setting(document))
+    row = db.insert_setting(ME, name="The Grey Marsh", info={}, document=document)
+    assert (row.engine_version, row.schema_version) == ("", document["schema_version"])
+    assert db.get_setting(ME, row.id) == row
+    assert db.get_setting_document(ME, row.id) == document
+
+
+def test_a_setting_needs_the_schema_version_that_osrlib_needs(db: Database) -> None:
+    document = {key: value for key, value in _setting_document().items() if key != "schema_version"}
+    with pytest.raises(ContentValidationError, match="schema_version"):
+        load_setting(document)
+    with pytest.raises(KeyError, match="schema_version"):
+        db.insert_setting(ME, name="The Grey Marsh", info={}, document=document)
+    assert db.list_settings(ME, limit=10, offset=0).total == 0

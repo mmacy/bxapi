@@ -1,13 +1,14 @@
 import json
 import sqlite3
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from bxapi.db import LAYOUT_VERSION, CampaignFields, Database, SessionFields, StorageFull
+from bxapi.db import LAYOUT_VERSION, CampaignFields, Database, SessionFields, StorageFull, WriteConflict
 from bxapi.errors import PROBLEM_MEDIA_TYPE, storage_full
 from bxapi.openapi import build_openapi
 from bxapi.settings import Settings
@@ -270,6 +271,81 @@ def test_a_full_client_can_finish_a_run_but_not_start_one() -> None:
     assert db.get_usage(ME) > used
     renamed = _campaign("renamed" * 50)
     assert db.update_campaign(ME, "cmp_1", expected_revision=2, needs_room=False, **renamed).revision == 3
+    db.close()
+
+
+STORES: dict[str, Callable[[Database, str], object]] = {
+    "ability_roll": lambda db, _: db.insert_ability_roll(ME, scores={}, seed=1, ability_score_method="3d6"),
+    "character": lambda db, _: db.insert_character(ME, name="B", class_id="fighter", level=1, max_hp=8, document={}),
+    "adventure": lambda db, _: db.insert_adventure(ME, name="B", info={}, document={}),
+    "setting": lambda db, _: db.insert_setting(ME, name="M", info={}, document=dict(ENVELOPE)),
+    "session": lambda db, _: db.insert_session(ME, **_session()),
+    "save": lambda db, session_id: db.insert_save(
+        ME,
+        session_id=session_id,
+        adventure_id=None,
+        adventure_name="B",
+        label=None,
+        mode="town",
+        clock_rounds=0,
+        document={},
+    ),
+    "command": lambda db, session_id: db.update_session(
+        ME,
+        session_id,
+        expected_revision=0,
+        document=dict(ENVELOPE),
+        mode="town",
+        clock_rounds=1,
+        revision=1,
+        updated_at="t",
+    ),
+}
+
+
+@pytest.mark.parametrize("store", STORES.values(), ids=STORES)
+def test_a_write_waits_for_another_process_before_it_checks_the_limit(
+    tmp_path: Path, store: Callable[[Database, str], object]
+) -> None:
+    path = str(tmp_path / "bxapi.db")
+    db = Database(path, max_client_bytes=500)
+    session_id = db.insert_session(ME, **_session()).id
+    other = sqlite3.connect(path, autocommit=True)
+    other.execute("BEGIN IMMEDIATE")
+    other.execute(
+        "INSERT INTO characters (id, client, name, class_id, level, max_hp, document, created_at)"
+        " VALUES ('chr_x', ?, 'F', 'fighter', 1, 8, ?, 't')",
+        (ME, json.dumps("x" * 500)),
+    )
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        waiting = pool.submit(store, db, session_id)
+        # Time for the write to reach the lock. One that read the count first would then store its document.
+        with pytest.raises(TimeoutError):
+            waiting.result(timeout=0.3)
+        other.execute("COMMIT")
+        with pytest.raises(StorageFull):
+            waiting.result(timeout=10)
+    other.close()
+    assert db.get_usage(ME) == _size(_session()["document"]) + _size("x" * 500)
+    assert db.get_session_revision(ME, session_id) == 0
+    db.close()
+
+
+def test_a_full_client_learns_that_it_lost_before_it_learns_that_it_is_full() -> None:
+    db = Database(":memory:", max_client_bytes=400)
+    roll = db.insert_ability_roll(ME, scores={"str": 12}, seed=7, ability_score_method="3d6")
+    fields: dict[str, Any] = {"name": "Hild", "class_id": "fighter", "level": 1, "max_hp": 8}
+    assert db.insert_character_from_ability_roll(ME, roll.id, document={}, **fields) is not None
+    session_id = db.insert_session(ME, **_session()).id
+    update: dict[str, Any] = {"document": ENVELOPE | {"n": 1}, "mode": "town", "clock_rounds": 1, "updated_at": "t"}
+    assert db.update_session(ME, session_id, expected_revision=0, revision=1, **update)
+    db.insert_campaign(ME, "cmp_1", osrlib_id="cmp_1", **_campaign("x" * 400))
+    assert db.get_usage(ME) > 400
+
+    assert db.insert_character_from_ability_roll(ME, roll.id, document={}, **fields) is None
+    assert not db.update_session(ME, session_id, expected_revision=0, revision=1, **update)
+    with pytest.raises(WriteConflict):
+        db.update_campaign(ME, "cmp_1", expected_revision=7, needs_room=True, **_campaign())
     db.close()
 
 
