@@ -159,6 +159,15 @@ class Settings(BaseSettings):
     body_timeout_seconds: float = Field(default=30, gt=0)
     """How long the server waits for the whole body of a request to arrive, in seconds. A request
     whose body takes longer gets a 408."""
+    max_replay_commands: int = Field(default=1_000, ge=1)
+    """The most commands in the log of a save that the server replays, for
+    `POST /v1/saves/{save_id}/replay`. A save with more gets a 409. A command
+    outside battle replays in about half a millisecond, and one in a battle of 10 to 20 combatants
+    in 2 to 8 milliseconds."""
+    max_replay_work: int = Field(default=50_000, ge=1)
+    """The most work the server does for the time that passes in a replayed game. Work is the days
+    that passed, times the number of party members plus 16. A save with more gets a 409. The default
+    is 2,500 days for a party of 4, which take about 3 seconds."""
     docs_enabled: bool = True
     """Whether the server serves `/docs`, `/redoc`, and `/openapi.json`, which need no API key."""
     host: str = "127.0.0.1"

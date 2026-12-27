@@ -29,7 +29,7 @@ The contract below covers version 1 of the API. For how to work in the repositor
 - **Compression.** For a request with `Accept-Encoding: gzip`, the server compresses every response body of 1,024 bytes or more with gzip, whatever its status, and the response has `Content-Encoding: gzip` and `Vary: Accept-Encoding`.
 - **Conditional requests.** Every 200 response to a `GET`, on any path, has an `ETag` header: `W/"`, 32 hexadecimal digits of a hash of the uncompressed body, and `"`. The tag is weak because the compressed and uncompressed responses have the same one. When a `GET` request's `If-None-Match` header is `*` or lists the tag of the response the server would send, compared without the `W/` prefixes, the server sends 304 with the response's headers except `Content-Type` and `Content-Length`, and no body. A 304 has `Vary: Accept-Encoding`. The server builds the response either way, so a 304 saves the transfer and not the work. A 200 or a 304 under `/v1` that sets no `Cache-Control` of its own has `Cache-Control: private, no-cache`, so a browser asks the server before it uses a stored copy. A response with another status, or to another method, has no `ETag`.
 - **HEAD.** A `HEAD` request gets the status and headers of the `GET` response for the same path, and no body. The OpenAPI document doesn't list the `HEAD` operations.
-- **License link.** The rules and game content that osrlib compiles from the Old-School Essentials System Reference Document are Open Game Content under the Open Game License 1.0a. A successful response whose body contains that content has the header `Link: </v1/rules/license>; rel="license"`, which points at the license. The operations are every one under `/v1/rules` and `/v1/generate` (including `get_wilderness_rules`, `calculate_march`, `calculate_evasion_chance`, `roll_wilderness`, `roll_wandering_encounter`, and `generate_high_level_party`), `POST /v1/ability-rolls/{roll_id}/preview`, `POST /v1/characters`, `POST /v1/characters/generate-party`, `POST /v1/characters/import`, `GET /v1/characters/{character_id}`, `PATCH /v1/characters/{character_id}`, `POST /v1/sessions/{session_id}/commands`, `POST /v1/sessions/{session_id}/members`, `GET /v1/sessions/{session_id}/view`, `GET /v1/sessions/{session_id}/referee-view`, `GET /v1/sessions/{session_id}/events`, `GET /v1/sessions/{session_id}/rules/spells/{spell_id}`, `GET /v1/sessions/{session_id}/rules/classes/{class_id}`, and `GET /v1/saves/{save_id}/document`. A 304, a `HEAD` response, and a replayed `POST` response to one of them have the header too. An error response doesn't. A response that contains only metadata, ids, or scores, like a session's info, doesn't have it. A dice roll from `POST /v1/dice/roll` doesn't have it either. The OpenAPI document lists the header on each of these operations. A route adds the header with `bxapi.licensing.LINKS_LICENSE` in its `dependencies`, and the rules and generate routers list it once for all of their routes.
+- **License link.** The rules and game content that osrlib compiles from the Old-School Essentials System Reference Document are Open Game Content under the Open Game License 1.0a. A successful response whose body contains that content has the header `Link: </v1/rules/license>; rel="license"`, which points at the license. The operations are every one under `/v1/rules` and `/v1/generate` (including `get_wilderness_rules`, `calculate_march`, `calculate_evasion_chance`, `roll_wilderness`, `roll_wandering_encounter`, and `generate_high_level_party`), `POST /v1/ability-rolls/{roll_id}/preview`, `POST /v1/characters`, `POST /v1/characters/generate-party`, `POST /v1/characters/import`, `GET /v1/characters/{character_id}`, `PATCH /v1/characters/{character_id}`, `POST /v1/sessions/{session_id}/commands`, `POST /v1/sessions/{session_id}/members`, `GET /v1/sessions/{session_id}/view`, `GET /v1/sessions/{session_id}/referee-view`, `GET /v1/sessions/{session_id}/events`, `GET /v1/sessions/{session_id}/rules/spells/{spell_id}`, `GET /v1/sessions/{session_id}/rules/classes/{class_id}`, `GET /v1/saves/{save_id}/document`, and `POST /v1/saves/{save_id}/replay`. A 304, a `HEAD` response, and a replayed `POST` response to one of them have the header too. An error response doesn't. A response that contains only metadata, ids, or scores, like a session's info, doesn't have it. A dice roll from `POST /v1/dice/roll` doesn't have it either. The OpenAPI document lists the header on each of these operations. A route adds the header with `bxapi.licensing.LINKS_LICENSE` in its `dependencies`, and the rules and generate routers list it once for all of their routes.
 - **Idempotency keys.** A `POST` under `/v1` can have an `Idempotency-Key` header: a value the client chooses, of 1 to 255 printable ASCII characters with no spaces. Another value gets 422 `validation_error`. A key belongs to the client that sent it. The server claims the key in the database before it runs the request, and then:
   - It stores the status and body of a 2xx response with the key. A later request from the same client with the same key, method, path, query string, body, and role gets the stored status and body, with the header `Idempotent-Replayed: true`, and the server runs nothing. A refused command is a 200, so it's stored too.
   - A request that fails with a problem document other than 500 `internal_error` changed nothing, so the server forgets the key, and the same request with the same key runs again.
@@ -53,7 +53,7 @@ bxapi has no user accounts. A key identifies a client application, not a person.
 | Role | May do |
 | --- | --- |
 | `player` | Everything a game client needs: read the rules, roll dice, create characters, start and play sessions, give orders to every party member who has a controller, save and restore. |
-| `referee` | Everything a player may do, and also: read the referee view, referee events, and referee previews, send referee commands, give orders to every party member, choose seeds, import characters and saves, and read full adventure and save documents. |
+| `referee` | Everything a player may do, and also: read the referee view, referee events, and referee previews, send referee commands, give orders to every party member, choose seeds, import characters and saves, replay saves, and read full adventure and save documents. |
 
 A server with no keys doesn't start, unless `BXAPI_ALLOW_ANONYMOUS` is `true`. With that setting, the server asks for no key and treats every caller as a referee for the client `local`. Use it only on your own machine. With keys, `BXAPI_ALLOW_ANONYMOUS` has no effect.
 
@@ -105,7 +105,7 @@ Every error response is an RFC 9457 problem document with the media type `applic
 | 422 | `party_invalid` | The characters named for a new session can't form a party, or a new member would make a party too large: osrlib refused the party, a `party_document` has more than 20 members, two members arrive with the same id, a command that adds a member reaches a party that already has 20 members or more, counting the companions whose joins are held, a `carry_on` names more than 20 characters, or a generated party would have more than 20 with the characters it already has. | `rejections`, osrlib's reasons, when osrlib refuses to start a game with the party, like `session.start.party_invalid` for two members with the same id. |
 | 429 | `rate_limited` | The client sent more requests in a minute than `BXAPI_RATE_LIMIT_PER_MINUTE`, or the server got that many with no valid API key. The response has the header `Retry-After`, with the seconds to wait. | |
 | 500 | `internal_error` | A bug. The response says nothing about the cause, and the server logs the traceback. | |
-| 500 | `session_unreadable` | The server's osrlib can't load a stored session, or a stored save to restore. The `detail` says whether it's the session's or the save's stored state. The response contains nothing else from the stored state, and the server logs the cause with the id. | |
+| 500 | `session_unreadable` | The server's osrlib can't load a stored session, or a stored save to restore or replay. The `detail` says whether it's the session's or the save's stored state. The response contains nothing else from the stored state, and the server logs the cause with the id. | |
 | 500 | `campaign_unreadable` | The server's osrlib can't load a stored campaign. The response contains nothing from the stored state, and the server logs the cause with the id. Report it to the server's operator. | |
 | 507 | `storage_full` | The server stores `BXAPI_MAX_CLIENT_BYTES` or more of documents for the client, and the request would store another. Or a generated party doesn't fit, as **Storage** describes. | `used_bytes`, `max_bytes` |
 | 503 | `database_busy` | The server waited 5 seconds for the database's write lock and didn't get it, because other processes were writing. The response has the header `Retry-After: 1`. Send the request again. | |
@@ -717,6 +717,7 @@ A save is a copy of a session at one moment. Restoring a save creates a new sess
 | `POST /v1/saves/{save_id}/restore` | player | 201: info for the new session, at revision 0. The body is `{"name": "..."}`, and both the body and `name` are optional. |
 | `GET /v1/saves/{save_id}/document` | referee | The save document. |
 | `POST /v1/saves/import` | referee | 201: save info. The body is a save document. |
+| `POST /v1/saves/{save_id}/replay?include=` | referee | The result of running the save's command log again. No body. See **Replay**. |
 
 Save info is `{id, session_id, adventure_id, adventure_name, label, mode, clock, created_at}`. `session_id` is the session the save was made from, which may have been deleted since. `adventure_id` is the `adventure_id` of that session when the save was made, and it can be the id of an adventure that has since been deleted. Both are `null` for an imported save, and `adventure_id` is `null` for a save of a session restored from an imported save.
 
@@ -726,7 +727,24 @@ An import loads the document and checks its adventure the same way before it sto
 
 #### Replay
 
-A replay runs a save's commands again from the start of its game, and compares the result with the save. A replay changes nothing.
+`POST /v1/saves/{save_id}/replay` runs a save's command log again from the start of its game and compares the result with the save. The start is the save's *opening*: the state, seed, and ruleset from before the first command, which osrlib 3 and later record in the save document's `run.opening`. To replay a session, save it first. A replay changes nothing. The save and its session stay as they are, and the server stores nothing unless the request has an `Idempotency-Key`.
+
+| Field | Value |
+| --- | --- |
+| `outcome` | `matches` when every command ran and the replayed game has the save's state, `differs` when every command ran and it has another state, and `stopped` when osrlib couldn't start from the opening or refused a command. All three are a 200. |
+| `commands` | The number of commands in the save's log. |
+| `recorded_engine_version` | The osrlib version that started the game, from the opening. The document's `engine_version` can be newer, because an import writes the document again. |
+| `engine_version` | The server's osrlib version. |
+| `differences` | The paths of the first 100 values that differ, like `party_state.clock.rounds` or `party_state.party.members.0.current_hp`. A list item's key is its index from 0. When two lists have different lengths, the path is the list's. |
+| `events_match` | Whether the replay emitted exactly the events in the save's log, or `null` when the save has none or the replay stopped. |
+| `detail` | When the replay stopped, the reason, at most 1,000 characters. Otherwise `null`. |
+| `view` | osrlib's `RefereeView` of the replayed game. The response has it only when the request has `include=view` and the replay didn't stop. |
+
+- **The comparison.** The server loads the save with `load_game`, replays it with `replay_session`, and compares osrlib's `session_state` of the two games. It leaves out two parts. A replay runs the commands that the adventure's triggers and quests issued, but not osrlib's `Interpreter`, so it has no `adventure_state.listener_state`. The event log doesn't affect `outcome`, because an imported save can have no events or only some of them. `events_match` reports on it instead.
+- **A malformed opening.** osrlib's `load_game` doesn't check the state inside the opening, so an import can store a save with an opening that no game starts from. When the opening's clock isn't a whole number of rounds from 0, `outcome` is `stopped` and the server doesn't start the replay. For any other problem with the opening, osrlib's reason is the `detail`.
+- **The limits.** A save whose log has more than `BXAPI_MAX_REPLAY_COMMANDS` commands, or whose replay takes more than `BXAPI_MAX_REPLAY_WORK` work, gets 409 `replay_too_long`. Work is the days that passed in the game since the opening, times the number of members in the saved party plus 16, rounded down. The defaults, 1,000 commands and 50,000 work, limit most replays to several seconds. With osrlib 3.2.0 on an Apple M1 Max, 1,000 commands of battles between 4 characters and 6 monsters take 3 to 4 seconds, 1,000 commands of battles between 8 characters and 12 monsters take 6 to 9 seconds, and 50,000 work of passing time takes 3 seconds. The limits don't bound the time for every save, because the time that a battle command takes grows with the number of combatants. A log of 176 commands in which 20 characters fight 300 monsters on a grid takes 13 seconds.
+- **One at a time.** Each server process runs one replay at a time. A request that arrives during a replay gets 409 `replay_busy` at once, with the header `Retry-After: 1`, because a request that waited would take a worker thread from other requests. Other requests run during a replay, but more slowly.
+- **Saves from before osrlib 3.** Such a save has no opening, so it gets 409 `replay_unavailable`. It can still be restored.
 
 ### Campaigns
 
@@ -808,6 +826,8 @@ The primary key of `idempotency_keys` is `client` and `key`. `fingerprint` is a 
 | `BXAPI_MAX_CLIENT_BYTES` | `1073741824` | The most bytes of documents the server stores for one client. 0 turns the limit off. |
 | `BXAPI_MAX_BODY_BYTES` | `8388608` | The largest request body. On an operation that takes no document, the limit is 65,536 bytes when this setting is larger. |
 | `BXAPI_BODY_TIMEOUT_SECONDS` | `30` | How long the server waits for a request's whole body to arrive. |
+| `BXAPI_MAX_REPLAY_COMMANDS` | `1000` | The most commands in the log of a save that the server replays, at least 1. |
+| `BXAPI_MAX_REPLAY_WORK` | `50000` | The most work the server does for the time that passes in a replayed game, at least 1. **Replay** defines work. |
 | `BXAPI_DOCS_ENABLED` | `true` | Whether the server serves `/docs`, `/redoc`, and `/openapi.json`. |
 | `BXAPI_HOST` | `127.0.0.1` | The address the `bxapi` command listens on. |
 | `BXAPI_PORT` | `8640` | The port the `bxapi` command listens on. |
@@ -820,7 +840,6 @@ Give API keys only to clients you trust with the server's memory. The server par
 
 ## Not in version 1
 
-- Replaying a command log.
 - Moving a session's characters back into the stored characters, to play them in another adventure.
 - A step-by-step character builder beyond the ability roll.
 - A rate limit for each network address. The limit is for each client. A reverse proxy can limit addresses.

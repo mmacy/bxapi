@@ -40,6 +40,9 @@ from bxapi.errors import (
     content_too_large,
     database_busy,
     internal_error,
+    replay_busy,
+    replay_too_long,
+    replay_unavailable,
     request_timeout,
     storage_full,
     unsupported_media_type,
@@ -124,6 +127,7 @@ def shared_problems() -> tuple[SharedProblem, ...]:
     timeout_seconds: float = Settings.model_fields["body_timeout_seconds"].default
     per_minute: int = Settings.model_fields["rate_limit_per_minute"].default
     max_client_bytes: int = Settings.model_fields["max_client_bytes"].default
+    max_replay_commands: int = Settings.model_fields["max_replay_commands"].default
     missing = {"type": "missing", "loc": ("body", "expression"), "msg": "Field required"}
     bad_limit = {
         "type": "greater_than_equal",
@@ -256,10 +260,30 @@ def shared_problems() -> tuple[SharedProblem, ...]:
         ),
         shared(
             "save_unreadable",
-            "Restore a save osrlib can't read",
+            "Load a save osrlib can't read",
             "The response when the server's osrlib can't load the save's stored document.",
             session_unreadable("save"),
             "restore_save",
+            "replay_save",
+        ),
+        shared(
+            "replay_unavailable",
+            "Replay a game from before osrlib 3",
+            "The response for a save that doesn't record the state its game started from.",
+            replay_unavailable(),
+        ),
+        shared(
+            "replay_too_long",
+            "Replay a save with too many commands",
+            f"The response when the save's log has more than {max_replay_commands:,} commands, the server's default "
+            "`BXAPI_MAX_REPLAY_COMMANDS` limit.",
+            replay_too_long("commands", max_replay_commands + 480, max_replay_commands),
+        ),
+        shared(
+            "replay_busy",
+            "Replay a save while another replay runs",
+            "The response when the server is already replaying a save.",
+            replay_busy(),
         ),
         shared(
             "stored_character_invalid",

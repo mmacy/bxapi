@@ -16099,6 +16099,30 @@
     }
   },
   {
+    "name": "replay",
+    "operation": "replay_save",
+    "summary": "Check a save against its commands",
+    "role": "referee",
+    "request": {
+      "method": "POST",
+      "path": "/v1/saves/{save.id}/replay"
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/saves/sav_VRLJ3XGtX-mVNlMcddM6pA/replay",
+      "status": 200,
+      "response": {
+        "outcome": "matches",
+        "commands": 3,
+        "recorded_engine_version": "3.2.0",
+        "engine_version": "3.2.0",
+        "differences": [],
+        "events_match": true,
+        "detail": null
+      }
+    }
+  },
+  {
     "name": "delete_save",
     "operation": "delete_save",
     "summary": "Delete the imported save",
@@ -22044,6 +22068,93 @@
         "request_id": "req_HYbRGIT6AtqjhlJ9TEV7MQ",
         "resource": "save",
         "id": "sav_TB6u36kLLdy647zDKE3zdA"
+      }
+    }
+  },
+  {
+    "name": "player_replay",
+    "operation": "replay_save",
+    "summary": "Replay a save as a player",
+    "request": {
+      "method": "POST",
+      "path": "/v1/saves/{save.id}/replay"
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/saves/sav_VRLJ3XGtX-mVNlMcddM6pA/replay",
+      "status": 403,
+      "response": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "This request needs an API key with the referee role.",
+        "code": "referee_required",
+        "request_id": "req_EZvPrMf7aUxnao9PYCeNuw"
+      }
+    }
+  },
+  {
+    "name": "replay_deleted_save",
+    "operation": "replay_save",
+    "summary": "Replay a deleted save",
+    "role": "referee",
+    "request": {
+      "method": "POST",
+      "path": "/v1/saves/{import_save.id}/replay"
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/saves/sav_TB6u36kLLdy647zDKE3zdA/replay",
+      "status": 404,
+      "response": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "No save has the id 'sav_TB6u36kLLdy647zDKE3zdA'.",
+        "code": "not_found",
+        "request_id": "req_T9vPAplRRFIBV2K_zgCX9A",
+        "resource": "save",
+        "id": "sav_TB6u36kLLdy647zDKE3zdA"
+      }
+    }
+  },
+  {
+    "name": "replay_unknown_include",
+    "operation": "replay_save",
+    "summary": "Ask for something other than the view",
+    "role": "referee",
+    "request": {
+      "method": "POST",
+      "path": "/v1/saves/{save.id}/replay",
+      "query": {
+        "include": "events"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/saves/sav_VRLJ3XGtX-mVNlMcddM6pA/replay",
+      "query": {
+        "include": "events"
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "The request failed validation. See `errors` for each field.",
+        "code": "validation_error",
+        "request_id": "req_1VEqKaBEE51JP8f4CgnqQw",
+        "errors": [
+          {
+            "loc": [
+              "query",
+              "include"
+            ],
+            "msg": "Input should be 'view'",
+            "type": "literal_error"
+          }
+        ],
+        "error_count": 1
       }
     }
   },

@@ -65,6 +65,7 @@ LINKED_OPERATIONS = {
     "get_referee_view",
     "list_events",
     "get_save_document",
+    "replay_save",
 }
 
 
