@@ -30,8 +30,8 @@
       "status": 200,
       "response": {
         "api_version": "0.26.0",
-        "engine_version": "3.2.0",
-        "schema_version": 6,
+        "engine_version": "4.0.0",
+        "schema_version": 7,
         "auth_enabled": true,
         "client": "my-game",
         "role": "player",
@@ -5203,8 +5203,8 @@
         "seed": 4127730658136791,
         "document": {
           "kind": "adventure",
-          "schema_version": 6,
-          "engine_version": "3.2.0",
+          "schema_version": 7,
+          "engine_version": "4.0.0",
           "payload": {
             "name": "The Sunken Vault",
             "description": "",
@@ -7687,8 +7687,8 @@
       "path": "/v1/characters/import",
       "body": {
         "kind": "character",
-        "schema_version": 6,
-        "engine_version": "3.2.0",
+        "schema_version": 7,
+        "engine_version": "4.0.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -11380,8 +11380,8 @@
           "turns": 0,
           "days": 0
         },
-        "schema_version": 6,
-        "engine_version": "3.2.0",
+        "schema_version": 7,
+        "engine_version": "4.0.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -11443,8 +11443,8 @@
               "turns": 0,
               "days": 0
             },
-            "schema_version": 6,
-            "engine_version": "3.2.0",
+            "schema_version": 7,
+            "engine_version": "4.0.0",
             "ruleset": {
               "hp_reroll_at_first_level": false,
               "max_hp_at_first_level": false,
@@ -11537,8 +11537,8 @@
           "turns": 0,
           "days": 0
         },
-        "schema_version": 6,
-        "engine_version": "3.2.0",
+        "schema_version": 7,
+        "engine_version": "4.0.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -11604,8 +11604,8 @@
           "turns": 0,
           "days": 0
         },
-        "schema_version": 6,
-        "engine_version": "3.2.0",
+        "schema_version": 7,
+        "engine_version": "4.0.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -12400,7 +12400,6 @@
           }
         },
         "piles": {},
-        "emptied_caches": [],
         "effects": [],
         "spell_names": {},
         "reversed_spell_names": {},
@@ -13666,8 +13665,8 @@
       "status": 200,
       "response": {
         "kind": "save",
-        "schema_version": 6,
-        "engine_version": "3.2.0",
+        "schema_version": 7,
+        "engine_version": "4.0.0",
         "payload": {
           "party_state": {
             "party": {
@@ -14824,7 +14823,7 @@
                 "forced_doors_stay_unstuck": false
               },
               "adventure_digest": "fd13c31da8ada6b671f6e8df833e4bb7157bc60392b1118ea83633d4a5ab2462",
-              "engine_version": "3.2.0"
+              "engine_version": "4.0.0"
             },
             "player_handle_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
             "event_log": [
@@ -14881,8 +14880,8 @@
       "path": "/v1/saves/import",
       "body": {
         "kind": "save",
-        "schema_version": 6,
-        "engine_version": "3.2.0",
+        "schema_version": 7,
+        "engine_version": "4.0.0",
         "payload": {
           "party_state": {
             "party": {
@@ -16039,7 +16038,7 @@
                 "forced_doors_stay_unstuck": false
               },
               "adventure_digest": "fd13c31da8ada6b671f6e8df833e4bb7157bc60392b1118ea83633d4a5ab2462",
-              "engine_version": "3.2.0"
+              "engine_version": "4.0.0"
             },
             "player_handle_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
             "event_log": [
@@ -16129,8 +16128,8 @@
           "turns": 2,
           "days": 0
         },
-        "schema_version": 6,
-        "engine_version": "3.2.0",
+        "schema_version": 7,
+        "engine_version": "4.0.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -16180,8 +16179,8 @@
       "response": {
         "outcome": "matches",
         "commands": 3,
-        "recorded_engine_version": "3.2.0",
-        "engine_version": "3.2.0",
+        "recorded_engine_version": "4.0.0",
+        "engine_version": "4.0.0",
         "differences": [],
         "events_match": true,
         "detail": null
@@ -16794,7 +16793,6 @@
           "features_here": [],
           "search_rejections": {},
           "piles": {},
-          "emptied_caches": [],
           "effects": [],
           "spell_names": {},
           "reversed_spell_names": {},
@@ -16859,6 +16857,7 @@
                 "intro": "Small, ugly humanoids with dull, earth-brown skin and red eyes that glow.",
                 "count": 2,
                 "distance_feet": 5,
+                "approaching": false,
                 "visible_conditions": [],
                 "condition_counts": {},
                 "fled": false,
@@ -19001,8 +19000,8 @@
       "path": "/v1/characters/import",
       "body": {
         "kind": "character",
-        "schema_version": 6,
-        "engine_version": "3.2.0",
+        "schema_version": 7,
+        "engine_version": "4.0.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -19118,8 +19117,8 @@
       "path": "/v1/characters/import",
       "body": {
         "kind": "adventure",
-        "schema_version": 6,
-        "engine_version": "3.2.0",
+        "schema_version": 7,
+        "engine_version": "4.0.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -19236,7 +19235,7 @@
       "body": {
         "kind": "character",
         "schema_version": 99,
-        "engine_version": "3.2.0",
+        "engine_version": "4.0.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -19326,7 +19325,7 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "document schema_version 99 is newer than the supported 6",
+        "detail": "document schema_version 99 is newer than the supported 7",
         "code": "version_unsupported",
         "request_id": "req_DfItkJ3xSwiWqTZs79Gfhg"
       }
@@ -19806,7 +19805,7 @@
       "body": {
         "kind": "adventure",
         "schema_version": 99,
-        "engine_version": "3.2.0",
+        "engine_version": "4.0.0",
         "payload": {}
       },
       "status": 409,
@@ -19814,7 +19813,7 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "document schema_version 99 is newer than the supported 6",
+        "detail": "document schema_version 99 is newer than the supported 7",
         "code": "version_unsupported",
         "request_id": "req_JuP1DU0_xKfpKQNHb3PARA"
       }
@@ -20102,8 +20101,8 @@
         "adventure_id": "builtin-barrow",
         "party_document": {
           "kind": "character",
-          "schema_version": 6,
-          "engine_version": "3.2.0",
+          "schema_version": 7,
+          "engine_version": "4.0.0",
           "payload": {
             "id": null,
             "name": "Aldric",
@@ -20672,8 +20671,8 @@
       "path": "/v1/saves/import",
       "body": {
         "kind": "save",
-        "schema_version": 6,
-        "engine_version": "3.2.0",
+        "schema_version": 7,
+        "engine_version": "4.0.0",
         "payload": {
           "party_state": {
             "party": {
@@ -21830,7 +21829,7 @@
                 "forced_doors_stay_unstuck": false
               },
               "adventure_digest": "fd13c31da8ada6b671f6e8df833e4bb7157bc60392b1118ea83633d4a5ab2462",
-              "engine_version": "3.2.0"
+              "engine_version": "4.0.0"
             },
             "player_handle_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
             "event_log": [
@@ -21901,8 +21900,8 @@
       "path": "/v1/saves/import",
       "body": {
         "kind": "character",
-        "schema_version": 6,
-        "engine_version": "3.2.0",
+        "schema_version": 7,
+        "engine_version": "4.0.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -22019,7 +22018,7 @@
       "body": {
         "kind": "save",
         "schema_version": 99,
-        "engine_version": "3.2.0",
+        "engine_version": "4.0.0",
         "payload": {}
       },
       "status": 409,
@@ -22027,7 +22026,7 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "document schema_version 99 is newer than the supported 6",
+        "detail": "document schema_version 99 is newer than the supported 7",
         "code": "version_unsupported",
         "request_id": "req_8Q17NyL9ECy_DZpieTNX2A"
       }
@@ -22720,7 +22719,6 @@
             }
           },
           "piles": {},
-          "emptied_caches": [],
           "effects": [],
           "spell_names": {},
           "reversed_spell_names": {},
@@ -22888,6 +22886,16 @@
             "event_type": "item_acquired",
             "character_id": "character-0001",
             "item_ids": [
+              "torch",
+              "torch",
+              "torch",
+              "torch",
+              "torch",
+              "torch",
+              "torch",
+              "torch",
+              "torch",
+              "torch",
               "torch",
               "torch"
             ],
@@ -23069,8 +23077,8 @@
           "turns": 0,
           "days": 0
         },
-        "schema_version": 6,
-        "engine_version": "3.2.0",
+        "schema_version": 7,
+        "engine_version": "4.0.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -24100,7 +24108,6 @@
         "features_here": [],
         "search_rejections": {},
         "piles": {},
-        "emptied_caches": [],
         "effects": [],
         "spell_names": {
           "sleep": "Sleep"
@@ -24891,8 +24898,8 @@
       "path": "/v1/characters/import",
       "body": {
         "kind": "character",
-        "schema_version": 6,
-        "engine_version": "3.2.0",
+        "schema_version": 7,
+        "engine_version": "4.0.0",
         "payload": {
           "id": null,
           "name": "Osric",
@@ -25346,8 +25353,8 @@
           "turns": 0,
           "days": 0
         },
-        "schema_version": 6,
-        "engine_version": "3.2.0",
+        "schema_version": 7,
+        "engine_version": "4.0.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -25880,8 +25887,8 @@
           "turns": 0,
           "days": 0
         },
-        "schema_version": 6,
-        "engine_version": "3.2.0",
+        "schema_version": 7,
+        "engine_version": "4.0.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -25953,6 +25960,11 @@
             "event_type": "item_acquired",
             "character_id": "character-0001",
             "item_ids": [
+              "torch",
+              "torch",
+              "torch",
+              "torch",
+              "torch",
               "torch",
               "tinder_box"
             ],
@@ -26353,7 +26365,7 @@
           }
         ],
         "messages": [
-          "The coming fight will take place on a 16 by 4 map."
+          "Tactical combat will take place on a 16 by 4 map."
         ],
         "mode": "encounter",
         "ended": false,
@@ -27492,7 +27504,6 @@
         "features_here": [],
         "search_rejections": {},
         "piles": {},
-        "emptied_caches": [],
         "effects": [
           {
             "character_id": "character-0001",
@@ -27643,6 +27654,7 @@
               "intro": "Small, ugly humanoids with dull, earth-brown skin and red eyes that glow.",
               "count": 3,
               "distance_feet": 15,
+              "approaching": false,
               "visible_conditions": [],
               "condition_counts": {},
               "fled": false,
@@ -31850,8 +31862,8 @@
       "path": "/v1/adventures",
       "body": {
         "kind": "adventure",
-        "schema_version": 6,
-        "engine_version": "3.2.0",
+        "schema_version": 7,
+        "engine_version": "4.0.0",
         "payload": {
           "name": "The Vale Mine",
           "description": "The miners of Alder stopped sending ore a month ago.",
@@ -33279,7 +33291,7 @@
         "party_document": {
           "kind": "party",
           "schema_version": 99,
-          "engine_version": "3.2.0",
+          "engine_version": "4.0.0",
           "payload": {
             "characters": [
               {
@@ -33335,7 +33347,7 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "document schema_version 99 is newer than the supported 6",
+        "detail": "document schema_version 99 is newer than the supported 7",
         "code": "version_unsupported",
         "request_id": "req_QMlGr6Ogu5vzra_o9sBlbQ"
       }
@@ -33368,8 +33380,8 @@
         "name": "The Salt Road",
         "party_document": {
           "kind": "party",
-          "schema_version": 6,
-          "engine_version": "3.2.0",
+          "schema_version": 7,
+          "engine_version": "4.0.0",
           "payload": {
             "characters": []
           }
@@ -33458,8 +33470,8 @@
         ],
         "party_document": {
           "kind": "party",
-          "schema_version": 6,
-          "engine_version": "3.2.0",
+          "schema_version": 7,
+          "engine_version": "4.0.0",
           "payload": {
             "characters": [
               {
@@ -34063,8 +34075,8 @@
             "turns": 0,
             "days": 0
           },
-          "schema_version": 6,
-          "engine_version": "3.2.0",
+          "schema_version": 7,
+          "engine_version": "4.0.0",
           "ruleset": {
             "hp_reroll_at_first_level": false,
             "max_hp_at_first_level": false,
@@ -34543,8 +34555,8 @@
             "turns": 0,
             "days": 0
           },
-          "schema_version": 6,
-          "engine_version": "3.2.0",
+          "schema_version": 7,
+          "engine_version": "4.0.0",
           "ruleset": {
             "hp_reroll_at_first_level": false,
             "max_hp_at_first_level": false,
@@ -34977,8 +34989,8 @@
           "turns": 0,
           "days": 0
         },
-        "schema_version": 6,
-        "engine_version": "3.2.0",
+        "schema_version": 7,
+        "engine_version": "4.0.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -35451,8 +35463,8 @@
       "status": 200,
       "response": {
         "kind": "party_state",
-        "schema_version": 6,
-        "engine_version": "3.2.0",
+        "schema_version": 7,
+        "engine_version": "4.0.0",
         "payload": {
           "party": {
             "members": [
@@ -35851,8 +35863,8 @@
       "status": 200,
       "response": {
         "kind": "campaign",
-        "schema_version": 6,
-        "engine_version": "3.2.0",
+        "schema_version": 7,
+        "engine_version": "4.0.0",
         "payload": {
           "id": "cmp_G_aGWUJ8B0uPRyqX_jogHg",
           "name": "The Salt Road",
@@ -36104,8 +36116,8 @@
       "path": "/v1/campaigns/import",
       "body": {
         "kind": "campaign",
-        "schema_version": 6,
-        "engine_version": "3.2.0",
+        "schema_version": 7,
+        "engine_version": "4.0.0",
         "payload": {
           "id": "cmp_G_aGWUJ8B0uPRyqX_jogHg",
           "name": "The Salt Road",
@@ -36351,8 +36363,8 @@
       "path": "/v1/campaigns/import",
       "body": {
         "kind": "campaign",
-        "schema_version": 6,
-        "engine_version": "3.2.0",
+        "schema_version": 7,
+        "engine_version": "4.0.0",
         "payload": {
           "id": "cmp_G_aGWUJ8B0uPRyqX_jogHg",
           "name": "The Salt Road",
@@ -36566,8 +36578,8 @@
       "path": "/v1/campaigns/import",
       "body": {
         "kind": "party_state",
-        "schema_version": 6,
-        "engine_version": "3.2.0",
+        "schema_version": 7,
+        "engine_version": "4.0.0",
         "payload": {
           "party": {
             "members": [
@@ -36749,7 +36761,7 @@
       "body": {
         "kind": "campaign",
         "schema_version": 999,
-        "engine_version": "3.2.0",
+        "engine_version": "4.0.0",
         "payload": {
           "id": "cmp_G_aGWUJ8B0uPRyqX_jogHg",
           "name": "The Salt Road",
@@ -36942,7 +36954,7 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "document schema_version 999 is newer than the supported 6",
+        "detail": "document schema_version 999 is newer than the supported 7",
         "code": "version_unsupported",
         "request_id": "req_v2U_aVjdHZyPYVrflyDBag"
       }
@@ -36987,7 +36999,7 @@
       "path": "/v1/settings/validate",
       "body": {
         "kind": "setting",
-        "schema_version": 6,
+        "schema_version": 7,
         "payload": {
           "id": "vale",
           "name": "The Vale",
@@ -37066,7 +37078,7 @@
       "path": "/v1/settings/validate",
       "body": {
         "kind": "setting",
-        "schema_version": 6,
+        "schema_version": 7,
         "payload": {
           "id": "vale",
           "name": "The Vale",
@@ -37142,7 +37154,7 @@
       "path": "/v1/settings",
       "body": {
         "kind": "setting",
-        "schema_version": 6,
+        "schema_version": 7,
         "payload": {
           "id": "vale",
           "name": "The Vale",
@@ -37247,7 +37259,7 @@
       "status": 200,
       "response": {
         "kind": "setting",
-        "schema_version": 6,
+        "schema_version": 7,
         "payload": {
           "id": "vale",
           "name": "The Vale",
@@ -37510,8 +37522,8 @@
           "turns": 0,
           "days": 0
         },
-        "schema_version": 6,
-        "engine_version": "3.2.0",
+        "schema_version": 7,
+        "engine_version": "4.0.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -37752,7 +37764,7 @@
       "path": "/v1/settings",
       "body": {
         "kind": "setting",
-        "schema_version": 6,
+        "schema_version": 7,
         "payload": {
           "id": "vale",
           "name": "The Vale",
@@ -37856,7 +37868,7 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "document schema_version 99 is newer than the supported 6",
+        "detail": "document schema_version 99 is newer than the supported 7",
         "code": "version_unsupported",
         "request_id": "req_3cpT1yONaXVo4F8ewlIvcw"
       }
@@ -37901,7 +37913,7 @@
       "path": "/v1/settings",
       "body": {
         "kind": "setting",
-        "schema_version": 6,
+        "schema_version": 7,
         "payload": {
           "id": "vale",
           "name": "The Vale",
@@ -38291,7 +38303,7 @@
         "party_document": {
           "kind": "party",
           "schema_version": 99,
-          "engine_version": "3.2.0",
+          "engine_version": "4.0.0",
           "payload": {
             "characters": [
               {
@@ -38386,7 +38398,7 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "document schema_version 99 is newer than the supported 6",
+        "detail": "document schema_version 99 is newer than the supported 7",
         "code": "version_unsupported",
         "request_id": "req_6Y7VviTMmRhcIwkcDPQJ7A"
       }
