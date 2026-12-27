@@ -1,7 +1,7 @@
-"""`bxapi convert-database`, run on a file that bxapi 0.24.0 wrote.
+"""`bxapi convert-database`, run on a file that bxapi 0.25.1 wrote.
 
-`tests/data/layout_4.db.gz` is that file, and `tests/data/layout_4.json` lists what's in it.
-`tests/data/build_layout_4.py` builds both with a checkout of the release.
+`tests/data/layout_5.db.gz` is that file, and `tests/data/layout_5.json` lists what's in it.
+`tests/data/build_layout_5.py` builds both with a checkout of the release.
 """
 
 import gzip
@@ -31,9 +31,9 @@ from .conftest import OTHER_KEY, PLAYER_KEY, REFEREE_KEY
 from .support.sessions import EAST, WEST, ok, problem, send
 
 DATA = Path(__file__).parent / "data"
-CONTENTS = json.loads((DATA / "layout_4.json").read_text())
+CONTENTS = json.loads((DATA / "layout_5.json").read_text())
 IDS: dict[str, str] = CONTENTS["ids"]
-"""The ids of the rows that the tests look for, by the names `build_layout_4.py` gives them."""
+"""The ids of the rows that the tests look for, by the names `build_layout_5.py` gives them."""
 
 DOCUMENT_COLUMNS = {
     "ability_rolls": "scores",
@@ -47,10 +47,10 @@ COUNTED = {**{table: (column,) for table, column in DOCUMENT_COLUMNS.items()}, "
 
 @pytest.fixture
 def old(tmp_path: Path) -> Path:
-    """The file that bxapi 0.24.0 wrote, in a directory of its own."""
+    """The file that bxapi 0.25.1 wrote, in a directory of its own."""
     path = tmp_path / "old" / "bxapi.db"
     path.parent.mkdir()
-    path.write_bytes(gzip.decompress((DATA / "layout_4.db.gz").read_bytes()))
+    path.write_bytes(gzip.decompress((DATA / "layout_5.db.gz").read_bytes()))
     return path
 
 
@@ -90,11 +90,11 @@ def leftovers(directory: Path) -> list[str]:
 class Reader:
     """A reader that describes nothing, for the tests of how the rows are copied."""
 
-    def session_ruleset(self, session_id: str, document: JsonObject) -> JsonObject:
+    def adventure_info(self, adventure_id: str, document: JsonObject, info: JsonObject) -> JsonObject:
         return {}
 
-    def adventure_info(self, adventure_id: str, document: JsonObject) -> JsonObject | None:
-        return {}
+    def see_session(self, session_id: str, document: JsonObject) -> None:
+        return None
 
     def see_character(self, character_id: str, document: JsonObject) -> None:
         return None
@@ -106,10 +106,11 @@ class Reader:
 # What the new file has
 
 
-def test_the_file_is_one_that_bxapi_0_24_0_wrote(old: Path) -> None:
+def test_the_file_is_one_that_bxapi_0_25_1_wrote(old: Path) -> None:
     assert rows(old, "PRAGMA user_version") == [{"user_version": PREVIOUS_LAYOUT_VERSION}]
-    assert {row["engine_version"] for row in rows(old, "SELECT engine_version FROM sessions")} == {"2.36.0"}
-    assert "ruleset" not in rows(old, "SELECT * FROM sessions")[0]
+    assert {row["engine_version"] for row in rows(old, "SELECT engine_version FROM sessions")} == {"2.38.0"}
+    assert "campaign_id" not in rows(old, "SELECT * FROM sessions")[0]
+    assert not rows(old, "SELECT name FROM sqlite_schema WHERE name IN ('campaigns', 'settings')")
 
 
 def test_every_row_keeps_its_id_its_client_its_times_and_its_document(old: Path, new: Path) -> None:
@@ -127,9 +128,12 @@ def test_every_row_keeps_its_id_its_client_its_times_and_its_document(old: Path,
     assert [{key: row[key] for key in ("client", "key", "status")} for row in rows(new, keys)] == CONTENTS[
         "idempotency_keys"
     ]
-    unchanged = "SELECT * FROM {} ORDER BY seq"
-    for table in ("ability_rolls", "characters", "saves"):
-        assert rows(new, unchanged.format(table)) == rows(old, unchanged.format(table))
+    added = {"sessions": ("campaign_id", "campaign_run", "promoted_to"), "saves": ("campaign_id", "campaign_run")}
+    for table in ("ability_rolls", "characters", "sessions", "saves"):
+        query = f"SELECT * FROM {table} ORDER BY seq"
+        nulls = dict.fromkeys(added.get(table, ()))
+        assert rows(new, query) == [row | nulls for row in rows(old, query)]
+    assert rows(new, "SELECT id FROM campaigns UNION SELECT id FROM settings") == []
 
 
 def test_the_new_file_is_private_and_has_the_tables_of_a_new_database(old: Path, new: Path, tmp_path: Path) -> None:
@@ -151,8 +155,8 @@ def test_each_clients_stored_bytes_are_counted_again(old: Path, new: Path) -> No
             stored[row["client"]] += row["bytes"]
     stored["game"] += rows(new, "SELECT sum(length(body)) AS bytes FROM idempotency_keys")[0]["bytes"]
     assert {row["client"]: row["bytes"] for row in rows(new, "SELECT client, bytes FROM client_usage")} == stored
-    # The client `game` has adventures, whose info grew, and the client `other` has none.
-    assert stored["game"] > CONTENTS["usage"]["game"]
+    # The client `game` has adventures, one of whose infos lost its hidden dungeons, and the client `other` has none.
+    assert stored["game"] < CONTENTS["usage"]["game"]
     assert stored["other"] == CONTENTS["usage"]["other"]
 
 
@@ -165,7 +169,7 @@ def test_a_converted_file_plays_on(old: Path, new: Path, keyed_settings: Setting
     other = make_client(keyed_settings, OTHER_KEY)
 
     game = ok(player.get(f"/v1/sessions/{IDS['on_the_barrow']}"))
-    assert (game["name"], game["revision"], game["engine_version"]) == ("The first game", 3, "2.36.0")
+    assert (game["name"], game["revision"], game["engine_version"]) == ("The first game", 3, "2.38.0")
     assert game["ruleset"]["companion_control"] == "player"
     assert game["ruleset"]["max_hp_at_first_level"] is True
     assert game["ruleset"]["referee"] == "present"
@@ -194,34 +198,103 @@ def test_a_converted_file_plays_on(old: Path, new: Path, keyed_settings: Setting
     assert ok(player.get("/v1/meta"))["storage"]["used_bytes"] > CONTENTS["usage"]["game"]
 
 
+def test_an_adventure_whose_map_the_last_release_ignored_stops_listing_its_hidden_dungeons(
+    old: Path, new: Path, keyed_settings: Settings, make_client: Any
+) -> None:
+    def stored(path: Path) -> list[str]:
+        info = rows(path, f"SELECT info FROM adventures WHERE id = '{IDS['mapped']}'")[0]["info"]
+        return [dungeon["id"] for dungeon in json.loads(info)["dungeons"]]
+
+    assert stored(old) == ["hall", "vault", "crypt"]
+    convert_database(str(old), str(new))
+    assert stored(new) == ["hall"]
+    player, referee = make_client(keyed_settings, PLAYER_KEY), make_client(keyed_settings, REFEREE_KEY)
+    listed = {info["id"]: info for info in ok(player.get("/v1/adventures"))["items"]}
+    # The converted info is the one that an upload of the same document gets.
+    uploaded = ok(referee.post("/v1/adventures", json=ok(referee.get(f"/v1/adventures/{IDS['mapped']}/document"))), 201)
+    own = {"id", "created_at"}
+    converted = {key: value for key, value in listed[IDS["mapped"]].items() if key not in own}
+    assert converted == {key: uploaded[key] for key in converted}
+    assert "Vault" not in json.dumps(converted) and "Crypt" not in json.dumps(converted)
+
+
+def break_quests(document: JsonObject) -> None:
+    """Give two quests of a save document one id. osrlib loads the document and refuses its adventure."""
+    payload: Any = document["payload"]
+    payload["adventure"]["quests"] *= 2
+
+
+def break_mode(document: JsonObject) -> None:
+    """Give a save document a mode that doesn't exist, so that osrlib can't load it."""
+    payload: Any = document["payload"]
+    payload["mode"] = "nonsense"
+
+
 def test_a_document_that_osrlib_refuses_is_converted_and_reported(
     old: Path, new: Path, keyed_settings: Settings, make_client: Any
 ) -> None:
+    change_document(old, "characters", IDS["thief"], lambda document: document["payload"].update(name=7))
+    change_document(old, "sessions", IDS["on_the_barrow"], break_mode)
+    change_document(old, "sessions", IDS["on_the_second"], break_quests)
+    change_document(old, "saves", IDS["in_the_second"], break_quests)
     conversion = convert_database(str(old), str(new))
     assert conversion is not None
-    assert [(document.kind, document.id, document.left_out) for document in conversion.refused] == [
-        ("adventure", IDS["with_a_cover"], False),
-        ("adventure", IDS["long_named"], False),
-        ("session", IDS["on_the_long_named"], False),
-        ("save", IDS["in_the_long_named"], False),
-    ]
-    assert "cover" in conversion.refused[0].reason
-    assert all("at most 200" in document.reason for document in conversion.refused[1:])
+    assert sorted((document.kind, document.id) for document in conversion.refused) == sorted(
+        [
+            ("character", IDS["thief"]),
+            ("adventure", IDS["badly_mapped"]),
+            ("adventure", IDS["reserved_adventure"]),
+            ("session", IDS["on_the_barrow"]),
+            ("session", IDS["on_the_second"]),
+            ("save", IDS["in_the_second"]),
+        ]
+    )
+    reasons = {document.id: document.reason for document in conversion.refused}
+    assert "setting" in reasons[IDS["badly_mapped"]]
+    assert "@mines/shrine" in reasons[IDS["reserved_adventure"]]
+    assert "not unique" in reasons[IDS["on_the_second"]] and "not unique" in reasons[IDS["in_the_second"]]
     referee = make_client(keyed_settings, REFEREE_KEY)
 
-    listed = {info["id"]: info for info in ok(referee.get("/v1/adventures"))["items"]}
-    assert {IDS["second_barrow"], IDS["with_a_cover"], IDS["long_named"]} <= set(listed)
-    # osrlib 2.36.0 ignored the cover, so the info has none.
-    assert (listed[IDS["with_a_cover"]]["size"], listed[IDS["with_a_cover"]]["cover"]) == ("small", "")
-    assert len(listed[IDS["long_named"]]["dungeons"][0]["name"]) > 200
-    for adventure in ("with_a_cover", "long_named"):
+    for adventure in ("badly_mapped", "reserved_adventure"):
         problem(referee.get(f"/v1/adventures/{IDS[adventure]}/parsed"), 422, "content_invalid")
         assert ok(referee.get(f"/v1/adventures/{IDS[adventure]}/document"))["kind"] == "adventure"
+    problem(referee.get(f"/v1/characters/{IDS['thief']}"), 422, "content_invalid")
+    # The ruleset comes from its column, so the info of a session doesn't need the document.
+    assert ok(referee.get(f"/v1/sessions/{IDS['on_the_barrow']}"))["ruleset"]["companion_control"] == "player"
+    problem(referee.get(f"/v1/sessions/{IDS['on_the_barrow']}/view"), 500, "session_unreadable")
+    # A session that osrlib loads plays on, but its saves can't be restored.
+    assert send(referee, IDS["on_the_second"], WEST)["accepted"]
+    later = ok(referee.post(f"/v1/sessions/{IDS['on_the_second']}/saves", json={}), 201)["id"]
+    problem(referee.post(f"/v1/saves/{later}/restore"), 500, "session_unreadable")
+    problem(referee.post(f"/v1/saves/{IDS['in_the_second']}/restore"), 500, "session_unreadable")
+    assert ok(referee.get(f"/v1/saves/{IDS['in_the_second']}"))["label"] == "In the second barrow"
 
-    assert ok(referee.get(f"/v1/sessions/{IDS['on_the_long_named']}"))["ruleset"]["referee"] == "present"
-    problem(referee.get(f"/v1/sessions/{IDS['on_the_long_named']}/view"), 500, "session_unreadable")
-    problem(referee.post(f"/v1/saves/{IDS['in_the_long_named']}/restore"), 500, "session_unreadable")
-    assert ok(referee.get(f"/v1/saves/{IDS['in_the_long_named']}"))["label"] == "In the long barrow"
+
+def test_a_refused_adventure_keeps_its_info_and_lists_no_dungeon_that_a_map_could_hide(
+    old: Path, new: Path, keyed_settings: Settings, make_client: Any
+) -> None:
+    def reserve(document: JsonObject) -> None:
+        document |= json.loads(json.dumps(document).replace('"vault"', '"@mines/vault"'))
+
+    change_document(old, "adventures", IDS["mapped"], reserve)
+    change_document(old, "adventures", IDS["second_barrow"], lambda document: document.update(payload=7))
+    conversion = convert_database(str(old), str(new))
+    assert conversion is not None
+    refused = {document.id for document in conversion.refused if document.kind == "adventure"}
+    assert refused == {IDS[name] for name in ("mapped", "badly_mapped", "reserved_adventure", "second_barrow")}
+
+    def infos(path: Path) -> dict[str, JsonObject]:
+        return {row["id"]: json.loads(row["info"]) for row in rows(path, "SELECT id, info FROM adventures")}
+
+    before, after = infos(old), infos(new)
+    for name in ("mapped", "badly_mapped"):
+        assert before[IDS[name]]["dungeons"] and after[IDS[name]] == before[IDS[name]] | {"dungeons": []}
+    for name in ("reserved_adventure", "second_barrow"):
+        assert after[IDS[name]] == before[IDS[name]]
+    # The server describes each of them from the info that bxapi 0.25.1 stored.
+    listed = {info["id"]: info for info in ok(make_client(keyed_settings, PLAYER_KEY).get("/v1/adventures"))["items"]}
+    assert listed[IDS["reserved_adventure"]]["dungeons"] == [{"id": "barrow", "name": "The Barrow"}]
+    assert (listed[IDS["badly_mapped"]]["name"], listed[IDS["badly_mapped"]]["dungeons"]) == ("The coastal barrow", [])
 
 
 def test_a_save_is_reported_only_for_a_problem_other_than_a_reserved_id(old: Path, new: Path) -> None:
@@ -230,49 +303,15 @@ def test_a_save_is_reported_only_for_a_problem_other_than_a_reserved_id(old: Pat
 
     def reserve_and_break(document: JsonObject) -> None:
         reserve(document)
-        payload: Any = document["payload"]
-        payload["adventure"]["quests"] *= 2
+        break_quests(document)
 
     change_document(old, "saves", IDS["at_the_door"], reserve)
     change_document(old, "sessions", IDS["on_the_barrow"], reserve_and_break)
     conversion = convert_database(str(old), str(new))
     assert conversion is not None
     reasons = {document.id: document.reason for document in conversion.refused}
-    assert IDS["at_the_door"] not in reasons
+    assert not {IDS[name] for name in ("at_the_door", "reserved_session", "reserved_save")} & set(reasons)
     assert "not unique" in reasons[IDS["on_the_barrow"]]
-
-
-def test_an_adventure_that_osrlib_cannot_parse_is_left_out(old: Path, new: Path) -> None:
-    change_document(old, "adventures", IDS["second_barrow"], lambda document: document["payload"].update(dungeons=7))
-    conversion = convert_database(str(old), str(new))
-    assert conversion is not None
-    assert (conversion.refused[0].id, conversion.refused[0].left_out) == (IDS["second_barrow"], True)
-    assert conversion.rows["adventures"] == 2
-    assert IDS["second_barrow"] not in [row["id"] for row in rows(new, "SELECT id FROM adventures")]
-    # The session that plays the adventure has its own copy of it.
-    assert rows(new, f"SELECT adventure_id FROM sessions WHERE id = '{IDS['on_the_second']}'") == [
-        {"adventure_id": IDS["second_barrow"]}
-    ]
-    assert IDS["on_the_second"] not in [document.id for document in conversion.refused]
-
-
-@pytest.mark.parametrize(
-    ("change", "companion_control"),
-    [
-        pytest.param(lambda document: document["payload"].update(mode="nonsense"), "player", id="stated"),
-        pytest.param(lambda document: document["payload"].update(ruleset=7), "referee", id="unreadable"),
-    ],
-)
-def test_a_session_that_osrlib_cannot_load_has_the_ruleset_its_document_states(
-    old: Path, new: Path, change: Callable[[JsonObject], None], companion_control: str
-) -> None:
-    change_document(old, "sessions", IDS["on_the_barrow"], change)
-    conversion = convert_database(str(old), str(new))
-    assert conversion is not None
-    assert ("session", IDS["on_the_barrow"]) in [(document.kind, document.id) for document in conversion.refused]
-    stored = rows(new, f"SELECT ruleset FROM sessions WHERE id = '{IDS['on_the_barrow']}'")[0]["ruleset"]
-    assert json.loads(stored)["companion_control"] == companion_control
-    assert json.loads(stored)["referee"] == "present"
 
 
 # What the conversion leaves alone
@@ -346,10 +385,10 @@ def test_a_file_of_another_layout_is_not_converted(old: Path, new: Path, tmp_pat
     older = tmp_path / "older.db"
     shutil.copy(old, older)
     connection = sqlite3.connect(older)
-    connection.execute("PRAGMA user_version = 3")
+    connection.execute("PRAGMA user_version = 4")
     connection.close()
     message = refused(older, new)
-    assert "version 3" in message and f"version {PREVIOUS_LAYOUT_VERSION} only" in message
+    assert "version 4" in message and f"version {PREVIOUS_LAYOUT_VERSION} only" in message
 
     text = tmp_path / "notes.txt"
     text.write_text("This isn't a database. " * 100)
@@ -402,28 +441,18 @@ def test_the_command_reports_what_it_wrote_and_what_osrlib_refuses(
     main(["convert-database", str(old), str(new)])
     printed = capsys.readouterr()
     assert printed.out == (
-        f"bxapi: converted {str(old)!r} to {str(new)!r}: 4 sessions, 2 saves, 4 characters, 3 adventures, "
+        f"bxapi: converted {str(old)!r} to {str(new)!r}: 4 sessions, 3 saves, 4 characters, 4 adventures, "
         "2 ability rolls, and 1 stored response.\n"
     )
     warnings = printed.err.splitlines()
-    assert len(warnings) == 4 and all(warning.startswith("bxapi: osrlib refuses the ") for warning in warnings)
-    for name in ("with_a_cover", "long_named", "on_the_long_named", "in_the_long_named"):
-        assert IDS[name] in printed.err
+    assert len(warnings) == 2
+    for name, warning in zip(("badly_mapped", "reserved_adventure"), warnings, strict=True):
+        assert warning.startswith(f"bxapi: osrlib refuses the adventure {IDS[name]}")
 
     main(["convert-database", str(old), str(new)])
     printed = capsys.readouterr()
-    assert printed.out == f"bxapi: {str(new)!r} already has table layout version 5, so the command changed nothing.\n"
+    assert printed.out == f"bxapi: {str(new)!r} already has table layout version 6, so the command changed nothing.\n"
     assert printed.err == ""
-
-
-def test_the_command_names_an_adventure_it_leaves_out(old: Path, new: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    change_document(old, "adventures", IDS["second_barrow"], lambda document: document["payload"].update(dungeons=7))
-    main(["convert-database", str(old), str(new)])
-    printed = capsys.readouterr()
-    assert f"bxapi: osrlib can't parse the adventure {IDS['second_barrow']}, so the new file doesn't have it." in (
-        printed.err
-    )
-    assert "2 adventures" in printed.out
 
 
 def test_the_command_exits_with_a_status_when_it_cannot_convert(

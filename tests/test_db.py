@@ -1,3 +1,5 @@
+import contextlib
+import dataclasses
 import multiprocessing
 import re
 import sqlite3
@@ -16,11 +18,17 @@ from bxapi.db import (
     LAYOUT_VERSION,
     SQLITE_INTEGER_MAX,
     SQLITE_INTEGER_MIN,
+    CampaignFields,
     Database,
     DatabaseOpenError,
+    SessionFields,
+    SessionInCampaign,
+    SessionRow,
+    WriteConflict,
     fits_integer_column,
     utc_now,
 )
+from bxapi.ids import new_id
 from bxapi.settings import Settings
 
 from .conftest import LOCAL_URL
@@ -636,3 +644,450 @@ def test_the_integer_range_of_a_column() -> None:
     assert fits_integer_column(SQLITE_INTEGER_MAX) and fits_integer_column(SQLITE_INTEGER_MIN)
     assert not fits_integer_column(SQLITE_INTEGER_MAX + 1)
     assert not fits_integer_column(SQLITE_INTEGER_MIN - 1)
+
+
+# Campaigns, settings, and the sessions of a campaign
+
+
+def _campaign(n: int = 0, *, name: str = "The long road", **links: Any) -> CampaignFields:
+    return {
+        "name": name,
+        "info": {"name": name, "n": n},
+        "links": {"adventures": {}, "runs": links},
+        "document": {"kind": "campaign", "schema_version": 6, "engine_version": "3.2.0", "payload": {"n": n}},
+    }
+
+
+def _run_session(n: int = 0) -> SessionFields:
+    return {
+        "name": "Run",
+        "adventure_id": None,
+        "adventure_name": "The Keep",
+        "mode": "town",
+        "clock_rounds": 0,
+        "ruleset": {"ascending_ac": True},
+        "document": _document(n),
+    }
+
+
+def _insert_campaign(db: Database, client: str = ME, *, osrlib_id: str | None = None, name: str = "Road") -> str:
+    campaign_id = new_id("cmp")
+    return db.insert_campaign(client, campaign_id, osrlib_id=osrlib_id or campaign_id, **_campaign(name=name)).id
+
+
+def _open(db: Database, campaign_id: str, *, expected: int = 0, run: int = 1) -> str:
+    """Open a run and return the id of its session."""
+    session_id = new_id("ses")
+    db.open_run(
+        ME,
+        campaign_id,
+        expected_revision=expected,
+        run=run,
+        session_id=session_id,
+        session=_run_session(),
+        campaign=_campaign(expected + 1),
+    )
+    return session_id
+
+
+def _close(db: Database, campaign_id: str, session_id: str, *, expected: int = 1, session_revision: int = 0) -> int:
+    """Close run 1 and return the campaign's new revision."""
+    return db.close_run(
+        ME,
+        campaign_id,
+        expected_revision=expected,
+        run=1,
+        session_id=session_id,
+        session_revision=session_revision,
+        campaign=_campaign(expected + 1),
+    ).revision
+
+
+def _promote(db: Database, session_id: str, *, expected: int = 0, opening_id: str | None = None) -> str:
+    campaign_id = new_id("cmp")
+    return db.promote_session(
+        ME,
+        session_id,
+        expected_revision=expected,
+        opening_id=opening_id,
+        campaign_id=campaign_id,
+        campaign=_campaign(),
+    ).id
+
+
+def _get_session(db: Database, session_id: str) -> SessionRow:
+    session = db.get_session(ME, session_id)
+    assert session is not None
+    return session
+
+
+@contextlib.contextmanager
+def _conflict(resource: str, resource_id: str, revision: int | None) -> Iterator[None]:
+    with pytest.raises(WriteConflict) as raised:
+        yield
+    found = raised.value
+    assert (found.resource, found.resource_id, found.revision) == (resource, resource_id, revision)
+
+
+def _race(path: str, act: Callable[[Database], object]) -> list[object]:
+    """Call `act` in eight threads on two databases of one file, and return what each call returned or raised."""
+    databases = [Database(path), Database(path)]
+    barrier = threading.Barrier(8)
+
+    def _try(index: int) -> object:
+        barrier.wait()
+        try:
+            return act(databases[index % 2])
+        except (WriteConflict, SessionInCampaign) as error:
+            return error
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(_try, range(8)))
+    for database in databases:
+        database.close()
+    return results
+
+
+def test_campaign_round_trip_and_client_filter(db: Database, clock: Callable[[str], None]) -> None:
+    clock("2026-01-01T00:00:00Z")
+    campaign_id = new_id("cmp")
+    row = db.insert_campaign(ME, campaign_id, osrlib_id="another-servers-id", **_campaign())
+    assert (row.id, row.osrlib_id, row.revision, row.name) == (campaign_id, "another-servers-id", 0, "The long road")
+    assert (row.schema_version, row.engine_version) == (6, "3.2.0")
+    assert (row.info, row.links) == (_campaign()["info"], _campaign()["links"])
+    assert row.created_at == row.updated_at == "2026-01-01T00:00:00Z"
+    assert db.get_campaign(ME, campaign_id) == row
+    whole = db.get_campaign_with_document(ME, campaign_id)
+    assert whole is not None and whole.document == _campaign()["document"] and whole.links == row.links
+    assert db.get_campaign_revision(ME, campaign_id) == 0
+    for client, missing in ((OTHER, campaign_id), (ME, "cmp_missing")):
+        assert db.get_campaign(client, missing) is None
+        assert db.get_campaign_with_document(client, missing) is None
+        assert db.get_campaign_revision(client, missing) is None
+        assert not db.delete_campaign(client, missing)
+    newer = db.insert_campaign(ME, new_id("cmp"), osrlib_id="another-servers-id", **_campaign(name="Imported again"))
+    page = db.list_campaigns(ME, limit=1, offset=0)
+    assert (page.items, page.total) == ([newer], 2)
+    assert db.list_campaigns(OTHER, limit=10, offset=0).total == 0
+    assert db.delete_campaign(ME, campaign_id)
+    assert db.get_campaign(ME, campaign_id) is None
+
+
+def test_update_campaign_writes_only_at_the_expected_revision(db: Database, clock: Callable[[str], None]) -> None:
+    clock("2026-01-01T00:00:00Z")
+    campaign_id = _insert_campaign(db, osrlib_id="kept")
+    clock("2026-01-02T00:00:00Z")
+    row = db.update_campaign(
+        ME, campaign_id, expected_revision=0, needs_room=True, **_campaign(1, name="The short road", first="ses_1")
+    )
+    assert (row.revision, row.name, row.info["n"], row.osrlib_id) == (1, "The short road", 1, "kept")
+    assert row.links["runs"] == {"first": "ses_1"}
+    assert (row.created_at, row.updated_at) == ("2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z")
+    assert db.get_campaign(ME, campaign_id) == row
+
+    def update(client: str, row_id: str) -> None:
+        db.update_campaign(client, row_id, expected_revision=0, needs_room=False, **_campaign(2))
+
+    with _conflict("campaign", campaign_id, 1):
+        update(ME, campaign_id)
+    with _conflict("campaign", campaign_id, None):
+        update(OTHER, campaign_id)
+    with _conflict("campaign", "cmp_missing", None):
+        update(ME, "cmp_missing")
+    assert db.get_campaign(ME, campaign_id) == row
+
+
+def test_open_run_stores_the_session_and_the_campaign(db: Database) -> None:
+    campaign_id = _insert_campaign(db)
+    session_id = new_id("ses")
+    campaign, session = db.open_run(
+        ME,
+        campaign_id,
+        expected_revision=0,
+        run=1,
+        session_id=session_id,
+        session=_run_session(7),
+        campaign=_campaign(1, first=session_id),
+    )
+    assert (campaign.revision, campaign.links["runs"]) == (1, {"first": session_id})
+    assert db.get_campaign(ME, campaign_id) == campaign
+    assert (session.id, session.revision, session.campaign_id, session.campaign_run) == (session_id, 0, campaign_id, 1)
+    assert (session.promoted_to, session.ruleset) == (None, {"ascending_ac": True})
+    assert _get_session(db, session_id) == session
+    whole = db.get_session_with_document(ME, session_id)
+    assert whole is not None and whole.document == _document(7)
+
+
+def test_an_open_that_loses_stores_nothing(path: str) -> None:
+    db = Database(path)
+    campaign_id = _insert_campaign(db)
+    results = _race(path, lambda database: _open(database, campaign_id))
+    opened = [result for result in results if isinstance(result, str)]
+    lost = [result for result in results if isinstance(result, WriteConflict)]
+    assert (len(opened), len(lost)) == (1, 7)
+    assert {(error.resource, error.revision) for error in lost} == {("campaign", 1)}
+    assert [row.id for row in db.list_sessions(ME, limit=10, offset=0).items] == opened
+    assert db.get_campaign_revision(ME, campaign_id) == 1
+    db.close()
+
+
+def test_an_open_of_a_missing_campaign_stores_nothing(db: Database) -> None:
+    campaign_id = _insert_campaign(db, OTHER)
+    with _conflict("campaign", campaign_id, None):
+        _open(db, campaign_id)
+    assert db.list_sessions(ME, limit=10, offset=0).total == 0
+    assert db.get_campaign_revision(OTHER, campaign_id) == 0
+
+
+def test_an_open_whose_session_cannot_be_stored_leaves_the_campaign(db: Database) -> None:
+    campaign_id = _insert_campaign(db)
+    taken = _session(db)
+    with pytest.raises(sqlite3.IntegrityError):
+        db.open_run(
+            ME,
+            campaign_id,
+            expected_revision=0,
+            run=1,
+            session_id=taken,
+            session=_run_session(),
+            campaign=_campaign(1),
+        )
+    row = db.get_campaign(ME, campaign_id)
+    assert row is not None and (row.revision, row.info["n"]) == (0, 0)
+
+
+def test_close_run_writes_only_when_the_session_is_as_read(db: Database) -> None:
+    campaign_id = _insert_campaign(db)
+    session_id = _open(db, campaign_id)
+    assert _advance(db, ME, session_id, 0)
+    with _conflict("session", session_id, 1):
+        _close(db, campaign_id, session_id, session_revision=0)
+    with _conflict("campaign", campaign_id, 1):
+        _close(db, campaign_id, session_id, expected=0, session_revision=1)
+    assert db.get_campaign_revision(ME, campaign_id) == 1
+    before = _get_session(db, session_id)
+    assert _close(db, campaign_id, session_id, session_revision=1) == 2
+    assert _get_session(db, session_id) == before
+    with _conflict("campaign", campaign_id, 2):
+        _close(db, campaign_id, session_id, session_revision=1)
+
+
+def test_close_run_refuses_a_session_that_is_gone_or_of_another_run(db: Database) -> None:
+    campaign_id = _insert_campaign(db)
+    session_id = _open(db, campaign_id)
+    unlinked, second_run = _session(db), _open(db, campaign_id, expected=1, run=2)
+    for other in (unlinked, second_run, "ses_missing"):
+        with _conflict("session", other, None):
+            _close(db, campaign_id, other, expected=2)
+    assert db.delete_session(ME, session_id)
+    with _conflict("session", session_id, None):
+        _close(db, campaign_id, session_id, expected=2)
+    assert db.get_campaign_revision(ME, campaign_id) == 2
+
+
+def test_one_close_of_a_run_wins(path: str) -> None:
+    db = Database(path)
+    campaign_id = _insert_campaign(db)
+    session_id = _open(db, campaign_id)
+    results = _race(path, lambda database: _close(database, campaign_id, session_id))
+    assert results.count(2) == 1 and sum(isinstance(result, WriteConflict) for result in results) == 7
+    assert db.get_campaign_revision(ME, campaign_id) == 2
+    db.close()
+
+
+def test_promote_session_stores_a_campaign_and_records_it(db: Database) -> None:
+    session_id = _session(db)
+    before = _get_session(db, session_id)
+    campaign_id = _promote(db, session_id)
+    campaign = db.get_campaign(ME, campaign_id)
+    assert campaign is not None and (campaign.osrlib_id, campaign.revision) == (campaign_id, 0)
+    # The promotion doesn't change the session's revision.
+    assert _get_session(db, session_id) == dataclasses.replace(before, promoted_to=campaign_id)
+    with pytest.raises(SessionInCampaign) as raised:
+        _promote(db, session_id)
+    assert raised.value.campaign_id == campaign_id
+    assert db.list_campaigns(ME, limit=10, offset=0).total == 1
+    # Once the campaign is gone, the session can be promoted again.
+    assert db.delete_campaign(ME, campaign_id)
+    assert _get_session(db, session_id).promoted_to == campaign_id
+    again = _promote(db, session_id)
+    assert _get_session(db, session_id).promoted_to == again
+
+
+def test_promote_session_writes_only_when_the_session_is_as_read(db: Database) -> None:
+    session_id = _session(db)
+    assert _advance(db, ME, session_id, 0)
+    with _conflict("session", session_id, 1):
+        _promote(db, session_id)
+    others = _session(db, OTHER)
+    with _conflict("session", others, None):
+        _promote(db, others)
+    assert db.list_campaigns(ME, limit=10, offset=0).total == 0
+    assert _get_session(db, session_id).promoted_to is None
+
+
+def test_one_promotion_of_a_session_wins(path: str) -> None:
+    db = Database(path)
+    session_id = _session(db)
+    results = _race(path, lambda database: _promote(database, session_id))
+    promoted = [result for result in results if isinstance(result, str)]
+    assert len(promoted) == 1
+    assert [result.campaign_id for result in results if isinstance(result, SessionInCampaign)] == promoted * 7
+    assert [row.id for row in db.list_campaigns(ME, limit=10, offset=0).items] == promoted
+    db.close()
+
+
+def test_a_session_belongs_to_a_campaign_by_its_link_its_promotion_or_its_opening(db: Database) -> None:
+    session_id = _session(db)
+    assert db.find_session_campaign(ME, session_id) is None
+    imported = _insert_campaign(db, osrlib_id="first-server")
+    assert db.find_session_campaign(ME, session_id) is None
+    assert db.find_session_campaign(ME, session_id, opening_id="first-server") == imported
+    with pytest.raises(SessionInCampaign, match=imported):
+        _promote(db, session_id, opening_id="first-server")
+    # Another client's campaign with that id doesn't count.
+    assert db.delete_campaign(ME, imported)
+    _insert_campaign(db, OTHER, osrlib_id="first-server")
+    assert db.find_session_campaign(ME, session_id, opening_id="first-server") is None
+    promoted = _promote(db, session_id, opening_id="first-server")
+    assert db.find_session_campaign(ME, session_id) == promoted
+    assert db.find_session_campaign(OTHER, session_id) is None
+
+    campaign_id = _insert_campaign(db)
+    run = _open(db, campaign_id)
+    assert db.find_session_campaign(ME, run) == campaign_id
+    # Two campaigns can have one `osrlib_id`. The session's link decides between them.
+    _insert_campaign(db, osrlib_id=campaign_id)
+    assert db.find_session_campaign(ME, run, opening_id=campaign_id) == campaign_id
+    with pytest.raises(SessionInCampaign, match=campaign_id):
+        _promote(db, run, opening_id=campaign_id)
+
+
+def test_attach_session_links_a_session_and_changes_no_revision(db: Database) -> None:
+    campaign_id = _insert_campaign(db, osrlib_id="first-server")
+    session_id = _session(db)
+    before, campaign = _get_session(db, session_id), db.get_campaign(ME, campaign_id)
+
+    def attach(row_id: str = session_id, to: str = campaign_id, *, revision: int = 0, campaign_revision: int = 0):
+        return db.attach_session(
+            ME, row_id, expected_revision=revision, campaign_id=to, campaign_revision=campaign_revision, run=3
+        )
+
+    with _conflict("session", session_id, 0):
+        attach(revision=1)
+    with _conflict("campaign", campaign_id, 0):
+        attach(campaign_revision=1)
+    with _conflict("campaign", "cmp_missing", None):
+        attach(to="cmp_missing")
+    with _conflict("session", "ses_missing", None):
+        attach("ses_missing")
+    assert _get_session(db, session_id) == before
+
+    linked = attach()
+    assert linked == dataclasses.replace(before, campaign_id=campaign_id, campaign_run=3)
+    assert _get_session(db, session_id) == linked and db.get_campaign(ME, campaign_id) == campaign
+    # A repeat succeeds, even after the session and the campaign change.
+    assert _advance(db, ME, session_id, 0)
+    assert attach().revision == 1
+    assert _close_attached(db, campaign_id, session_id) == 1
+
+
+def _close_attached(db: Database, campaign_id: str, session_id: str) -> int:
+    return db.close_run(
+        ME,
+        campaign_id,
+        expected_revision=0,
+        run=3,
+        session_id=session_id,
+        session_revision=1,
+        campaign=_campaign(1),
+    ).revision
+
+
+def test_attach_session_refuses_a_session_of_a_campaign_the_client_has(db: Database) -> None:
+    target, other = _insert_campaign(db), _insert_campaign(db)
+    of_other_run, of_target = _open(db, other), _open(db, target)
+    promoted = _session(db)
+    promoted_to = _promote(db, promoted)
+
+    def attach(session_id: str) -> SessionRow:
+        return db.attach_session(ME, session_id, expected_revision=0, campaign_id=target, campaign_revision=1, run=2)
+
+    for session_id, owner in ((of_other_run, other), (of_target, target), (promoted, promoted_to)):
+        before = _get_session(db, session_id)
+        with pytest.raises(SessionInCampaign) as raised:
+            attach(session_id)
+        assert raised.value.campaign_id == owner
+        assert _get_session(db, session_id) == before
+    # A link to a deleted campaign doesn't count.
+    assert db.delete_campaign(ME, other)
+    assert attach(of_other_run).campaign_id == target
+
+
+def test_deleting_a_campaign_leaves_its_sessions_and_saves(db: Database) -> None:
+    campaign_id = _insert_campaign(db)
+    session_id = _open(db, campaign_id)
+    assert db.delete_campaign(ME, campaign_id)
+    assert _get_session(db, session_id).campaign_id == campaign_id
+    assert db.find_session_campaign(ME, session_id) is None
+    assert db.list_sessions(ME, limit=10, offset=0, campaign_id=campaign_id).total == 1
+
+
+def test_sessions_and_saves_have_a_campaign_link_and_lists_filter_on_it(db: Database) -> None:
+    first, second = _insert_campaign(db), _insert_campaign(db)
+    links = [(first, 1), (first, 2), (second, 1), (None, None)]
+    sessions, saves = [], []
+    for campaign_id, run in links:
+        session = db.insert_session(ME, campaign_id=campaign_id, campaign_run=run, **_run_session())
+        assert (session.campaign_id, session.campaign_run, session.promoted_to) == (campaign_id, run, None)
+        assert _get_session(db, session.id) == session
+        save = db.insert_save(
+            ME,
+            session_id=session.id,
+            adventure_id=None,
+            adventure_name="The Keep",
+            label=None,
+            mode="town",
+            clock_rounds=0,
+            document=_document(),
+            campaign_id=campaign_id,
+            campaign_run=run,
+        )
+        assert (save.campaign_id, save.campaign_run) == (campaign_id, run)
+        assert db.get_save(ME, save.id) == save
+        sessions.append(session.id)
+        saves.append(save.id)
+    filters: list[tuple[dict[str, Any], list[int]]] = [
+        ({}, [3, 2, 1, 0]),
+        ({"campaign_id": first}, [1, 0]),
+        ({"campaign_id": first, "campaign_run": 2}, [1]),
+        ({"campaign_run": 1}, [2, 0]),
+        ({"campaign_id": "cmp_missing"}, []),
+    ]
+    for chosen, expected in filters:
+        found = db.list_sessions(ME, limit=10, offset=0, **chosen)
+        assert ([row.id for row in found.items], found.total) == ([sessions[n] for n in expected], len(expected))
+        made = db.list_saves(ME, limit=10, offset=0, **chosen)
+        assert ([row.id for row in made.items], made.total) == ([saves[n] for n in expected], len(expected))
+        assert db.list_sessions(OTHER, limit=10, offset=0, **chosen).total == 0
+    assert db.list_sessions(ME, limit=10, offset=0, campaign_id=first, mode="dungeon").total == 0
+    assert db.list_saves(ME, limit=10, offset=0, campaign_id=first, session_id=sessions[2]).total == 0
+
+
+def test_setting_round_trip_and_client_filter(db: Database) -> None:
+    info, document = {"id": "marsh", "towns": ["alder"]}, _document() | {"kind": "setting"}
+    row = db.insert_setting(ME, name="The Grey Marsh", info=info, document=document)
+    assert row.id.startswith("set_")
+    assert (row.name, row.info, row.schema_version, row.engine_version) == ("The Grey Marsh", info, 4, "2.4.0")
+    assert db.get_setting(ME, row.id) == row
+    assert db.get_setting_document(ME, row.id) == document
+    newer = db.insert_setting(ME, name="The Coast", info={}, document=document)
+    page = db.list_settings(ME, limit=1, offset=0)
+    assert (page.items, page.total) == ([newer], 2)
+    assert db.list_settings(OTHER, limit=10, offset=0).total == 0
+    for client, missing in ((OTHER, row.id), (ME, "set_missing")):
+        assert db.get_setting(client, missing) is None
+        assert db.get_setting_document(client, missing) is None
+        assert not db.delete_setting(client, missing)
+    assert db.delete_setting(ME, row.id)
+    assert db.get_setting(ME, row.id) is None

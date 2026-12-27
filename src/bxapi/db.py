@@ -5,7 +5,8 @@ the settings and puts it at `app.state.db`. An endpoint reads it from `request.a
 
 Every method that reads, changes, or deletes a row takes the caller's client name and matches
 only that client's rows. A row that belongs to another client looks the same as a row that
-doesn't exist: a read returns `None`, and an update or a delete returns `False`.
+doesn't exist: a read returns `None`, and an update or a delete returns `False`. The methods that write a campaign
+depend on more than one row or revision, so they raise [`WriteConflict`][bxapi.db.WriteConflict] instead.
 
 A JSON column goes in as a Python object and comes out as one. The database stores it as text.
 
@@ -27,7 +28,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, fields
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Protocol, TypedDict, Unpack
+from typing import Any, Literal, Protocol, TypedDict, Unpack
 
 from bxapi.ids import new_id
 
@@ -39,6 +40,9 @@ __all__ = [
     "SQLITE_INTEGER_MIN",
     "AbilityRollRow",
     "AdventureRow",
+    "CampaignDocumentRow",
+    "CampaignFields",
+    "CampaignRow",
     "CharacterDocumentRow",
     "CharacterFields",
     "CharacterRow",
@@ -51,8 +55,12 @@ __all__ = [
     "RowPage",
     "SaveRow",
     "SessionDocumentRow",
+    "SessionFields",
+    "SessionInCampaign",
     "SessionRow",
+    "SettingRow",
     "StorageFull",
+    "WriteConflict",
     "convert_previous_layout",
     "fits_integer_column",
     "utc_now",
@@ -64,17 +72,17 @@ type JsonObject = dict[str, Any]
 BUSY_TIMEOUT_SECONDS = 5.0
 """How long a statement waits for another connection's write lock before it fails."""
 
-LAYOUT_VERSION = 5
+LAYOUT_VERSION = 6
 """The version of the table layout, which the server writes to the file's `PRAGMA user_version`.
 
 A server opens only a file with this version, or an empty file. A change to the tables changes this number, and
 [`convert_previous_layout`][bxapi.db.convert_previous_layout] then converts a file of the layout before it. The server
 itself never converts a file."""
 
-PREVIOUS_LAYOUT_VERSION = 4
-"""The table layout that [`convert_previous_layout`][bxapi.db.convert_previous_layout] reads, which bxapi 0.24.0
-wrote. Layout 5 added the `ruleset` column of `sessions`, and six members to the JSON of the `info` column of
-`adventures`."""
+PREVIOUS_LAYOUT_VERSION = 5
+"""The table layout that [`convert_previous_layout`][bxapi.db.convert_previous_layout] reads, which bxapi 0.25.1
+wrote. Layout 6 added the tables `campaigns` and `settings`, the columns `campaign_id`, `campaign_run`, and
+`promoted_to` of `sessions`, and the columns `campaign_id` and `campaign_run` of `saves`."""
 
 
 SQLITE_INTEGER_MIN = -(2**63)
@@ -132,10 +140,14 @@ CREATE TABLE IF NOT EXISTS sessions (
     engine_version TEXT NOT NULL,
     ruleset TEXT NOT NULL,
     document TEXT NOT NULL,
+    campaign_id TEXT,
+    campaign_run INTEGER,
+    promoted_to TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 ) STRICT;
 CREATE INDEX IF NOT EXISTS sessions_by_client ON sessions (client, created_at, seq);
+CREATE INDEX IF NOT EXISTS sessions_by_campaign ON sessions (client, campaign_id, campaign_run);
 CREATE TABLE IF NOT EXISTS saves (
     seq INTEGER PRIMARY KEY,
     id TEXT NOT NULL UNIQUE,
@@ -147,10 +159,42 @@ CREATE TABLE IF NOT EXISTS saves (
     mode TEXT NOT NULL,
     clock_rounds INTEGER NOT NULL,
     document TEXT NOT NULL,
+    campaign_id TEXT,
+    campaign_run INTEGER,
     created_at TEXT NOT NULL
 ) STRICT;
 CREATE INDEX IF NOT EXISTS saves_by_client ON saves (client, created_at, seq);
 CREATE INDEX IF NOT EXISTS saves_by_session ON saves (client, session_id, created_at, seq);
+CREATE INDEX IF NOT EXISTS saves_by_campaign ON saves (client, campaign_id, campaign_run);
+CREATE TABLE IF NOT EXISTS campaigns (
+    seq INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    client TEXT NOT NULL,
+    osrlib_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    info TEXT NOT NULL,
+    links TEXT NOT NULL,
+    document TEXT NOT NULL,
+    schema_version INTEGER NOT NULL,
+    engine_version TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS campaigns_by_client ON campaigns (client, created_at, seq);
+CREATE INDEX IF NOT EXISTS campaigns_by_osrlib_id ON campaigns (client, osrlib_id);
+CREATE TABLE IF NOT EXISTS settings (
+    seq INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    client TEXT NOT NULL,
+    name TEXT NOT NULL,
+    info TEXT NOT NULL,
+    document TEXT NOT NULL,
+    schema_version INTEGER NOT NULL,
+    engine_version TEXT NOT NULL,
+    created_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS settings_by_client ON settings (client, created_at, seq);
 CREATE TABLE IF NOT EXISTS idempotency_keys (
     client TEXT NOT NULL,
     key TEXT NOT NULL,
@@ -172,6 +216,8 @@ _COUNTED_COLUMNS: dict[str, tuple[str, ...]] = {
     "adventures": ("info", "document"),
     "sessions": ("document",),
     "saves": ("document",),
+    "campaigns": ("info", "links", "document"),
+    "settings": ("info", "document"),
     "idempotency_keys": ("body",),
 }
 """The columns whose bytes count toward a client's usage, for each table."""
@@ -229,12 +275,12 @@ class DocumentReader(Protocol):
     other rows converted returns a value for a document it can't read.
     """
 
-    def session_ruleset(self, session_id: str, document: JsonObject) -> JsonObject:
-        """Return the value of the new `ruleset` column for a session: its ruleset as osrlib's `Ruleset` writes it."""
+    def adventure_info(self, adventure_id: str, document: JsonObject, info: JsonObject) -> JsonObject:
+        """Return the new value of an adventure's `info` column, given its document and its present info."""
         ...
 
-    def adventure_info(self, adventure_id: str, document: JsonObject) -> JsonObject | None:
-        """Return the new value of an adventure's `info` column, or `None` to leave the adventure out."""
+    def see_session(self, session_id: str, document: JsonObject) -> None:
+        """Look at a session document, which the conversion copies whatever this method does."""
         ...
 
     def see_character(self, character_id: str, document: JsonObject) -> None:
@@ -251,7 +297,8 @@ class StorageFull(Exception):
 
     The database counts, for each client, the bytes of every document it stores: ability
     scores, character documents, adventure documents and their info, session documents, save
-    documents, and the stored responses of idempotency keys. Triggers on those tables add to the
+    documents, campaign documents with their info and links, setting documents and their info, and
+    the stored responses of idempotency keys. Triggers on those tables add to the
     count in `client_usage` on an insert, change it on an update, and subtract from it on a
     delete, in the transaction of the statement itself. So the count is right however a row
     changes, in any process that shares the file.
@@ -260,9 +307,13 @@ class StorageFull(Exception):
     stores a document, when the client's count is already at the limit or over it. The method
     then stores nothing. The check doesn't count the document the method is about to store, so
     a client can pass the limit by the size of one document, and can't store anything more until
-    it deletes something. [`insert_characters`][bxapi.db.Database.insert_characters] stores several
-    documents, and it counts all of them but the last. It can raise this exception for a client whose
-    count is still under the limit.
+    it deletes something. [`insert_characters`][bxapi.db.Database.insert_characters] and
+    [`open_run`][bxapi.db.Database.open_run] store several documents, and each counts all of them but
+    the last. They can raise this exception for a client whose count is still under the limit.
+
+    A client at the limit can still finish what it started. So
+    [`close_run`][bxapi.db.Database.close_run] never raises this exception, and
+    [`update_campaign`][bxapi.db.Database.update_campaign] raises it only for a change that needs room.
 
     Args:
         used_bytes: The bytes the server stores for the client.
@@ -273,6 +324,43 @@ class StorageFull(Exception):
         super().__init__(f"the client has {used_bytes} bytes stored, and the limit is {max_bytes}")
         self.used_bytes = used_bytes
         self.max_bytes = max_bytes
+
+
+class WriteConflict(Exception):
+    """A campaign or a session isn't as the caller read it, so the method wrote nothing.
+
+    The [`Database`][bxapi.db.Database] methods that change a campaign take the revision that the caller read, and
+    check it in the transaction that writes. They raise this exception when another writer got there first, or
+    deleted the row. The caller tells the two apart with `revision`.
+
+    Args:
+        resource: Which of the two rows isn't as the caller read it.
+        resource_id: The row's id.
+        revision: The revision the row has now, or `None` if the client has no such row.
+    """
+
+    def __init__(self, resource: Literal["campaign", "session"], resource_id: str, revision: int | None) -> None:
+        found = "doesn't exist" if revision is None else f"is at revision {revision}"
+        super().__init__(f"the {resource} {resource_id} {found}, which isn't what the caller read")
+        self.resource: Literal["campaign", "session"] = resource
+        self.resource_id = resource_id
+        self.revision = revision
+
+
+class SessionInCampaign(Exception):
+    """A session belongs to a campaign the client has, so it can't join or start another one.
+
+    [`promote_session`][bxapi.db.Database.promote_session] and
+    [`attach_session`][bxapi.db.Database.attach_session] raise it, and write nothing.
+    [`find_session_campaign`][bxapi.db.Database.find_session_campaign] says when a session belongs to a campaign.
+
+    Args:
+        campaign_id: The id of the campaign the session belongs to.
+    """
+
+    def __init__(self, campaign_id: str) -> None:
+        super().__init__(f"the session belongs to the campaign {campaign_id}")
+        self.campaign_id = campaign_id
 
 
 def _create_private_file(path: str) -> None:
@@ -437,6 +525,13 @@ class SessionRow:
     ruleset: JsonObject
     """The session's ruleset, as osrlib's `Ruleset` writes it. A session keeps its ruleset for life, so the column
     is written once, when the session is stored."""
+    campaign_id: str | None
+    """The id of the campaign the session is a run of, or `None`. The client may have deleted the campaign since."""
+    campaign_run: int | None
+    """The number of the run in that campaign, from 1. `None` when `campaign_id` is `None`."""
+    promoted_to: str | None
+    """The id of the campaign that was started with this session's party, or `None`. The client may have deleted the
+    campaign since. A save doesn't have this value, so a session restored from one has `None`."""
     created_at: str
     """When the session was stored."""
     updated_at: str
@@ -449,6 +544,26 @@ class SessionDocumentRow(SessionRow):
 
     document: JsonObject
     """The session's save document."""
+
+
+class SessionFields(TypedDict):
+    """The fields of a new session to store, apart from its link to a campaign."""
+
+    name: str
+    """The session's name."""
+    adventure_id: str | None
+    """The id of the adventure the session plays, or `None` for a session that has none, like one restored from an
+    imported save, or a run of an adventure in an imported campaign."""
+    adventure_name: str
+    """The name of the adventure the session plays."""
+    mode: str
+    """The session's mode."""
+    clock_rounds: int
+    """The game clock, in rounds."""
+    ruleset: JsonObject
+    """The session's ruleset, as osrlib's `Ruleset` writes it in JSON mode."""
+    document: JsonObject
+    """The session's save document. Its `schema_version` and `engine_version` keys are copied into their columns."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -469,8 +584,80 @@ class SaveRow:
     """The session's mode when the save was made."""
     clock_rounds: int
     """The game clock when the save was made, in rounds."""
+    campaign_id: str | None
+    """The `campaign_id` of the save's session when the save was made, or `None` for an imported save."""
+    campaign_run: int | None
+    """The `campaign_run` of the save's session when the save was made, or `None` for an imported save."""
     created_at: str
     """When the save was stored."""
+
+
+@dataclass(frozen=True, slots=True)
+class CampaignRow:
+    """A row of `campaigns` without its document: the fields of campaign info."""
+
+    id: str
+    """The campaign's id, which starts with `cmp_`. The server never uses it for another campaign."""
+    osrlib_id: str
+    """osrlib's `Campaign.id`, which the `opening` of each run's save document has. It's the same as `id` for a
+    campaign that started on this server. Two campaigns of a client can have the same one, because a client can
+    import a campaign document twice."""
+    name: str
+    """The campaign's name."""
+    revision: int
+    """How many times the campaign has changed since it was stored."""
+    info: JsonObject
+    """The campaign's public fields, as the caller stored them, so a list reads no document."""
+    links: JsonObject
+    """What osrlib's document has no place for, as the caller stored it: the stored adventure behind each key and
+    whether players see it, and the sessions that opened and closed each run."""
+    schema_version: int
+    """The `schema_version` key of the campaign's document."""
+    engine_version: str
+    """The `engine_version` key of the campaign's document."""
+    created_at: str
+    """When the campaign was stored."""
+    updated_at: str
+    """When the campaign last changed."""
+
+
+@dataclass(frozen=True, slots=True)
+class CampaignDocumentRow(CampaignRow):
+    """A row of `campaigns` with its document, read in one query so the two match."""
+
+    document: JsonObject
+    """The campaign document."""
+
+
+class CampaignFields(TypedDict):
+    """The fields that each write of a campaign stores together, so that they always describe the same state."""
+
+    name: str
+    """The campaign's name."""
+    info: JsonObject
+    """The campaign's public fields."""
+    links: JsonObject
+    """What osrlib's document has no place for, as [`CampaignRow`][bxapi.db.CampaignRow] describes."""
+    document: JsonObject
+    """The campaign document. Its `schema_version` and `engine_version` keys are copied into their columns."""
+
+
+@dataclass(frozen=True, slots=True)
+class SettingRow:
+    """A row of `settings` without its document."""
+
+    id: str
+    """The setting's id, which starts with `set_`."""
+    name: str
+    """The setting's name."""
+    info: JsonObject
+    """The setting info, as the caller stored it."""
+    schema_version: int
+    """The `schema_version` key of the setting's document."""
+    engine_version: str
+    """The `engine_version` key of the setting's document."""
+    created_at: str
+    """When the setting was stored."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -489,7 +676,7 @@ class IdempotencyRow:
     """When the request claimed the key, in seconds since the Unix epoch."""
 
 
-type _Row = AbilityRollRow | CharacterRow | AdventureRow | SessionRow | SaveRow
+type _Row = AbilityRollRow | CharacterRow | AdventureRow | SessionRow | SaveRow | CampaignRow | SettingRow
 
 
 def _columns(row_type: type[_Row]) -> str:
@@ -524,6 +711,60 @@ def _character_row(fields: CharacterFields) -> CharacterDocumentRow:
 
 def _character_values(row: CharacterDocumentRow) -> dict[str, Any]:
     return _values(row) | {"document": _dumps(row.document)}
+
+
+def _session_row(
+    session_id: str, session: SessionFields, campaign_id: str | None, campaign_run: int | None
+) -> SessionDocumentRow:
+    schema_version, engine_version = _envelope_versions(session["document"])
+    now = utc_now()
+    return SessionDocumentRow(
+        id=session_id,
+        revision=0,
+        schema_version=schema_version,
+        engine_version=engine_version,
+        campaign_id=campaign_id,
+        campaign_run=campaign_run,
+        promoted_to=None,
+        created_at=now,
+        updated_at=now,
+        **session,
+    )
+
+
+def _session_values(row: SessionDocumentRow) -> dict[str, Any]:
+    return _values(row) | {"ruleset": _dumps(row.ruleset), "document": _dumps(row.document)}
+
+
+def _campaign_values(campaign: CampaignFields) -> dict[str, Any]:
+    """Return the columns that every write of a campaign sets, with their JSON as text."""
+    schema_version, engine_version = _envelope_versions(campaign["document"])
+    return {
+        "name": campaign["name"],
+        "info": _dumps(campaign["info"]),
+        "links": _dumps(campaign["links"]),
+        "document": _dumps(campaign["document"]),
+        "schema_version": schema_version,
+        "engine_version": engine_version,
+        "updated_at": utc_now(),
+    }
+
+
+def _campaign_row(row: sqlite3.Row) -> CampaignRow:
+    return CampaignRow(**_decoded(row, "info", "links"))
+
+
+def _without_document(row: SessionDocumentRow) -> SessionRow:
+    return SessionRow(**{field.name: getattr(row, field.name) for field in fields(SessionRow)})
+
+
+def _filter(client: str, **columns: object) -> tuple[str, list[object]]:
+    """Return a WHERE clause for the client's rows that have the value given for each column, and its parameters.
+
+    A column whose value is `None` isn't part of the clause.
+    """
+    chosen = {"client": client} | {column: value for column, value in columns.items() if value is not None}
+    return " AND ".join(f"{column} = ?" for column in chosen), list(chosen.values())
 
 
 def _insert_statement(table: str, client: str, values: dict[str, Any]) -> tuple[str, list[Any]]:
@@ -895,56 +1136,33 @@ class Database:
         self,
         client: str,
         *,
-        name: str,
-        adventure_id: str | None,
-        adventure_name: str,
-        mode: str,
-        clock_rounds: int,
-        ruleset: JsonObject,
-        document: JsonObject,
+        campaign_id: str | None = None,
+        campaign_run: int | None = None,
+        **session: Unpack[SessionFields],
     ) -> SessionRow:
         """Store a new session at revision 0.
 
         The method copies `schema_version` and `engine_version` from the document's keys into
         their columns, and stores the ruleset in its own, so a caller can build session info without
-        reading the document.
+        reading the document. To store the session of a new run, call [`open_run`][bxapi.db.Database.open_run].
 
         Args:
             client: The client the session belongs to.
-            name: The session's name.
-            adventure_id: The id of the adventure the session plays, or `None` for a session restored
-                from a save that has no adventure id.
-            adventure_name: The name of the adventure the session plays.
-            mode: The session's mode.
-            clock_rounds: The game clock, in rounds.
-            ruleset: The session's ruleset, as osrlib's `Ruleset` writes it in JSON mode.
-            document: The session's save document.
+            campaign_id: For a session restored from a save, the save's `campaign_id`. The campaign may have been
+                deleted since.
+            campaign_run: For a session restored from a save, the save's `campaign_run`.
+            **session: The session's [`SessionFields`][bxapi.db.SessionFields].
 
         Returns:
             The stored session, with a new id. `created_at` and `updated_at` are the same.
 
         Raises:
             KeyError: If the document has no `schema_version` or `engine_version` key.
+            StorageFull: If the client has reached the limit on its stored bytes.
         """
-        schema_version, engine_version = _envelope_versions(document)
-        now = utc_now()
-        row = SessionRow(
-            id=new_id("ses"),
-            name=name,
-            adventure_id=adventure_id,
-            adventure_name=adventure_name,
-            mode=mode,
-            revision=0,
-            clock_rounds=clock_rounds,
-            schema_version=schema_version,
-            engine_version=engine_version,
-            ruleset=ruleset,
-            created_at=now,
-            updated_at=now,
-        )
-        stored = _values(row) | {"ruleset": _dumps(ruleset), "document": _dumps(document)}
-        self._insert("sessions", client, stored)
-        return row
+        row = _session_row(new_id("ses"), session, campaign_id, campaign_run)
+        self._insert("sessions", client, _session_values(row))
+        return _without_document(row)
 
     def get_session(self, client: str, session_id: str) -> SessionRow | None:
         """Return a session without its document, or `None` if the client has no session with that id."""
@@ -967,21 +1185,32 @@ class Database:
         row = self._one("SELECT revision FROM sessions WHERE id = ? AND client = ?", session_id, client)
         return None if row is None else row["revision"]
 
-    def list_sessions(self, client: str, *, limit: int, offset: int, mode: str | None = None) -> RowPage[SessionRow]:
+    def list_sessions(
+        self,
+        client: str,
+        *,
+        limit: int,
+        offset: int,
+        mode: str | None = None,
+        campaign_id: str | None = None,
+        campaign_run: int | None = None,
+    ) -> RowPage[SessionRow]:
         """Return a page of the client's sessions, newest first, without their documents.
+
+        Each filter that isn't `None` narrows the list, so a session has to match all of them.
 
         Args:
             client: The client whose sessions to list.
             limit: The largest number of rows to return.
             offset: How many rows to skip before the first one returned.
-            mode: Return only the sessions in this mode. `None` returns sessions in every mode.
+            mode: Return only the sessions in this mode.
+            campaign_id: Return only the sessions of this campaign, which may have been deleted.
+            campaign_run: Return only the sessions of the run with this number. It has to fit an `INTEGER` column.
 
         Returns:
-            The page, and how many of the client's sessions match `mode`.
+            The page, and how many of the client's sessions match the filters.
         """
-        where, params = "client = ?", [client]
-        if mode is not None:
-            where, params = "client = ? AND mode = ?", [client, mode]
+        where, params = _filter(client, mode=mode, campaign_id=campaign_id, campaign_run=campaign_run)
         rows, total = self._page(_columns(SessionRow), "sessions", where, params, limit, offset)
         return RowPage(items=[SessionRow(**_decoded(row, "ruleset")) for row in rows], total=total)
 
@@ -1068,6 +1297,8 @@ class Database:
         mode: str,
         clock_rounds: int,
         document: JsonObject,
+        campaign_id: str | None = None,
+        campaign_run: int | None = None,
     ) -> SaveRow:
         """Store a new save.
 
@@ -1080,6 +1311,8 @@ class Database:
             mode: The session's mode when the save was made.
             clock_rounds: The game clock when the save was made, in rounds.
             document: The save document.
+            campaign_id: The session's `campaign_id`, or `None` for an imported save.
+            campaign_run: The session's `campaign_run`, or `None` for an imported save.
 
         Returns:
             The stored save, with a new id.
@@ -1092,6 +1325,8 @@ class Database:
             label=label,
             mode=mode,
             clock_rounds=clock_rounds,
+            campaign_id=campaign_id,
+            campaign_run=campaign_run,
             created_at=utc_now(),
         )
         self._insert("saves", client, _values(row) | {"document": _dumps(document)})
@@ -1107,21 +1342,33 @@ class Database:
         row = self._one("SELECT document FROM saves WHERE id = ? AND client = ?", save_id, client)
         return None if row is None else json.loads(row["document"])
 
-    def list_saves(self, client: str, *, limit: int, offset: int, session_id: str | None = None) -> RowPage[SaveRow]:
+    def list_saves(
+        self,
+        client: str,
+        *,
+        limit: int,
+        offset: int,
+        session_id: str | None = None,
+        campaign_id: str | None = None,
+        campaign_run: int | None = None,
+    ) -> RowPage[SaveRow]:
         """Return a page of the client's saves, newest first, without their documents.
+
+        Each filter that isn't `None` narrows the list, so a save has to match all of them.
 
         Args:
             client: The client whose saves to list.
             limit: The largest number of rows to return.
             offset: How many rows to skip before the first one returned.
-            session_id: Return only the saves made from this session. `None` returns every save.
+            session_id: Return only the saves made from this session.
+            campaign_id: Return only the saves made from a session of this campaign, which may have been deleted.
+            campaign_run: Return only the saves made from a session of the run with this number. It has to fit an
+                `INTEGER` column.
 
         Returns:
-            The page, and how many of the client's saves match `session_id`.
+            The page, and how many of the client's saves match the filters.
         """
-        where, params = "client = ?", [client]
-        if session_id is not None:
-            where, params = "client = ? AND session_id = ?", [client, session_id]
+        where, params = _filter(client, session_id=session_id, campaign_id=campaign_id, campaign_run=campaign_run)
         rows, total = self._page(_columns(SaveRow), "saves", where, params, limit, offset)
         return RowPage(items=[SaveRow(**dict(row)) for row in rows], total=total)
 
@@ -1132,6 +1379,438 @@ class Database:
     def delete_save(self, client: str, save_id: str) -> bool:
         """Delete a save. Return `False` if the client has no save with that id."""
         return self._change("DELETE FROM saves WHERE id = ? AND client = ?", save_id, client)
+
+    # Campaigns
+
+    def insert_campaign(
+        self, client: str, campaign_id: str, *, osrlib_id: str, **campaign: Unpack[CampaignFields]
+    ) -> CampaignRow:
+        """Store a new campaign at revision 0.
+
+        To start a campaign with the party of a session, call
+        [`promote_session`][bxapi.db.Database.promote_session].
+
+        Args:
+            client: The client the campaign belongs to.
+            campaign_id: A new id, from [`new_id`][bxapi.ids.new_id] with the prefix `cmp`. The caller draws it,
+                because the document of a campaign that starts on this server contains it.
+            osrlib_id: The `id` of osrlib's `Campaign`.
+            **campaign: The campaign's [`CampaignFields`][bxapi.db.CampaignFields].
+
+        Returns:
+            The stored campaign.
+
+        Raises:
+            KeyError: If the document has no `schema_version` or `engine_version` key.
+            StorageFull: If the client has reached the limit on its stored bytes.
+        """
+        with self._write_transaction() as connection:
+            self._require_room(client)
+            return self._insert_campaign(connection, client, campaign_id, osrlib_id, campaign)
+
+    def get_campaign(self, client: str, campaign_id: str) -> CampaignRow | None:
+        """Return a campaign without its document, or `None` if the client has no campaign with that id."""
+        row = self._one(
+            f"SELECT {_columns(CampaignRow)} FROM campaigns WHERE id = ? AND client = ?", campaign_id, client
+        )
+        return None if row is None else _campaign_row(row)
+
+    def get_campaign_with_document(self, client: str, campaign_id: str) -> CampaignDocumentRow | None:
+        """Return a campaign with its document, or `None` if the client has no campaign with that id.
+
+        The row and the document come from one query, so `revision` is the revision of that document.
+        """
+        row = self._one(
+            f"SELECT {_columns(CampaignDocumentRow)} FROM campaigns WHERE id = ? AND client = ?", campaign_id, client
+        )
+        return None if row is None else CampaignDocumentRow(**_decoded(row, "info", "links", "document"))
+
+    def get_campaign_revision(self, client: str, campaign_id: str) -> int | None:
+        """Return a campaign's revision, or `None` if the client has no campaign with that id."""
+        row = self._one("SELECT revision FROM campaigns WHERE id = ? AND client = ?", campaign_id, client)
+        return None if row is None else row["revision"]
+
+    def list_campaigns(self, client: str, *, limit: int, offset: int) -> RowPage[CampaignRow]:
+        """Return a page of the client's campaigns, newest first, without their documents.
+
+        Args:
+            client: The client whose campaigns to list.
+            limit: The largest number of rows to return.
+            offset: How many rows to skip before the first one returned.
+
+        Returns:
+            The page, and how many campaigns the client has.
+        """
+        rows, total = self._page(_columns(CampaignRow), "campaigns", "client = ?", [client], limit, offset)
+        return RowPage(items=[_campaign_row(row) for row in rows], total=total)
+
+    def update_campaign(
+        self,
+        client: str,
+        campaign_id: str,
+        *,
+        expected_revision: int,
+        needs_room: bool,
+        **campaign: Unpack[CampaignFields],
+    ) -> CampaignRow:
+        """Write a campaign's new state and add 1 to its revision, if it still has the expected revision.
+
+        Use it for each change that affects no session: a name, a ruleset, an adventure, a placement, and giving up
+        an open run. The check and the write are one transaction, so when two writers start from the same revision,
+        one succeeds and the other changes nothing.
+
+        Args:
+            client: The client the campaign belongs to.
+            campaign_id: The campaign's id.
+            expected_revision: The revision the campaign must have.
+            needs_room: Whether to refuse the write when the client is at the limit on its stored bytes. Pass `False`
+                for a change that a client at the limit can still make: a name, a ruleset, or giving up a run.
+            **campaign: The campaign's new [`CampaignFields`][bxapi.db.CampaignFields].
+
+        Returns:
+            The campaign as stored, at `expected_revision + 1`.
+
+        Raises:
+            KeyError: If the document has no `schema_version` or `engine_version` key.
+            StorageFull: If `needs_room` is `True` and the client has reached the limit on its stored bytes.
+            WriteConflict: If the campaign has another revision, or the client has no campaign with that id.
+        """
+        with self._write_transaction() as connection:
+            if needs_room:
+                self._require_room(client)
+            return self._write_campaign(connection, client, campaign_id, expected_revision, campaign)
+
+    def delete_campaign(self, client: str, campaign_id: str) -> bool:
+        """Delete a campaign. Return `False` if the client has no campaign with that id.
+
+        The campaign's sessions and saves stay, with their `campaign_id`. A session of a deleted campaign, or one
+        promoted to it, can be promoted or attached again.
+        """
+        return self._change("DELETE FROM campaigns WHERE id = ? AND client = ?", campaign_id, client)
+
+    # Campaigns and sessions together
+
+    def open_run(
+        self,
+        client: str,
+        campaign_id: str,
+        *,
+        expected_revision: int,
+        run: int,
+        session_id: str,
+        session: SessionFields,
+        campaign: CampaignFields,
+    ) -> tuple[CampaignRow, SessionRow]:
+        """Store the session of a new run and the campaign that records the run, in one transaction.
+
+        Either both are stored or neither is. When two requests open a run from the same revision, in any thread or
+        process, one succeeds and the other stores nothing.
+
+        Args:
+            client: The client the campaign belongs to.
+            campaign_id: The campaign's id.
+            expected_revision: The revision the campaign must have.
+            run: The new run's number, which becomes the session's `campaign_run`.
+            session_id: A new id for the session, from [`new_id`][bxapi.ids.new_id] with the prefix `ses`. The caller
+                draws it, because the campaign's `links` and `info` contain it.
+            session: The new session's fields.
+            campaign: The campaign's new fields, with the open run in them.
+
+        Returns:
+            The campaign as stored, at `expected_revision + 1`, and the session, at revision 0.
+
+        Raises:
+            KeyError: If either document has no `schema_version` or `engine_version` key.
+            StorageFull: If the client has reached the limit on its stored bytes, or would reach it with the
+                session's document alone. The method stores two documents, and the check counts all but the last.
+            WriteConflict: If the campaign has another revision, or the client has no campaign with that id.
+        """
+        row = _session_row(session_id, session, campaign_id, run)
+        values = _session_values(row)
+        with self._write_transaction() as connection:
+            # Every character of JSON text is one byte, because `_dumps` escapes characters outside ASCII.
+            self._require_room(client, adding=len(values["document"]))
+            stored = self._write_campaign(connection, client, campaign_id, expected_revision, campaign)
+            connection.execute(*_insert_statement("sessions", client, values))
+        return stored, _without_document(row)
+
+    def close_run(
+        self,
+        client: str,
+        campaign_id: str,
+        *,
+        expected_revision: int,
+        run: int,
+        session_id: str,
+        session_revision: int,
+        campaign: CampaignFields,
+    ) -> CampaignRow:
+        """Write a campaign that has taken its party back from a session, if neither has changed, in one transaction.
+
+        The check of the session makes sure that the campaign gets the party as the game left it. If another process
+        executed a command after the caller read the session, or deleted the session, the method writes nothing. The
+        method doesn't change the session. It never raises [`StorageFull`][bxapi.db.StorageFull], so a client can
+        always finish a run.
+
+        Args:
+            client: The client the campaign belongs to.
+            campaign_id: The campaign's id.
+            expected_revision: The revision the campaign must have.
+            run: The number of the run to close, which the session must be a session of.
+            session_id: The id of the session that closes the run.
+            session_revision: The revision the session must have.
+            campaign: The campaign's new fields, with the run closed in them.
+
+        Returns:
+            The campaign as stored, at `expected_revision + 1`.
+
+        Raises:
+            KeyError: If the document has no `schema_version` or `engine_version` key.
+            WriteConflict: If the campaign or the session has another revision, or the client has no such campaign, or
+                no session with that id that's linked to the run.
+        """
+        with self._write_transaction() as connection:
+            linked = connection.execute(
+                "SELECT revision FROM sessions WHERE id = ? AND client = ? AND campaign_id = ? AND campaign_run = ?",
+                (session_id, client, campaign_id, run),
+            ).fetchone()
+            found = None if linked is None else linked["revision"]
+            if found != session_revision:
+                raise WriteConflict("session", session_id, found)
+            return self._write_campaign(connection, client, campaign_id, expected_revision, campaign)
+
+    def find_session_campaign(self, client: str, session_id: str, *, opening_id: str | None = None) -> str | None:
+        """Return the id of the campaign that a session belongs to, among the campaigns the client has now.
+
+        A session belongs to the campaign it's a run of, and to the campaign that was started with its party. With
+        `opening_id`, it also belongs to a campaign with that `osrlib_id`. That finds the campaign of a session that
+        was restored from an imported save, which has no link of its own.
+
+        Args:
+            client: The client the session belongs to.
+            session_id: The session's id.
+            opening_id: The `campaign_id` in the `opening` of the session's document, or `None` to leave it out.
+
+        Returns:
+            The campaign's id. `None` if the session belongs to none, if the client has deleted the campaign, or if
+            the client has no session with that id.
+        """
+        with self._read_transaction() as connection:
+            return self._campaign_of(connection, client, session_id, opening_id)
+
+    def promote_session(
+        self,
+        client: str,
+        session_id: str,
+        *,
+        expected_revision: int,
+        opening_id: str | None,
+        campaign_id: str,
+        campaign: CampaignFields,
+    ) -> CampaignRow:
+        """Store a new campaign with a session's party, and record it on the session, in one transaction.
+
+        A promotion doesn't change the session's revision, so the method also checks that the session belongs to no
+        campaign. When two requests promote a session at once, in any thread or process, one succeeds and the other
+        stores nothing.
+
+        Args:
+            client: The client the session belongs to.
+            session_id: The session's id.
+            expected_revision: The revision the session must have.
+            opening_id: The `campaign_id` in the `opening` of the session's document, or `None` if it has none.
+            campaign_id: A new id for the campaign, from [`new_id`][bxapi.ids.new_id] with the prefix `cmp`. It
+                becomes the campaign's `osrlib_id` too.
+            campaign: The new campaign's fields.
+
+        Returns:
+            The stored campaign, at revision 0.
+
+        Raises:
+            KeyError: If the document has no `schema_version` or `engine_version` key.
+            SessionInCampaign: If the session already belongs to a campaign the client has, as
+                [`find_session_campaign`][bxapi.db.Database.find_session_campaign] describes.
+            StorageFull: If the client has reached the limit on its stored bytes.
+            WriteConflict: If the session has another revision, or the client has no session with that id.
+        """
+        with self._write_transaction() as connection:
+            self._require_room(client)
+            self._require_session(connection, client, session_id, expected_revision)
+            if (owner := self._campaign_of(connection, client, session_id, opening_id)) is not None:
+                raise SessionInCampaign(owner)
+            stored = self._insert_campaign(connection, client, campaign_id, campaign_id, campaign)
+            connection.execute(
+                "UPDATE sessions SET promoted_to = ? WHERE id = ? AND client = ?", (campaign_id, session_id, client)
+            )
+            return stored
+
+    def attach_session(
+        self,
+        client: str,
+        session_id: str,
+        *,
+        expected_revision: int,
+        campaign_id: str,
+        campaign_revision: int,
+        run: int,
+    ) -> SessionRow:
+        """Link a session to a run of a campaign, if neither has changed, in one transaction.
+
+        The method writes only the session's `campaign_id` and `campaign_run`. It changes neither revision, stores no
+        document, and leaves the campaign's `links` as they are. When the session already has this link, the method
+        returns it and checks nothing else, so a repeated request succeeds.
+
+        Args:
+            client: The client the session belongs to.
+            session_id: The session's id.
+            expected_revision: The revision the session must have.
+            campaign_id: The campaign's id.
+            campaign_revision: The revision the campaign must have.
+            run: The number of the run.
+
+        Returns:
+            The session, with the link.
+
+        Raises:
+            SessionInCampaign: If the session is linked to another campaign the client has, or to another run of this
+                one, or was promoted to a campaign the client has.
+            WriteConflict: If the session or the campaign has another revision, or the client doesn't have one of them.
+        """
+        select = f"SELECT {_columns(SessionRow)} FROM sessions WHERE id = ? AND client = ?"
+        with self._write_transaction() as connection:
+            row = connection.execute(select, (session_id, client)).fetchone()
+            if row is None or (row["campaign_id"], row["campaign_run"]) != (campaign_id, run):
+                self._require_session(connection, client, session_id, expected_revision)
+                self._require_campaign(connection, client, campaign_id, campaign_revision)
+                if (owner := self._campaign_of(connection, client, session_id, None)) is not None:
+                    raise SessionInCampaign(owner)
+                connection.execute(
+                    "UPDATE sessions SET campaign_id = ?, campaign_run = ? WHERE id = ? AND client = ?",
+                    (campaign_id, run, session_id, client),
+                )
+                row = connection.execute(select, (session_id, client)).fetchone()
+        return SessionRow(**_decoded(row, "ruleset"))
+
+    # Each of these runs in a transaction of the method that calls it.
+
+    def _insert_campaign(
+        self, connection: sqlite3.Connection, client: str, campaign_id: str, osrlib_id: str, campaign: CampaignFields
+    ) -> CampaignRow:
+        values = _campaign_values(campaign)
+        values |= {"id": campaign_id, "osrlib_id": osrlib_id, "revision": 0, "created_at": values["updated_at"]}
+        connection.execute(*_insert_statement("campaigns", client, values))
+        return self._stored_campaign(connection, client, campaign_id)
+
+    def _write_campaign(
+        self,
+        connection: sqlite3.Connection,
+        client: str,
+        campaign_id: str,
+        expected_revision: int,
+        campaign: CampaignFields,
+    ) -> CampaignRow:
+        self._require_campaign(connection, client, campaign_id, expected_revision)
+        values = _campaign_values(campaign) | {"revision": expected_revision + 1}
+        connection.execute(
+            f"UPDATE campaigns SET {', '.join(f'{column} = ?' for column in values)} WHERE id = ? AND client = ?",
+            [*values.values(), campaign_id, client],
+        )
+        return self._stored_campaign(connection, client, campaign_id)
+
+    @staticmethod
+    def _stored_campaign(connection: sqlite3.Connection, client: str, campaign_id: str) -> CampaignRow:
+        sql = f"SELECT {_columns(CampaignRow)} FROM campaigns WHERE id = ? AND client = ?"
+        return _campaign_row(connection.execute(sql, (campaign_id, client)).fetchone())
+
+    @staticmethod
+    def _require_campaign(connection: sqlite3.Connection, client: str, campaign_id: str, revision: int) -> None:
+        sql = "SELECT revision FROM campaigns WHERE id = ? AND client = ?"
+        row = connection.execute(sql, (campaign_id, client)).fetchone()
+        if row is None or row["revision"] != revision:
+            raise WriteConflict("campaign", campaign_id, None if row is None else row["revision"])
+
+    @staticmethod
+    def _require_session(connection: sqlite3.Connection, client: str, session_id: str, revision: int) -> None:
+        sql = "SELECT revision FROM sessions WHERE id = ? AND client = ?"
+        row = connection.execute(sql, (session_id, client)).fetchone()
+        if row is None or row["revision"] != revision:
+            raise WriteConflict("session", session_id, None if row is None else row["revision"])
+
+    @staticmethod
+    def _campaign_of(
+        connection: sqlite3.Connection, client: str, session_id: str, opening_id: str | None
+    ) -> str | None:
+        # The link comes before the promotion, and both before a campaign that only shares the opening's id. A
+        # comparison with NULL is NULL, which matches no row and sorts last.
+        row = connection.execute(
+            "SELECT campaigns.id FROM sessions JOIN campaigns ON campaigns.client = sessions.client AND"
+            " (campaigns.id = sessions.campaign_id OR campaigns.id = sessions.promoted_to OR campaigns.osrlib_id = ?)"
+            " WHERE sessions.id = ? AND sessions.client = ? ORDER BY campaigns.id = sessions.campaign_id DESC,"
+            " campaigns.id = sessions.promoted_to DESC, campaigns.seq DESC LIMIT 1",
+            (opening_id, session_id, client),
+        ).fetchone()
+        return None if row is None else row["id"]
+
+    # Settings
+
+    def insert_setting(self, client: str, *, name: str, info: JsonObject, document: JsonObject) -> SettingRow:
+        """Store a new setting, which never changes afterward.
+
+        Args:
+            client: The client the setting belongs to.
+            name: The setting's name.
+            info: The setting's public fields, so a list reads no document.
+            document: The setting document.
+
+        Returns:
+            The stored setting, with a new id.
+
+        Raises:
+            KeyError: If the document has no `schema_version` or `engine_version` key.
+            StorageFull: If the client has reached the limit on its stored bytes.
+        """
+        schema_version, engine_version = _envelope_versions(document)
+        row = SettingRow(
+            id=new_id("set"),
+            name=name,
+            info=info,
+            schema_version=schema_version,
+            engine_version=engine_version,
+            created_at=utc_now(),
+        )
+        self._insert("settings", client, _values(row) | {"info": _dumps(info), "document": _dumps(document)})
+        return row
+
+    def get_setting(self, client: str, setting_id: str) -> SettingRow | None:
+        """Return a setting without its document, or `None` if the client has no setting with that id."""
+        row = self._one(f"SELECT {_columns(SettingRow)} FROM settings WHERE id = ? AND client = ?", setting_id, client)
+        return None if row is None else SettingRow(**_decoded(row, "info"))
+
+    def get_setting_document(self, client: str, setting_id: str) -> JsonObject | None:
+        """Return a setting's document, or `None` if the client has no setting with that id."""
+        row = self._one("SELECT document FROM settings WHERE id = ? AND client = ?", setting_id, client)
+        return None if row is None else json.loads(row["document"])
+
+    def list_settings(self, client: str, *, limit: int, offset: int) -> RowPage[SettingRow]:
+        """Return a page of the client's settings, newest first, without their documents.
+
+        Args:
+            client: The client whose settings to list.
+            limit: The largest number of rows to return.
+            offset: How many rows to skip before the first one returned.
+
+        Returns:
+            The page, and how many settings the client has.
+        """
+        rows, total = self._page(_columns(SettingRow), "settings", "client = ?", [client], limit, offset)
+        return RowPage(items=[SettingRow(**_decoded(row, "info")) for row in rows], total=total)
+
+    def delete_setting(self, client: str, setting_id: str) -> bool:
+        """Delete a setting. Return `False` if the client has no setting with that id.
+
+        A campaign or a session that uses the setting has its own copy.
+        """
+        return self._change("DELETE FROM settings WHERE id = ? AND client = ?", setting_id, client)
 
     # Idempotency keys
 
@@ -1257,14 +1936,15 @@ class Database:
                 self._connection.execute("COMMIT")
 
 
-type _RowChange = Callable[[dict[str, Any]], dict[str, Any] | None]
+type _RowChange = Callable[[dict[str, Any]], dict[str, Any]]
 
 
 def _row_changes(reader: DocumentReader) -> dict[str, _RowChange]:
     """Return, for each table the conversion copies, the function that turns an old row into a new one.
 
     The tables are in the order the conversion copies them. It doesn't copy `client_usage`, because the triggers of
-    the new file count each row as it arrives. A function that returns `None` leaves its row out.
+    the new file count each row as it arrives. The old layout has no `campaigns` and no `settings`. A row has the
+    columns of the old layout, so each column that the new one adds to `sessions` and `saves` is null.
     """
 
     def unchanged(row: dict[str, Any]) -> dict[str, Any]:
@@ -1274,12 +1954,13 @@ def _row_changes(reader: DocumentReader) -> dict[str, _RowChange]:
         reader.see_character(row["id"], json.loads(row["document"]))
         return row
 
-    def adventure(row: dict[str, Any]) -> dict[str, Any] | None:
-        info = reader.adventure_info(row["id"], json.loads(row["document"]))
-        return None if info is None else row | {"info": _dumps(info)}
+    def adventure(row: dict[str, Any]) -> dict[str, Any]:
+        info = reader.adventure_info(row["id"], json.loads(row["document"]), json.loads(row["info"]))
+        return row | {"info": _dumps(info)}
 
     def session(row: dict[str, Any]) -> dict[str, Any]:
-        return row | {"ruleset": _dumps(reader.session_ruleset(row["id"], json.loads(row["document"])))}
+        reader.see_session(row["id"], json.loads(row["document"]))
+        return row
 
     def save(row: dict[str, Any]) -> dict[str, Any]:
         reader.see_save(row["id"], json.loads(row["document"]))
@@ -1306,8 +1987,6 @@ def _copy_table(old: sqlite3.Connection, new: sqlite3.Connection, table: str, ch
                 f"The row {row['id']!r} of the table {table!r} holds a document that isn't JSON, which no bxapi "
                 f"writes, so the file can't be converted: {error}"
             ) from error
-        if values is None:
-            continue
         placeholders = ", ".join("?" for _ in values)
         new.execute(f"INSERT INTO {table} ({', '.join(values)}) VALUES ({placeholders})", list(values.values()))
         written += 1
@@ -1401,8 +2080,9 @@ def convert_previous_layout(source: str, target: str, reader: DocumentReader) ->
     Use it to move a server to the release that changed the layout. The function reads a file with layout
     [`PREVIOUS_LAYOUT_VERSION`][bxapi.db.PREVIOUS_LAYOUT_VERSION] and writes one with layout
     [`LAYOUT_VERSION`][bxapi.db.LAYOUT_VERSION]. Every row keeps its id, its client, its times, and its place in a
-    list, and every stored document is copied byte for byte. The function fills the columns that the new layout
-    adds or changes from `reader`. It counts each client's stored bytes again, because the new columns change them.
+    list, and every stored document is copied byte for byte. The function takes the new `info` of each adventure from
+    `reader`, leaves the columns that the new layout adds null, and leaves the tables that it adds empty. It counts
+    each client's stored bytes again, because a new `info` changes them.
 
     The function never writes to the old file. It reads it through a read-only connection, in one transaction, so it
     includes what a write-ahead log beside the file holds, and it reads a consistent copy even while a server uses
@@ -1416,7 +2096,7 @@ def convert_previous_layout(source: str, target: str, reader: DocumentReader) ->
     Args:
         source: The path of the database file to read.
         target: The path of the file to write. Its directory must exist.
-        reader: The values for the new columns, as [`DocumentReader`][bxapi.db.DocumentReader] describes.
+        reader: The new value of each adventure's `info`, as [`DocumentReader`][bxapi.db.DocumentReader] describes.
 
     Returns:
         The number of rows written to each table, by table name. `None` if `target` already exists with layout
