@@ -33,7 +33,7 @@ import logging
 import sqlite3
 from collections.abc import Mapping, Sequence
 from http import HTTPStatus
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -57,15 +57,22 @@ __all__ = [
     "PROBLEM_MEDIA_TYPE",
     "VALIDATION_ERROR",
     "ApiError",
+    "CampaignConflictReason",
     "DiceRange",
     "FieldError",
     "PayloadValidationError",
     "Problem",
+    "ReplayLimit",
+    "campaign_busy",
+    "campaign_conflict",
+    "campaign_refused",
+    "campaign_unreadable",
     "conflict",
     "content_invalid",
     "content_too_large",
     "database_busy",
     "forbidden",
+    "hand_off_refused",
     "install_error_handlers",
     "internal_error",
     "invalid",
@@ -73,7 +80,11 @@ __all__ = [
     "not_found",
     "problem_response",
     "problem_responses",
+    "replay_busy",
+    "replay_too_long",
+    "replay_unavailable",
     "request_timeout",
+    "session_in_campaign",
     "shorten",
     "storage_full",
     "unsupported_media_type",
@@ -108,6 +119,53 @@ INTERNAL_ERROR = (
     "logs it. Report the request to the server's operator."
 )
 """The OpenAPI entry for 500 `internal_error`, which every route under `/v1` can return."""
+
+CampaignConflictReason = Literal[
+    "run_open",
+    "run_not_open",
+    "other_session",
+    "state_invalid",
+    "key_taken",
+    "adventures_full",
+    "document_full",
+    "no_map",
+    "other_map",
+    "already_opened",
+]
+"""The values of a `campaign_conflict` problem's `reason`."""
+
+ReplayLimit = Literal["commands", "work"]
+"""The values of a `replay_too_long` problem's `limit`."""
+
+_CAMPAIGN_CONFLICTS: dict[str, str] = {
+    "run_open": "The campaign has an open run. Close or abandon the run, then send the request again.",
+    "run_not_open": "That run isn't the campaign's open run. Read open_run and last_run in the campaign's info.",
+    "other_session": "That session isn't a session of this run. Name a session whose campaign is this run.",
+    "state_invalid": (
+        "The game's state was changed outside play, so the server couldn't read the campaign after this change. "
+        "Restore another save of the run and close the run with its session, or abandon the run."
+    ),
+    "key_taken": (
+        "The campaign can't use that key for another adventure. Send another key. A party promoted from a session "
+        "reserves the keys of its earlier adventures."
+    ),
+    "adventures_full": (
+        "The campaign has the most adventures that osrlib allows. To play more adventures, a referee starts another "
+        "campaign with the party state of the session that closed the last run."
+    ),
+    "document_full": (
+        "With another adventure, the campaign would be larger than the server allows. To play more adventures, a "
+        "referee starts another campaign with the party state of the session that closed the last run."
+    ),
+    "no_map": ("The campaign has no map. To use a placement or an adventure's map, create a campaign with a setting."),
+    "other_map": (
+        "The adventure bundles a map that isn't the campaign's. Send a placement for the campaign's map, or start a "
+        "campaign with the adventure's map."
+    ),
+    "already_opened": (
+        "A run of the adventure was opened, so its placement can't change. Add the adventure under another key."
+    ),
+}
 
 _MAX_TEXT_SHOWN = 128
 
@@ -191,6 +249,10 @@ class Problem(BaseModel):
     - `party_invalid` adds `rejections` when osrlib refuses to start a game with the party.
     - `not_found` adds `resource` and `id`.
     - `revision_conflict` and `session_busy` add `revision`.
+    - `hand_off_refused` and `campaign_refused` add `rejections`.
+    - `session_in_campaign` adds `campaign_id`.
+    - `campaign_conflict` adds `reason`.
+    - `replay_too_long` adds `limit`, `value`, and `maximum`.
     - `referee_command` adds `command_type`.
     - `referee_member` adds `member_id` and `rejections`.
     - `character_invalid` adds `rejections` when osrlib reports them. Otherwise it adds `field`
@@ -227,7 +289,8 @@ class Problem(BaseModel):
     """On `not_found`, the requested id (truncated to 128 characters with `...`). On
     `character_invalid` without `rejections`, the offending id value, such as an unknown item id."""
     revision: int | SkipJsonSchema[None] = left_out_when_none()
-    """Present on `revision_conflict` and `session_busy`: the session's current revision."""
+    """Present on `revision_conflict` and `session_busy`: the current revision of the session, or of the campaign for
+    a `revision_conflict` on a campaign."""
     command_type: str | SkipJsonSchema[None] = left_out_when_none()
     """Present on `referee_command`: the `command_type` of the referee command a player sent."""
     member_id: str | SkipJsonSchema[None] = left_out_when_none()
@@ -249,7 +312,38 @@ class Problem(BaseModel):
     command orders whom no player may order, with the member's id in `params.character`. Its `code` is
     `party.control.referee_controls` for a member the referee controls, or `party.control.deserting` for a deserting
     retainer. Present on `party_invalid` when osrlib refuses to start a game with the party: osrlib's reasons, such as
-    `session.start.party_invalid`. A `content_invalid` for a game that osrlib refuses to start has them too."""
+    `session.start.party_invalid`. A `content_invalid` for a game that osrlib refuses to start has them too. Present
+    on `hand_off_refused`: why osrlib can't take the party out of the session or start a campaign with it, such as
+    `session.hand_off.still_playing`. Present on `campaign_refused`: why osrlib won't open or close the run, such as
+    `campaign.run.open`."""
+    campaign_id: str | SkipJsonSchema[None] = left_out_when_none()
+    """Present on `session_in_campaign`: the `id` of the campaign that the session belongs to."""
+    reason: CampaignConflictReason | SkipJsonSchema[None] = left_out_when_none()
+    """Present on `campaign_conflict`: what rules the change out.
+
+    - `run_open`: The campaign has an open run. Close or abandon the run, then change the ruleset.
+    - `run_not_open`: The run in the path isn't the open one. Read `open_run` and `last_run` in the campaign's info.
+    - `other_session`: The session isn't one of this run. Send the id of a session whose `campaign` is this run.
+    - `state_invalid`: The game's state was changed outside play, so the server couldn't read the campaign after this
+      change. Restore another save of the run and close the run with its session, or abandon the run.
+    - `key_taken`: Another adventure has the key, or the party's history reserves it. Send another key.
+    - `adventures_full`: The campaign has 100 adventures, the most that osrlib allows. Start another campaign with the
+      party. A referee gets the party's state from the session that closed the last run, and creates the campaign
+      with it.
+    - `document_full`: With the adventure, the campaign document would be larger than `BXAPI_MAX_BODY_BYTES`. Do as
+      for `adventures_full`.
+    - `no_map`: The campaign has no map. Create the campaign with a setting to use a placement or this adventure's map.
+    - `other_map`: The adventure bundles a map that isn't the campaign's. Send a `placement`, or start a campaign with
+      the adventure's map.
+    - `already_opened`: A run of the adventure was opened, so its placement can't change. Add the adventure under
+      another key."""
+    limit: ReplayLimit | SkipJsonSchema[None] = left_out_when_none()
+    """Present on `replay_too_long`: the limit that the save exceeds. `commands` is the number of commands in its log,
+    and `work` is the game days since the game began, multiplied by the number of party members plus 16."""
+    value: int | SkipJsonSchema[None] = left_out_when_none()
+    """Present on `replay_too_long`: the save's own number for `limit`, which is more than `maximum`."""
+    maximum: int | SkipJsonSchema[None] = left_out_when_none()
+    """Present on `replay_too_long`: the most that the server's settings allow for `limit`."""
 
     @field_validator("detail")
     @classmethod
@@ -394,6 +488,158 @@ def conflict(code: str, detail: str, **extras: Any) -> ApiError:
     return ApiError(409, code, detail, **extras)
 
 
+def hand_off_refused(rejections: Sequence[Rejection], detail: str | None = None) -> ApiError:
+    """Build the 409 for a session whose party osrlib can't take out of it, or can't start a campaign with.
+
+    Args:
+        rejections: osrlib's reasons. For a player, leave out any param that quotes the adventure.
+        detail: What stops the hand-off and what to do about it, or `None` for a sentence that refers to
+            `rejections`.
+
+    Returns:
+        An [`ApiError`][bxapi.errors.ApiError] with the code `hand_off_refused`.
+    """
+    return conflict(
+        "hand_off_refused",
+        detail or "The party can't leave this session for another game. See `rejections` for osrlib's reasons.",
+        rejections=list(rejections),
+    )
+
+
+def session_in_campaign(campaign_id: str) -> ApiError:
+    """Build the 409 for a session that can't join or start a campaign because it already belongs to one.
+
+    Args:
+        campaign_id: The id of the campaign the session belongs to, which the caller's client has.
+
+    Returns:
+        An [`ApiError`][bxapi.errors.ApiError] with the code `session_in_campaign` and the `campaign_id`.
+    """
+    return conflict(
+        "session_in_campaign",
+        f"The session belongs to the campaign {campaign_id}, so it can't join or start another. Use that campaign.",
+        campaign_id=campaign_id,
+    )
+
+
+def campaign_refused(rejections: Sequence[Rejection]) -> ApiError:
+    """Build the 409 for a run that osrlib won't open or close.
+
+    Args:
+        rejections: osrlib's reasons.
+
+    Returns:
+        An [`ApiError`][bxapi.errors.ApiError] with the code `campaign_refused`.
+    """
+    return conflict(
+        "campaign_refused",
+        "osrlib refuses to open or close this run. Fix what each of the `rejections` names, and send the request "
+        "again.",
+        rejections=list(rejections),
+    )
+
+
+def campaign_conflict(reason: str, detail: str | None = None) -> ApiError:
+    """Build the 409 for a change that a campaign's state rules out, when osrlib has no code for the cause.
+
+    Args:
+        reason: One of the values of [`CampaignConflictReason`][bxapi.errors.CampaignConflictReason].
+        detail: What rules the change out and what to do about it, or `None` for the sentence for `reason`.
+
+    Returns:
+        An [`ApiError`][bxapi.errors.ApiError] with the code `campaign_conflict` and the `reason`.
+
+    Raises:
+        KeyError: If `reason` isn't one of those values.
+
+    Examples:
+        ```python
+        from bxapi.errors import campaign_conflict
+
+        error = campaign_conflict("run_open")
+        assert error.extras == {"reason": "run_open"}
+        assert error.detail.startswith("The campaign has an open run.")
+        ```
+    """
+    default = _CAMPAIGN_CONFLICTS[reason]
+    return conflict("campaign_conflict", detail or default, reason=reason)
+
+
+def campaign_busy() -> ApiError:
+    """Build the 409 for a request that did nothing because another request had the campaign.
+
+    Returns:
+        An [`ApiError`][bxapi.errors.ApiError] with the code `campaign_busy`.
+    """
+    return conflict(
+        "campaign_busy",
+        "Another request used or changed the campaign, so this request did nothing. Send it again.",
+    )
+
+
+def campaign_unreadable() -> ApiError:
+    """Build the 500 for a stored campaign that osrlib can't load.
+
+    The detail contains nothing from osrlib's message, which can quote the stored state. The caller logs the message
+    with the campaign's id.
+
+    Returns:
+        An [`ApiError`][bxapi.errors.ApiError] with the code `campaign_unreadable`.
+    """
+    return ApiError(500, "campaign_unreadable", "The server can't load this campaign's stored state.")
+
+
+def replay_unavailable() -> ApiError:
+    """Build the 409 for a save that has no record of how its game began.
+
+    Returns:
+        An [`ApiError`][bxapi.errors.ApiError] with the code `replay_unavailable`.
+    """
+    return conflict(
+        "replay_unavailable",
+        "The game began before osrlib 3, so its save has no record of the party and the seed it started with, and "
+        "the server can't replay it. You can still restore the save.",
+    )
+
+
+def replay_too_long(limit: str, value: int, maximum: int) -> ApiError:
+    """Build the 409 for a save whose replay would take the server too long.
+
+    Args:
+        limit: The limit the save exceeds: one of the values of [`ReplayLimit`][bxapi.errors.ReplayLimit].
+        value: The save's own number.
+        maximum: The most that the server allows.
+
+    Returns:
+        An [`ApiError`][bxapi.errors.ApiError] with the code `replay_too_long`, and `limit`, `value`, and `maximum`
+        as extra members.
+    """
+    return conflict(
+        "replay_too_long",
+        f"The game is too long for this server to replay. Its `{limit}` is {value}, and the most is {maximum}.",
+        limit=limit,
+        value=value,
+        maximum=maximum,
+    )
+
+
+def replay_busy(retry_after: int = 1) -> ApiError:
+    """Build the 409 for a replay that didn't start because the server is running another one.
+
+    Args:
+        retry_after: The seconds to wait before the client sends the request again.
+
+    Returns:
+        An [`ApiError`][bxapi.errors.ApiError] with the code `replay_busy` and a `Retry-After` header.
+    """
+    return ApiError(
+        409,
+        "replay_busy",
+        "The server is running another replay, and it runs one at a time. Send the request again.",
+        headers={"Retry-After": str(retry_after)},
+    )
+
+
 def invalid(code: str, detail: str, **extras: Any) -> ApiError:
     """Build the 422 for a request that's well formed but that the server can't accept.
 
@@ -512,7 +758,8 @@ def storage_full(used_bytes: int, max_bytes: int) -> ApiError:
         507,
         "storage_full",
         f"The server stores {used_bytes} bytes for your client, and the limit is {max_bytes}. The request stored "
-        "nothing. Delete sessions, saves, adventures, or characters you no longer need, and send the request again.",
+        "nothing. Delete sessions, saves, adventures, characters, campaigns, or settings you no longer need, and send "
+        "the request again.",
         used_bytes=used_bytes,
         max_bytes=max_bytes,
     )
