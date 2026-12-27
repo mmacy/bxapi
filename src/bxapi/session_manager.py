@@ -61,6 +61,7 @@ from osrlib.crawl.views import PlayerView, build_player_view
 from osrlib.data import load_equipment, load_monsters
 from osrlib.errors import ContentValidationError, OsrlibError, StartRefused
 from osrlib.persistence import load_game, save_game
+from pydantic import ValidationError
 
 from bxapi.db import Database, SessionRow, utc_now
 from bxapi.errors import ApiError, conflict, invalid, not_found
@@ -100,7 +101,7 @@ _PARTY_REFUSALS = frozenset({"session.start.party_invalid", "session.start.party
 _RESERVED_SLASH = re.compile(r"(?<=@)([a-z0-9][a-z0-9_-]{0,39})/")
 """The key and the slash of an id of the form `@<key>/<id>`, which osrlib 3.0 reserved."""
 
-_SLASH_STAND_INS = "~^|"
+_SLASH_STAND_INS = "~^|¤¦§¬"
 """The characters that can stand in for the slash of a reserved id while the server checks the rest of an adventure."""
 
 _log = logging.getLogger("bxapi")
@@ -300,7 +301,10 @@ def _without_reserved_ids(adventure: Adventure) -> Adventure | None:
     stand_in = next((character for character in _SLASH_STAND_INS if character not in text), None)
     if stand_in is None or _RESERVED_SLASH.search(text) is None:
         return None
-    return Adventure.model_validate_json(_RESERVED_SLASH.sub(rf"\1{stand_in}", text))
+    try:
+        return Adventure.model_validate_json(_RESERVED_SLASH.sub(rf"\1{stand_in}", text))
+    except ValidationError:
+        return None
 
 
 def load_stored_save(save_id: str, document: Mapping[str, object]) -> GameSession:
