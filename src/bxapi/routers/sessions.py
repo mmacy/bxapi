@@ -32,6 +32,7 @@ from osrlib.crawl.events import AnyEvent, player_copy
 from osrlib.crawl.session import GameSession
 from osrlib.crawl.tactical import TacticalAreaPreview, TacticalDeclarationPreview, TacticalTurnPreview
 from osrlib.crawl.views import PlayerView, RefereeView, build_player_view, build_referee_view
+from osrlib.errors import ContentValidationError
 from osrlib.messages import format_message
 from pydantic import Field, field_validator, model_validator
 from pydantic.json_schema import SkipJsonSchema
@@ -39,7 +40,7 @@ from pydantic.json_schema import SkipJsonSchema
 from bxapi.adventures import find_adventure
 from bxapi.auth import CurrentPrincipal, Principal, RefereePrincipal
 from bxapi.creation import find_character
-from bxapi.db import Database, JsonObject, SaveRow, SessionRow
+from bxapi.db import SQLITE_INTEGER_MAX, Database, JsonObject, SaveRow, SessionRow
 from bxapi.errors import (
     INTERNAL_ERROR,
     VALIDATION_ERROR,
@@ -49,6 +50,7 @@ from bxapi.errors import (
     invalid,
     not_found,
     problem_responses,
+    stored_content_error,
 )
 from bxapi.idempotency import IdempotentRoute
 from bxapi.json_body import accepts_document
@@ -65,6 +67,9 @@ __all__ = [
     "NAME_MAX_LENGTH",
     "AddSessionMemberRequest",
     "BattleRoundPreviewRequest",
+    "CampaignIdQuery",
+    "CampaignLink",
+    "CampaignRunQuery",
     "Clock",
     "CommandChoice",
     "CommandOutcome",
@@ -109,14 +114,27 @@ SessionId = Annotated[
     ),
 ]
 
+CampaignIdQuery = Annotated[
+    str | None, Query(description="Filter by the campaign's server id (`cmp_` and 22 characters), even after deletion.")
+]
+CampaignRunQuery = Annotated[
+    int | None,
+    Query(
+        ge=1,
+        le=SQLITE_INTEGER_MAX,
+        description="Filter by run number, starting at 1. "
+        "Without `campaign_id`, match that number across all your campaigns.",
+    ),
+]
+
 _NOT_FOUND = "`not_found`: Your client has no session with this id. `GET /v1/sessions` lists your sessions."
 _BUSY = (
     "`session_busy`: The request waited more than 5 seconds for another request running on the session and made no "
     "changes. `revision` reports the session's current revision. Retry the request."
 )
 _UNREADABLE = (
-    "`session_unreadable`: The server's osrlib can't load the session's stored state, for example because a server "
-    "running another osrlib version wrote it. Report the session's id and `request_id` to the server's operator."
+    "`session_unreadable`: The server's osrlib can't load the session's stored state or refuses its embedded "
+    "adventure. Report the session's id and `request_id` to the server's operator."
 )
 _REFEREE_EVENTS = (
     "`referee_required`: A player passed `visibility=referee`. Omit `visibility` (or pass `visibility=player`) to "
@@ -190,7 +208,8 @@ _PARTY_FULL = (
     "`party_invalid`: The command adds a member (`add_member`, `enrol_recruit`, `offer_retainer`, `rejoin`, "
     "`join_party`, or a `hold_until_encounter_ends` with a `join_party`) and the party already has 20 members or "
     "more, or a `carry_on` names more than 20 characters. A companion whose `join_party` is held until the encounter "
-    "ends counts as a member. "
+    "ends counts as a member. A `leave_behind` also gets this code when 100 or more characters wait in town, "
+    "unless the party has fallen. Use `rejoin` to bring someone back first. "
     "The server checks the party's size before osrlib checks the command, so a full party gets this code in any mode. "
     "Nothing ran, and `revision` stays as it was. To make room, dismiss a retainer with `dismiss_retainer`, take a "
     "dead member out with `leave_behind` in town, or have the referee send `remove_member`."
@@ -217,6 +236,15 @@ class Clock(ApiModel):
         return cls(rounds=clock.rounds, turns=clock.turns, days=clock.days)
 
 
+class CampaignLink(ApiModel):
+    """The campaign and run that a session or save belongs to."""
+
+    id: str
+    """Server id of the campaign, even if you deleted it after opening the run."""
+    run: int
+    """Run number within that campaign, starting at 1."""
+
+
 class SessionInfo(ApiModel):
     """Metadata for a game session, returned by session list, create, get, rename, and restore operations."""
 
@@ -225,6 +253,8 @@ class SessionInfo(ApiModel):
     name: str
     """Display name of the session. Defaults to `adventure_name` and can be updated via
     `PATCH /v1/sessions/{session_id}`."""
+    campaign: CampaignLink | None
+    """The run that opened this session or that you restored from a save. `null` for a session with no link."""
     adventure_id: str | None
     """Adventure identifier that started the session, or `null` when restored from an imported save.
     Play continues unaffected if `adventure_id` is `null` or you deleted the original adventure,
@@ -270,6 +300,8 @@ class SaveInfo(ApiModel):
     session_id: str | None
     """Source session `id` that produced the save (even if you later deleted that session), or
     `null` when imported via `POST /v1/saves/import`."""
+    campaign: CampaignLink | None
+    """The session's campaign link when you saved it, or `null` for an unlinked session or an imported save."""
     adventure_id: str | None
     """Source session's `adventure_id` when you saved the session (even if later deleted), or `null`
     for an imported save or a save made from a session restored from an imported save."""
@@ -472,6 +504,12 @@ class EventPage(ApiModel):
     """Total number of events of the requested `visibility` currently in the session log."""
 
 
+def _campaign_link(row: SessionRow | SaveRow) -> CampaignLink | None:
+    if row.campaign_id is None or row.campaign_run is None:
+        return None
+    return CampaignLink(id=row.campaign_id, run=row.campaign_run)
+
+
 def session_info(row: SessionRow) -> SessionInfo:
     """Return the session info for a row of the `sessions` table.
 
@@ -485,6 +523,7 @@ def session_info(row: SessionRow) -> SessionInfo:
     return SessionInfo(
         id=row.id,
         name=row.name,
+        campaign=_campaign_link(row),
         adventure_id=row.adventure_id,
         adventure_name=row.adventure_name,
         mode=mode,
@@ -511,6 +550,7 @@ def save_info(row: SaveRow) -> SaveInfo:
     return SaveInfo(
         id=row.id,
         session_id=row.session_id,
+        campaign=_campaign_link(row),
         adventure_id=row.adventure_id,
         adventure_name=row.adventure_name,
         label=row.label,
@@ -703,9 +743,9 @@ def _run(
                 "reasons when it refuses to start the game.",
                 "`content_invalid`: `party_document` isn't a valid party document, or the server's osrlib refuses a "
                 "stored adventure or a stored character that an older osrlib version accepted, such as a character "
-                "whose custom class casts from two spell lists. `detail` has osrlib's reason. For a `player` key, it "
-                "says only that osrlib refuses the stored adventure, because the reason can name parts of the "
-                "adventure that the players haven't seen. Fix the party document, upload a fixed adventure via "
+                "whose custom class casts from two spell lists. Only a referee gets osrlib's message "
+                "and field errors about a stored adventure. Players get a fixed message and any player-visible "
+                "rejections. Fix the party document, upload a fixed adventure via "
                 "`POST /v1/adventures` and start the session with the new `adventure_id`, or import a fixed character "
                 "via `POST /v1/characters/import` and send its new id.",
             ],
@@ -734,15 +774,18 @@ def create_session(request: Request, principal: CurrentPrincipal, body: CreateSe
     db = _db(request)
     adventure = find_adventure(db, principal, body.adventure_id)
     party = party_from_request(db, principal, character_ids=body.character_ids, party_document=body.party_document)
-    row = _sessions(request).start(
-        principal.client,
-        name=body.name,
-        adventure_id=body.adventure_id,
-        adventure=adventure,
-        party=party,
-        seed=seed,
-        ruleset=body.ruleset,
-    )
+    try:
+        row = _sessions(request).start(
+            principal.client,
+            name=body.name,
+            adventure_id=body.adventure_id,
+            adventure=adventure,
+            party=party,
+            seed=seed,
+            ruleset=body.ruleset,
+        )
+    except ContentValidationError as error:
+        raise stored_content_error(error, referee=principal.is_referee) from error
     return session_info(row)
 
 
@@ -758,15 +801,22 @@ def list_sessions(
             "`tactical`, `returning`, `game_over`, `victory`, or `left`). Omit to return sessions in all modes."
         ),
     ] = None,
+    campaign_id: CampaignIdQuery = None,
+    campaign_run: CampaignRunQuery = None,
 ) -> Page[SessionInfo]:
     """Return a page of your client's sessions, ordered newest first.
 
     Use this list for a game-selection menu, passing `mode` to filter (for example, `victory` for completed wins).
-    Reads stored metadata directly without acquiring any session lock, so an active command on a session never blocks
-    this call.
+    Filter by `campaign_id`, `campaign_run`, or both to find sessions of a campaign, including restored copies.
+    Each session matches every filter you pass. The server reads stored metadata without waiting for a session lock.
     """
     rows = _db(request).list_sessions(
-        principal.client, limit=page.limit, offset=page.offset, mode=None if mode is None else mode.value
+        principal.client,
+        limit=page.limit,
+        offset=page.offset,
+        mode=None if mode is None else mode.value,
+        campaign_id=campaign_id,
+        campaign_run=campaign_run,
     )
     return Page(items=[session_info(row) for row in rows.items], total=rows.total, limit=page.limit, offset=page.offset)
 
@@ -778,7 +828,7 @@ def list_sessions(
     responses=problem_responses({404: [_NOT_FOUND]}),
 )
 def get_session(request: Request, principal: CurrentPrincipal, session_id: SessionId) -> SessionInfo:
-    """Return metadata for one session: `name`, `adventure_id`, `mode`, `ended`, `revision`, `clock`, and timestamps.
+    """Return metadata for one session, including its campaign link, mode, revision, and clock.
 
     Reads the `sessions` table directly without waiting on the session lock. Poll `revision` (with `If-None-Match`)
     to check whether another request advanced the game. To render what the players see in play, call
@@ -1125,10 +1175,11 @@ def send_command(
       choices `town_recruit` lists for the class, and adds the character at the back of the marching order with gold
       and no gear. `leave_behind` takes a dead or petrified member, or a living player character who retires, out of
       the party with everything they carry, so take what the party wants first. An item the adventure still needs
-      stays with the party. The character waits in town, in the view's `away`, and `rejoin` brings them back, unless
-      the party had fallen when they left. `town_roll_recruit_rejections`, `town_enrol_recruit_rejections`, and
-      `town_leave_behind_rejections` answer ahead of time. An `enrol_recruit` or a `rejoin` for a party that already
-      has `max_party_size` members gets 422 `party_invalid`.
+      stays with the party. When 100 or more characters wait in town, `leave_behind` gets 422 `party_invalid`
+      unless the party has fallen. Use `rejoin` to bring someone back from the view's `away` list first.
+      Departures after the party falls are permanent. `town_roll_recruit_rejections`,
+      `town_enrol_recruit_rejections`, and `town_leave_behind_rejections` answer ahead of time.
+      An `enrol_recruit` or a `rejoin` for a party that already has `max_party_size` members gets 422 `party_invalid`.
     - **Ending a trip and the adventure (`end_expedition`, `leave_adventure`, `carry_on`):** The view's
       `expedition_open` is `true` while the party is on a trip whose treasure isn't shared out. Coming back to town with
       `travel_to_town` or `enter_town` ends the trip. After a referee's `place_party` puts the party in town, it stays
@@ -1679,6 +1730,9 @@ def preview_command(
     the command itself, plus the save and the load, and holds the session lock for that time. Call it once for a
     command, not on every cursor move.
 
+    The same party limits apply to previews and commands. When 100 characters wait in town, `leave_behind`
+    gets 422 `party_invalid` unless the party has fallen.
+
     The role checks are the ones `POST /v1/sessions/{session_id}/commands` makes: a player who previews a referee
     command gets 403 `referee_command`, a player who previews an order to a member whose orders only the referee gives
     gets 403 `referee_member`, and a player who sets `source` gets 403 `referee_required`. The answer is
@@ -2178,6 +2232,8 @@ def save_session(
 ) -> SaveInfo:
     """Snapshot the session after its last accepted command into a new save and return the save's metadata.
 
+    The save copies the session's `campaign` link so you can find and restore a checkpoint of this run.
+
     The request body is optional: pass `label` to name the checkpoint in save menus, or send an empty body. Reads
     the persisted session row without waiting for any command currently holding the session lock, and leaves the
     session and its `revision` unchanged. Pass the returned `id` to `POST /v1/saves/{save_id}/restore` to start a
@@ -2190,6 +2246,8 @@ def save_session(
     saved = db.insert_save(
         principal.client,
         session_id=row.id,
+        campaign_id=row.campaign_id,
+        campaign_run=row.campaign_run,
         adventure_id=row.adventure_id,
         adventure_name=row.adventure_name,
         label=body.label,

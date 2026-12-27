@@ -49,7 +49,7 @@ from bxapi.errors import (
     validation_error,
 )
 from bxapi.idempotency import key_in_progress, key_interrupted, key_reused
-from bxapi.json_body import SMALL_BODY_BYTES, body_limit
+from bxapi.json_body import IMPORT_MULTIPLIER, SMALL_BODY_BYTES, allows_import, body_limit
 from bxapi.rate_limit import rate_limited
 from bxapi.routers import V1_ROUTERS
 from bxapi.session_manager import LOCK_TIMEOUT_SECONDS, session_busy, session_unreadable
@@ -193,6 +193,18 @@ def shared_problems() -> tuple[SharedProblem, ...]:
             *small_body_operations,
         ),
         shared(
+            "import_too_large",
+            "Send an import larger than the referee limit",
+            "A referee can send four times the ordinary document limit. A player gets the ordinary limit.",
+            content_too_large(IMPORT_MULTIPLIER * max_bytes),
+            *(
+                route.name
+                for router in V1_ROUTERS
+                for route in router.routes
+                if isinstance(route, APIRoute) and allows_import(route.endpoint)
+            ),
+        ),
+        shared(
             "content_too_large",
             "Send a document body over the limit",
             f"The response to a document body larger than {max_bytes:,} bytes, the server's default "
@@ -255,7 +267,7 @@ def shared_problems() -> tuple[SharedProblem, ...]:
         shared(
             "session_unreadable",
             "Load a session osrlib can't read",
-            "The response when the server's osrlib can't load the session's stored state.",
+            "The server's osrlib can't load the session or refuses its embedded adventure.",
             session_unreadable("session"),
         ),
         shared(
@@ -306,8 +318,8 @@ def shared_problems() -> tuple[SharedProblem, ...]:
         shared(
             "stored_adventure_invalid",
             "Read an adventure the server's osrlib refuses",
-            "The response when the server's osrlib refuses a stored adventure document that an older osrlib version "
-            "accepted. `detail` is osrlib's reason, and `errors` has it with its place in the document's `payload`.",
+            "A referee sees osrlib's reason in `detail` and its location in `errors`. A player reviewing the "
+            "adventure gets a fixed message without field errors.",
             content_invalid(
                 PayloadValidationError(
                     f"The document isn't a valid adventure. monsters.0: {_REFUSED_MONSTER}",

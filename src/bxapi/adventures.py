@@ -29,7 +29,7 @@ from pydantic import ValidationError
 
 from bxapi.auth import Principal
 from bxapi.db import Database
-from bxapi.errors import MAX_DETAIL_LENGTH, PayloadValidationError, invalid, not_found, shorten
+from bxapi.errors import MAX_DETAIL_LENGTH, PayloadValidationError, not_found, shorten, stored_content_error
 from bxapi.models import ApiModel, has_control_character
 
 __all__ = [
@@ -417,10 +417,7 @@ def find_adventure(db: Database, principal: Principal, adventure_id: str) -> Adv
     Raises:
         ApiError: With status 404 and the code `not_found`, if the id matches no built-in
             adventure and no adventure the client stored. With status 422 and the code `content_invalid`,
-            if the stored document no longer passes the installed osrlib's checks and the caller is
-            a player.
-        osrlib.errors.ContentValidationError: If the stored document no longer passes the
-            installed osrlib's checks and the caller is a referee.
+            if the stored document no longer passes osrlib's checks. Only a referee gets the details.
     """
     builtin = builtin_adventures().get(adventure_id)
     if builtin is not None:
@@ -431,8 +428,4 @@ def find_adventure(db: Database, principal: Principal, adventure_id: str) -> Adv
     try:
         return parse_adventure(document)
     except ContentValidationError as error:
-        if principal.is_referee:
-            raise
-        raise invalid(
-            "content_invalid", "The server's osrlib refuses the stored document of this adventure."
-        ) from error
+        raise stored_content_error(error, referee=principal.is_referee) from error

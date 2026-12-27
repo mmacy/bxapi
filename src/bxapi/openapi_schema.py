@@ -16,7 +16,7 @@ from bxapi.errors import (
     problem_responses,
 )
 from bxapi.idempotency import IDEMPOTENCY_KEY_HEADER, REPLAYED_HEADER
-from bxapi.json_body import MAX_JSON_DEPTH, SMALL_BODY_BYTES, body_limit
+from bxapi.json_body import MAX_JSON_DEPTH, SMALL_BODY_BYTES, allows_import, body_limit
 from bxapi.licensing import LICENSE_LINK, LICENSE_PATH, links_license
 from bxapi.openapi_examples import add_examples
 from bxapi.request_ids import REQUEST_ID_HEADER
@@ -36,7 +36,7 @@ _PROBLEM_MEMBERS = "\n".join(
         "including any that `errors` leaves out. |",
         "| `content_invalid` | `errors` and `error_count`, when the `payload` of an adventure document doesn't fit "
         "osrlib's `Adventure` schema: the first 20 problems and how many there are. Each `loc` starts at the "
-        "document's `payload`. Another `content_invalid` has neither member. |",
+        "document's `payload`. For stored content, only a referee sees these members. |",
         "| `not_found` | `resource`: the kind of resource the request asked for, such as `session`. `id`: the "
         "id in the request, or its first 128 characters followed by `...`. |",
         "| `revision_conflict` and `session_busy` | `revision`: the current revision of the session, or of the "
@@ -167,11 +167,12 @@ request for one gets the same 404 `not_found` as an id that doesn't exist.
   `unsupported_media_type`. The server refuses undecodable bytes, integers with more than 4,300
   digits, `NaN`, `Infinity`, numbers too large for a 64-bit float, strings with half of a UTF-16
   surrogate pair, or arrays and objects nested more than 100 levels deep, with 400 `bad_request`.
-- **Body size.** A body is at most 65,536 bytes. On the six operations that accept an osrlib
+- **Body size.** A body is at most 65,536 bytes. On operations that accept an osrlib
   document, the limit is the server's `BXAPI_MAX_BODY_BYTES` setting instead (8,388,608 bytes by
   default): `POST /v1/adventures`, `POST /v1/adventures/validate`, `POST /v1/characters/import`,
-  `POST /v1/saves/import`, `POST /v1/sessions`, and `POST /v1/generate/stocked-level`. A larger
-  body gets 413 `content_too_large`.
+  `POST /v1/saves/import`, `POST /v1/sessions`, `POST /v1/generate/wandering-encounter`, and
+  `POST /v1/generate/stocked-level`. A referee can send four times that limit to
+  `POST /v1/saves/import` (33,554,432 bytes by default). A larger body gets 413 `content_too_large`.
 - **Compression.** Send `Accept-Encoding: gzip`, and the server compresses every response of 1,024
   bytes or more. Most HTTP clients send the header and decompress the response automatically.
 - **Conditional requests and caching.** Every 200 response to a `GET` includes a weak `ETag`
@@ -464,6 +465,7 @@ progress: a party of characters playing a copy of an adventure from `town` until
 `POST /v1/saves/{save_id}/restore` can branch from. `GET /v1/sessions` lists your sessions,
 `GET /v1/sessions/{session_id}` reads session metadata, `PATCH /v1/sessions/{session_id}` renames a
 session, and `DELETE /v1/sessions/{session_id}` deletes a session while keeping its saves.
+To find sessions and saves from a run, filter either list by `campaign_id` and `campaign_run`.
 
 The server runs one command, view read, or event-log read at a time per session. A request that
 waits longer than 5 seconds for the session lock gets 409 `session_busy`.
@@ -500,14 +502,15 @@ unexplored map, monster hit points, and logs. Because it exposes hidden state, o
 export or import a save document.
 
 1. `POST /v1/sessions/{session_id}/saves` creates a save from a session and returns its `sav_` id.
-2. `GET /v1/saves` lists your saves (optionally filtered by `session_id`), and
+2. `GET /v1/saves` lists your saves. Filter by `session_id`, `campaign_id`, or `campaign_run` in any combination.
    `GET /v1/saves/{save_id}` returns one save's metadata.
 3. `POST /v1/saves/{save_id}/restore` starts a new session from the save.
 
 `PATCH /v1/saves/{save_id}` updates or clears a save's `label`, and `DELETE /v1/saves/{save_id}`
 deletes a save without affecting sessions restored from it. A referee exports a save document with
 `GET /v1/saves/{save_id}/document` and imports one on any compatible server with
-`POST /v1/saves/import`.
+`POST /v1/saves/import`. A save and each session you restore from it keep the original session's
+`campaign` link. An imported save always has `campaign` set to `null`.
 """,
     },
     {
@@ -621,7 +624,9 @@ def _problem_content() -> dict[str, Any]:
     return {PROBLEM_MEDIA_TYPE: {"schema": {"$ref": _PROBLEM_REF}}}
 
 
-def _describe_problems(schema: dict[str, Any], small_body_operations: frozenset[str]) -> None:
+def _describe_problems(
+    schema: dict[str, Any], small_body_operations: frozenset[str], import_operations: frozenset[str]
+) -> None:
     for path_name, path in schema.get("paths", {}).items():
         for operation in path.values():
             responses = operation.setdefault("responses", {})
@@ -629,6 +634,12 @@ def _describe_problems(schema: dict[str, Any], small_body_operations: frozenset[
                 for status, description in _BODY_ERRORS.items():
                     if status == 413 and operation.get("operationId") in small_body_operations:
                         description = _SMALL_BODY_TOO_LARGE
+                    elif status == 413 and operation.get("operationId") in import_operations:
+                        description = (
+                            "- `content_too_large`: The body exceeds `BXAPI_MAX_BODY_BYTES` (8,388,608 bytes by "
+                            "default) for a player or four times that limit (33,554,432 bytes by default) for a "
+                            "referee. Send a smaller body or ask the operator to raise the limit."
+                        )
                     responses.setdefault(str(status), {"description": description, "content": _problem_content()})
             for response in responses.values():
                 json_schema = response.get("content", {}).get("application/json", {}).get("schema", {})
@@ -709,12 +720,17 @@ _STORAGE_FULL = (
 )
 
 
-def _describe_storage(schema: dict[str, Any]) -> None:
-    # Every operation that stores a document is a POST, and any POST with an idempotency key stores its response.
+def _describe_storage(schema: dict[str, Any], small_body_operations: frozenset[str]) -> None:
+    # Any POST can store an idempotency response. A PATCH needs room only when it stores a document.
     for path_name, path in schema.get("paths", {}).items():
-        operation = path.get("post")
-        if operation is not None and path_name.startswith("/v1/"):
-            operation.setdefault("responses", {})["507"] = {"description": _STORAGE_FULL, "content": _problem_content()}
+        if not path_name.startswith("/v1/"):
+            continue
+        for method, operation in path.items():
+            if method == "post" or (method == "patch" and operation["operationId"] not in small_body_operations):
+                operation.setdefault("responses", {})["507"] = {
+                    "description": _STORAGE_FULL,
+                    "content": _problem_content(),
+                }
 
 
 def _describe_conditional_gets(schema: dict[str, Any]) -> None:
@@ -1004,10 +1020,16 @@ def install_openapi(app: FastAPI) -> None:
                 for route in router.routes
                 if isinstance(route, APIRoute) and links_license(route)
             )
-            _describe_problems(schema, small_body_operations)
+            import_operations = frozenset(
+                route.name
+                for router in V1_ROUTERS
+                for route in router.routes
+                if isinstance(route, APIRoute) and allows_import(route.endpoint)
+            )
+            _describe_problems(schema, small_body_operations, import_operations)
             _describe_validation_errors(schema)
             _describe_idempotency(schema)
-            _describe_storage(schema)
+            _describe_storage(schema, small_body_operations)
             _describe_conditional_gets(schema)
             _describe_license_links(schema, licensed_operations)
             _describe_request_ids(schema)

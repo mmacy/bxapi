@@ -247,7 +247,7 @@ class Problem(BaseModel):
 
     - `validation_error` adds `errors` and `error_count`.
     - `content_invalid` adds `errors` and `error_count` when the `payload` of an adventure document doesn't fit
-      osrlib's `Adventure` schema.
+      osrlib's `Adventure` schema. Only a referee sees these fields for stored content.
     - `party_invalid` adds `rejections` when osrlib refuses to start a game with the party.
     - `not_found` adds `resource` and `id`.
     - `revision_conflict` and `session_busy` add `revision`.
@@ -282,7 +282,7 @@ class Problem(BaseModel):
     errors: list[FieldError] | SkipJsonSchema[None] = left_out_when_none()
     """Present on `validation_error`: the first 20 validation failures in the request. Present on `content_invalid`
     when the `payload` of an adventure document doesn't fit osrlib's `Adventure` schema: the first 20 problems
-    in the payload."""
+    in the payload. Only a referee sees these problems for stored content."""
     error_count: int | SkipJsonSchema[None] = left_out_when_none()
     """Present with `errors`: total number of validation failures, including any omitted from `errors`."""
     resource: str | SkipJsonSchema[None] = left_out_when_none()
@@ -317,7 +317,7 @@ class Problem(BaseModel):
     `session.start.party_invalid`. A `content_invalid` for a game that osrlib refuses to start has them too. Present
     on `hand_off_refused`: why osrlib can't take the party out of the session or start a campaign with it, such as
     `session.hand_off.still_playing`. Present on `campaign_refused`: why osrlib won't open or close the run, such as
-    `campaign.run.open`."""
+    `campaign.run.open`. For players, the server omits `params.id` from `session.hand_off.reserved_id`."""
     campaign_id: str | SkipJsonSchema[None] = left_out_when_none()
     """Present on `session_in_campaign`: the `id` of the campaign that the session belongs to."""
     reason: CampaignConflictReason | SkipJsonSchema[None] = left_out_when_none()
@@ -815,8 +815,8 @@ def content_too_large(max_bytes: int, *, for_document: bool = True) -> ApiError:
 
     Args:
         max_bytes: The largest body the server accepts for the request, in bytes.
-        for_document: Whether `max_bytes` is the server's `max_body_bytes` setting, which limits
-            every body. `False` when it's the smaller limit of an operation that takes no
+        for_document: Whether `max_bytes` is the document limit for this request and role.
+            `False` when it's the smaller limit of an operation that takes no
             document, [`SMALL_BODY_BYTES`][bxapi.json_body.SMALL_BODY_BYTES].
 
     Returns:

@@ -1,3 +1,4 @@
+import json
 import secrets
 import threading
 from collections.abc import Callable, Iterator
@@ -34,7 +35,7 @@ from osrlib.persistence import load_game, save_game
 from bxapi.adventures import builtin_adventures
 from bxapi.db import Database
 from bxapi.errors import ApiError
-from bxapi.session_manager import MAX_PARTY_SIZE, Held, SessionManager, session_fields
+from bxapi.session_manager import MAX_PARTY_SIZE, Held, SessionManager, session_fields, validate_loaded_adventure
 
 from .support.adventures import MARSH
 
@@ -482,6 +483,38 @@ def test_a_change_from_another_process_is_loaded_before_use(databases: Callable[
         assert executed.revision == index + 1
     for manager in (here, there):
         assert manager.read(CLIENT, session_id, save_game) == save_game(expected)
+
+
+def test_loading_a_session_checks_the_adventure_before_showing_a_hidden_objective(
+    databases: Callable[[], Database],
+) -> None:
+    db = databases()
+    fields = session_fields(oracle(38), name=None, adventure_id="builtin-barrow")
+    quests = fields["document"]["payload"]["adventure"]["quests"]
+    quests.append(quests[0] | {"activation": {"pattern": {"pattern_type": "flag_set", "key": "never"}}})
+    load_game(fields["document"])
+    row = db.insert_session(CLIENT, **fields)
+    manager = SessionManager(db, cache_size=1)
+    with pytest.raises(ApiError) as caught:
+        manager.read(CLIENT, row.id, build_player_view)
+    assert (caught.value.status, caught.value.code) == (500, "session_unreadable")
+    assert manager.loaded() == []
+
+
+def test_a_reserved_id_still_loads_and_validation_runs_only_on_load(databases: Callable[[], Database]) -> None:
+    db = databases()
+    fields = session_fields(oracle(39), name=None, adventure_id="builtin-barrow")
+    adventure = fields["document"]["payload"]["adventure"]
+    adventure.update(json.loads(json.dumps(adventure).replace('"shrine"', '"@mines/shrine"')))
+    row = db.insert_session(CLIENT, **fields)
+    manager = SessionManager(db, cache_size=1)
+    with mock.patch("bxapi.session_manager.validate_loaded_adventure", wraps=validate_loaded_adventure) as validate:
+        assert manager.execute(CLIENT, row.id, ENTER).revision == 1
+        assert manager.execute(CLIENT, row.id, EAST).revision == 2
+        assert validate.call_count == 1
+        manager.forget(CLIENT, row.id)
+        assert manager.execute(CLIENT, row.id, WEST).revision == 3
+        assert validate.call_count == 2
 
 
 def test_a_snapshot_has_the_revision_of_the_state_it_read(databases: Callable[[], Database]) -> None:

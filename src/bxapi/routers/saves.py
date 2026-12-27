@@ -15,12 +15,20 @@ from bxapi.auth import CurrentPrincipal, RefereePrincipal
 from bxapi.db import Database, JsonObject, SaveRow, fits_integer_column
 from bxapi.errors import INTERNAL_ERROR, VALIDATION_ERROR, invalid, not_found, problem_responses
 from bxapi.idempotency import IdempotentRoute
-from bxapi.json_body import accepts_document
+from bxapi.json_body import accepts_import
 from bxapi.licensing import LINKS_LICENSE
 from bxapi.models import NameText, RequestModel, has_control_character
 from bxapi.pagination import Page, PageQuery
-from bxapi.routers.sessions import NAME_MAX_LENGTH, SaveInfo, SessionInfo, save_info, session_info
-from bxapi.session_manager import SessionManager, largest_party, load_stored_save, validate_loaded_adventure
+from bxapi.routers.sessions import (
+    NAME_MAX_LENGTH,
+    CampaignIdQuery,
+    CampaignRunQuery,
+    SaveInfo,
+    SessionInfo,
+    save_info,
+    session_info,
+)
+from bxapi.session_manager import SessionManager, load_stored_save, validate_loaded_adventure
 
 __all__ = ["RelabelSaveRequest", "RestoreSaveRequest", "router"]
 
@@ -73,17 +81,29 @@ def list_saves(
         str | None,
         Query(
             description="Filter to saves created from this `session_id` (`ses_` followed by 22 characters), even if "
-            "the session has since been deleted. Omit to return all saves for your client."
+            "the session has since been deleted. Omit to include saves from any session."
         ),
     ] = None,
+    campaign_id: CampaignIdQuery = None,
+    campaign_run: CampaignRunQuery = None,
 ) -> Page[SaveInfo]:
     """Return a page of your client's saved games, ordered newest first.
+
+    Use `campaign_id` and `campaign_run` together to find checkpoints for a run. Each filter works alone,
+    and only saves matching every filter appear. Imported saves have no campaign link.
 
     Use this list for a load-game menu, optionally passing `session_id` to show checkpoints from one session (which
     continues to work after `DELETE /v1/sessions/{session_id}`). Pass a save's `id` to
     `POST /v1/saves/{save_id}/restore` to start a new session from that checkpoint.
     """
-    rows = _db(request).list_saves(principal.client, limit=page.limit, offset=page.offset, session_id=session_id)
+    rows = _db(request).list_saves(
+        principal.client,
+        limit=page.limit,
+        offset=page.offset,
+        session_id=session_id,
+        campaign_id=campaign_id,
+        campaign_run=campaign_run,
+    )
     return Page(items=[save_info(row) for row in rows.items], total=rows.total, limit=page.limit, offset=page.offset)
 
 
@@ -91,7 +111,7 @@ def list_saves(
     "/import",
     status_code=201,
     summary="Import a save document",
-    response_description="Stored save metadata (`session_id`, `adventure_id`, and `label` are `null`).",
+    response_description="Stored save metadata (`session_id`, `adventure_id`, `campaign`, and `label` are `null`).",
     responses=problem_responses(
         {
             403: [
@@ -109,14 +129,13 @@ def list_saves(
                 "`V`, or an id longer than 200 characters), the saved state is one that play can't use (such as an "
                 "effect param that play can't read, an unknown magic item id, a malformed map key, a party member "
                 "without an id, or a `provisions_day` that isn't the day of `clock.rounds`), the adventure's `name` "
-                "contains a control character, `clock.rounds` exceeds 2^63 - 1, or the party has more members than "
-                "the server allows, which is 20 plus the number of the adventure's `characters` who have joined the "
-                "party in the game. Check `detail` and fix the document.",
+                "contains a control character, `clock.rounds` exceeds 2^63 - 1, or the party exceeds 100 members. "
+                "Check `detail` and fix the document.",
             ],
         }
     ),
 )
-@accepts_document
+@accepts_import
 def import_save(
     request: Request,
     principal: RefereePrincipal,
@@ -124,7 +143,7 @@ def import_save(
         JsonObject,
         Body(
             description='Save document envelope (`kind` set to `"save"`, `schema_version`, `engine_version`, and '
-            "`payload`), up to `BXAPI_MAX_BODY_BYTES` (8,388,608 bytes by default), from "
+            "`payload`), up to four times `BXAPI_MAX_BODY_BYTES` (33,554,432 bytes by default), from "
             "`GET /v1/saves/{save_id}/document` or osrlib's `save_game`."
         ),
     ],
@@ -138,10 +157,10 @@ def import_save(
     Loads the document with osrlib's `load_game`, and checks the embedded adventure as `POST /v1/adventures` does.
     The one difference is an id of the form `@<key>/<id>`, which osrlib 3.0 reserved: an older game whose adventure has
     one plays on, so its save is accepted if the adventure has no other problem. Checks that `clock.rounds` fits
-    in a 64-bit integer, that `adventure.name` contains no control characters, and that the party has at most 20
-    members plus one for each of the adventure's `characters` who has joined it, a size that every save from a bxapi
-    server is within. Then re-serializes the document in the installed osrlib's format. The imported save has
-    `session_id`, `adventure_id`, and `label` set to `null` (assign a label with `PATCH /v1/saves/{save_id}`).
+    in a 64-bit integer, that `adventure.name` contains no control characters, and that the party has at most 100
+    members. The server stores the document in the installed osrlib's format. It never takes a campaign link
+    from the document. The imported save has `session_id`, `adventure_id`, `campaign`, and `label` set to `null`.
+    Assign a label with `PATCH /v1/saves/{save_id}`.
     """
     game = load_game(document)
     validate_loaded_adventure(game)
@@ -149,11 +168,6 @@ def import_save(
         raise invalid("content_invalid", "The save's game clock is larger than the server can store.")
     if has_control_character(game.adventure.name):
         raise invalid("content_invalid", "The name of the save's adventure has a control character.")
-    if len(game.party.members) > largest_party(game):
-        raise invalid(
-            "content_invalid",
-            f"The save's party has more than {largest_party(game)} members, the most the server allows in this save.",
-        )
     row = _db(request).insert_save(
         principal.client,
         session_id=None,
@@ -174,7 +188,7 @@ def import_save(
     responses=problem_responses({404: [_NOT_FOUND]}),
 )
 def get_save(request: Request, principal: CurrentPrincipal, save_id: SaveId) -> SaveInfo:
-    """Return metadata for one save: `session_id`, `adventure_id`, `label`, `mode`, `clock`, and `created_at`.
+    """Return metadata for one save, including its source session and campaign link.
 
     Contains only player-safe metadata. To start a session from this save, call `POST /v1/saves/{save_id}/restore`. To
     export the full game state and master seed, call `GET /v1/saves/{save_id}/document` with a `referee` key.
@@ -239,9 +253,9 @@ def restore_save(
     """Start a new session from a saved checkpoint and return the new session's metadata at revision 0.
 
     Save the returned session `id`, then continue play with `POST /v1/sessions/{session_id}/commands` and
-    `GET /v1/sessions/{session_id}/view`. The new session inherits the save's `adventure_id`, `mode`, `clock`, party,
-    and RNG state, while leaving both the save and the original session untouched so one save can be restored any
-    number of times. The request body is optional: pass `name` to title the new session, or send an empty body.
+    `GET /v1/sessions/{session_id}/view`. The new session inherits the save's `campaign`, `adventure_id`, `mode`,
+    `clock`, party, and RNG state. You can restore a save any number of times without changing it or the original
+    session. The request body is optional: pass `name` to title the new session, or send an empty body.
     """
     db = _db(request)
     row = _found(db, principal.client, save_id)
@@ -250,7 +264,12 @@ def restore_save(
         raise not_found("save", save_id)
     sessions: SessionManager = request.app.state.sessions
     restored = sessions.restore(
-        principal.client, name=body.name, adventure_id=row.adventure_id, game=load_stored_save(save_id, document)
+        principal.client,
+        name=body.name,
+        adventure_id=row.adventure_id,
+        game=load_stored_save(save_id, document),
+        campaign_id=row.campaign_id,
+        campaign_run=row.campaign_run,
     )
     return session_info(restored)
 

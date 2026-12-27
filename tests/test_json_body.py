@@ -3,18 +3,19 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
+from fastapi import APIRouter
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from bxapi.adventures import builtin_adventures
 from bxapi.errors import PROBLEM_MEDIA_TYPE, content_too_large
 from bxapi.idempotency import IdempotentRoute
-from bxapi.json_body import MAX_JSON_DEPTH, SMALL_BODY_BYTES, body_limit, parse_json
+from bxapi.json_body import MAX_JSON_DEPTH, SMALL_BODY_BYTES, accepts_document, accepts_import, body_limit, parse_json
 from bxapi.openapi import build_openapi
 from bxapi.routers import V1_ROUTERS
 from bxapi.settings import Settings
 
-from .conftest import REFEREE_KEY, problem_without_id
+from .conftest import PLAYER_KEY, REFEREE_KEY, problem_without_id
 
 JSON = {"Content-Type": "application/json"}
 ROLL = b'{"expression": "1d6"}'
@@ -175,6 +176,25 @@ def test_the_setting_limits_a_document(keyed_settings: Settings, make_client: Ca
     assert problem_without_id(response) == content_too_large(1024).problem().model_dump(mode="json")
 
 
+@pytest.mark.parametrize("streamed", [False, True])
+@pytest.mark.parametrize(("key", "limit", "status"), [(PLAYER_KEY, 1024, 403), (REFEREE_KEY, 4096, 422)])
+def test_only_a_referee_gets_the_larger_import_limit(
+    keyed_settings: Settings, make_client: Callable[..., TestClient], streamed: bool, key: str, limit: int, status: int
+) -> None:
+    client = make_client(keyed_settings.model_copy(update={"max_body_bytes": 1024}), key)
+    for size in (1024, 1025, 4096, 4097):
+        body = b"{}".ljust(size)
+        response = client.post(
+            "/v1/saves/import", headers=JSON, content=iter((body[:-1], body[-1:])) if streamed else body
+        )
+        if size <= limit:
+            assert response.status_code == status
+        else:
+            assert response.status_code == 413
+            assert problem_without_id(response) == content_too_large(limit).problem().model_dump(mode="json")
+    assert client.post("/v1/sessions", headers=JSON, content=b"{}".ljust(1025)).status_code == 413
+
+
 # Routes
 
 
@@ -210,7 +230,35 @@ def test_the_openapi_document_states_each_operations_limit() -> None:
     for name in ("upload_adventure", "import_save", "create_session"):
         description = operations[name]["responses"]["413"]["description"]
         assert "BXAPI_MAX_BODY_BYTES" in description and f"{SMALL_BODY_BYTES:,}" not in description
+    assert "33,554,432" in operations["import_save"]["responses"]["413"]["description"]
     assert f"{MAX_JSON_DEPTH} levels" in operations["roll_dice"]["responses"]["400"]["description"]
     description = build_openapi()["info"]["description"]
     assert f"more than {MAX_JSON_DEPTH} levels deep" in description
     assert f"at most {SMALL_BODY_BYTES:,} bytes" in description
+
+
+def test_a_router_can_opt_in_to_larger_imports_and_document_patches(
+    monkeypatch: pytest.MonkeyPatch, keyed_settings: Settings, make_client: Callable[..., TestClient]
+) -> None:
+    router = APIRouter(prefix="/example", route_class=IdempotentRoute)
+
+    @router.post("")
+    @accepts_import
+    def import_example(body: dict[str, str]) -> dict[str, str]:
+        return body
+
+    @router.patch("")
+    @accepts_document
+    def update_example(body: dict[str, str]) -> dict[str, str]:
+        return body
+
+    monkeypatch.setattr("bxapi.app.V1_ROUTERS", (*V1_ROUTERS, router))
+    monkeypatch.setattr("bxapi.openapi_schema.V1_ROUTERS", (*V1_ROUTERS, router))
+    settings = keyed_settings.model_copy(update={"max_body_bytes": 1024})
+    for key, expected in ((PLAYER_KEY, 413), (REFEREE_KEY, 200)):
+        client = make_client(settings, key)
+        response = client.post("/v1/example", headers=JSON, content=b"{}".ljust(1025))
+        assert response.status_code == expected
+    paths = build_openapi()["paths"]
+    assert "507" in paths["/v1/example"]["patch"]["responses"]
+    assert "507" not in paths["/v1/saves/{save_id}"]["patch"]["responses"]

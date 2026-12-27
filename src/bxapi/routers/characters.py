@@ -699,9 +699,8 @@ def create_character(request: Request, principal: CurrentPrincipal, body: Charac
                 "`max_party_size` that `GET /v1/meta` returns. Send a lower `count`. An adventure whose "
                 "`party.min_size` is above 20 needs a `count`.",
                 "`content_invalid`: The server's osrlib refuses the stored adventure or a character in "
-                "`character_ids`, which an older osrlib version accepted. `detail` has osrlib's reason. For a "
-                "`player` key, it says only that osrlib refuses the stored adventure, because the reason can name "
-                "parts of the adventure that the players haven't seen. Upload a fixed adventure via "
+                "`character_ids`, which an older osrlib version accepted. Only a referee gets osrlib's message and "
+                "field errors about a stored adventure. Players get a fixed message. Upload a fixed adventure via "
                 "`POST /v1/adventures`, or leave the character out.",
             ],
         }

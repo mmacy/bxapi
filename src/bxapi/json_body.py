@@ -13,9 +13,9 @@ as JSON, so [`parse_json`][bxapi.json_body.parse_json] refuses each one with a 4
   nested hundreds of levels deep.
 
 A body is also limited in size. [`BodyLimitMiddleware`][bxapi.app.BodyLimitMiddleware] refuses a
-body larger than the server's `max_body_bytes` setting on every path. That setting has to fit an
-adventure or a save document, which is megabytes. Most operations take a body of a few hundred
-bytes, so [`JsonRequest`][bxapi.json_body.JsonRequest] refuses a body larger than
+body larger than the server's `max_body_bytes` setting, except that a referee may send four times
+that many bytes to an operation marked with [`accepts_import`][bxapi.json_body.accepts_import].
+Most bodies are small, so [`JsonRequest`][bxapi.json_body.JsonRequest] refuses a body larger than
 [`SMALL_BODY_BYTES`][bxapi.json_body.SMALL_BODY_BYTES] on every operation that isn't marked with
 [`accepts_document`][bxapi.json_body.accepts_document].
 """
@@ -31,7 +31,17 @@ from starlette.types import Receive, Scope
 
 from bxapi.errors import content_too_large
 
-__all__ = ["MAX_JSON_DEPTH", "SMALL_BODY_BYTES", "JsonRequest", "accepts_document", "body_limit", "parse_json"]
+__all__ = [
+    "IMPORT_MULTIPLIER",
+    "MAX_JSON_DEPTH",
+    "SMALL_BODY_BYTES",
+    "JsonRequest",
+    "accepts_document",
+    "accepts_import",
+    "allows_import",
+    "body_limit",
+    "parse_json",
+]
 
 MAX_JSON_DEPTH = 100
 """The most levels of arrays and objects a request body may nest. `[]` is one level, and `[[]]` is two.
@@ -47,6 +57,10 @@ A command, a set of character choices, or a new name is a few hundred bytes. The
 long the server spends on one request to these operations, and how much one accepted command adds
 to a session's stored command log."""
 
+IMPORT_MULTIPLIER = 4
+"""How many times the document limit a referee may send to an import operation."""
+
+_IMPORT_MARK = "__bxapi_accepts_import__"
 _DOCUMENT_MARK = "__bxapi_accepts_document__"
 
 
@@ -55,7 +69,8 @@ def accepts_document[**P, R](endpoint: Callable[P, R]) -> Callable[P, R]:
 
     The server reads a body of up to its `max_body_bytes` setting for a marked endpoint, and of up
     to [`SMALL_BODY_BYTES`][bxapi.json_body.SMALL_BODY_BYTES] for any other. Put the decorator
-    under the route decorator, so the route registers the marked function.
+    under the route decorator, so the route registers the marked function. To allow referee keys
+    four times the document limit, use [`accepts_import`][bxapi.json_body.accepts_import] instead.
 
     Args:
         endpoint: The endpoint function.
@@ -83,6 +98,27 @@ def accepts_document[**P, R](endpoint: Callable[P, R]) -> Callable[P, R]:
     return endpoint
 
 
+def accepts_import[**P, R](endpoint: Callable[P, R]) -> Callable[P, R]:
+    """Allow a referee to send up to four times the document limit to this operation.
+
+    Put this below the route decorator in place of [`accepts_document`][bxapi.json_body.accepts_document].
+    Players still get the ordinary document limit.
+
+    Args:
+        endpoint: The endpoint that accepts a save or a campaign history.
+
+    Returns:
+        The same function, marked for the larger limit.
+    """
+    setattr(endpoint, _IMPORT_MARK, True)
+    return accepts_document(endpoint)
+
+
+def allows_import(endpoint: Callable[..., Any]) -> bool:
+    """Return whether a referee can send a larger body to this endpoint."""
+    return getattr(endpoint, _IMPORT_MARK, False)
+
+
 def body_limit(endpoint: Callable[..., Any]) -> int | None:
     """Return the largest body an endpoint reads, apart from the server's `max_body_bytes` setting.
 
@@ -91,8 +127,8 @@ def body_limit(endpoint: Callable[..., Any]) -> int | None:
 
     Returns:
         [`SMALL_BODY_BYTES`][bxapi.json_body.SMALL_BODY_BYTES], or `None` for an endpoint marked
-        with [`accepts_document`][bxapi.json_body.accepts_document], whose only limit is the
-        setting.
+        with [`accepts_document`][bxapi.json_body.accepts_document], whose limit depends on the
+        setting and the caller's role.
     """
     return None if getattr(endpoint, _DOCUMENT_MARK, False) else SMALL_BODY_BYTES
 
