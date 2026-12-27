@@ -32,7 +32,7 @@ For an invalid entry in `BXAPI_API_KEYS`, the error identifies the 1-based entry
 | `BXAPI_CORS_ORIGINS` | none | JSON array of allowed browser origins (`scheme://host[:port]`, with no path or trailing slash. The server rejects `*`.) When unset, the server sends no CORS headers. |
 | `BXAPI_RATE_LIMIT_PER_MINUTE` | `600` | Per-process token-bucket request limit per minute for each `client` name under `/v1` (unauthenticated requests share one bucket of the same size). Set to `0` to disable. |
 | `BXAPI_SESSION_CACHE_SIZE` | `256` | Maximum active sessions kept in memory per process (minimum `1`). Every accepted command writes through to SQLite immediately. Eviction drops the least-recently-used in-memory copy and reloads it from SQLite on demand. |
-| `BXAPI_MAX_CLIENT_BYTES` | `1073741824` | Maximum stored document bytes per `client` across ability rolls, characters, adventures (info and document), sessions, saves, and 24-hour idempotency replay bodies (`1` GiB by default, shared across processes via SQLite). Set to `0` to disable. |
+| `BXAPI_MAX_CLIENT_BYTES` | `1073741824` | Maximum stored document bytes per `client` across ability rolls, characters, adventures and settings (info and document), sessions, saves, campaigns (info, links, and document), and 24-hour idempotency replay bodies (`1` GiB by default, shared across processes via SQLite). Set to `0` to disable. |
 | `BXAPI_MAX_BODY_BYTES` | `8388608` | Maximum request body size in bytes (`8` MiB by default, minimum `1024`) for the six operations that accept osrlib documents: [`POST /v1/adventures`](https://mmacy.github.io/bxapi/reference/endpoint/adventures#operation-upload_adventure), [`POST /v1/adventures/validate`](https://mmacy.github.io/bxapi/reference/endpoint/adventures#operation-validate_adventure), [`POST /v1/characters/import`](https://mmacy.github.io/bxapi/reference/endpoint/characters#operation-import_character), [`POST /v1/saves/import`](https://mmacy.github.io/bxapi/reference/endpoint/saves#operation-import_save), [`POST /v1/sessions`](https://mmacy.github.io/bxapi/reference/endpoint/sessions#operation-create_session), and [`POST /v1/generate/stocked-level`](https://mmacy.github.io/bxapi/reference/endpoint/generate#operation-generate_stocked_level). The server caps all other request bodies at the smaller of `65536` bytes or `BXAPI_MAX_BODY_BYTES`. Save documents grow as sessions accumulate events, so size this setting above your largest imported save. |
 | `BXAPI_BODY_TIMEOUT_SECONDS` | `30` | Maximum seconds allowed for a request body to arrive once reading starts (greater than `0`). Slower uploads fail with 408 `request_timeout`. |
 | `BXAPI_DOCS_ENABLED` | `true` | Serves unauthenticated API docs at `/docs`, `/redoc`, and `/openapi.json` when `true`, or returns 404 on all three paths when `false`. |
@@ -110,31 +110,32 @@ To restore from a backup, stop all bxapi processes, copy the backup to `BXAPI_DA
 
 ### Convert a database file from the release before
 
-A release that changes the database's tables can't open a file from the release before it. bxapi 0.25 changed them, so it refuses a file that bxapi 0.24.0 wrote. `bxapi convert-database` writes that file's contents to a new file that bxapi 0.25 opens. Every session, save, character, adventure, and ability roll keeps its id, its client, and its times, so a client that stored the ids needs no change.
+A release that changes the database's tables can't open a file from the release before it. The release after bxapi 0.25.1 changed them, so it refuses a file that bxapi 0.25.1 wrote. `bxapi convert-database` writes that file's contents to a new file that the new release opens. Every session, save, character, adventure, and ability roll keeps its id, its client, and its times, so a client that stored the ids needs no change.
 
 1. Stop every bxapi process that uses the old file. The command reads a consistent copy even if you don't, but the new file then lacks what the old server writes afterward.
 2. Run the command from the new release as the service account, with the old file and a path for the new one. The new file's directory must exist and needs room for a second copy.
 
    ```sh
-   bxapi convert-database /var/lib/bxapi/game.db /var/lib/bxapi/game-layout-5.db
+   bxapi convert-database /var/lib/bxapi/game.db /var/lib/bxapi/game-layout-6.db
    ```
 
 3. Set `BXAPI_DATABASE` to the new file and start the server.
 
 The command prints one line with the number of rows it wrote and exits with status 0. It reads no `BXAPI_` variable.
 
-- **The old file:** The command only reads it, including a `-wal` file that an unclean stop left beside it. SQLite can create empty `-wal` and `-shm` files there. Keep the old file until you're satisfied with the new one. To go back, point bxapi 0.24.0 at it.
+- **The old file:** The command only reads it, including a `-wal` file that an unclean stop left beside it. SQLite can create empty `-wal` and `-shm` files there. Keep the old file until you're satisfied with the new one. To go back, point bxapi 0.25.1 at it.
 - **The new file:** The command creates it with `0600` permissions, owned by the user who runs the command. It never replaces a file. It builds the file under a temporary name and renames it when it's complete.
 - **A second run:** When the new file already exists in the new layout, the command changes nothing, says so, and exits with status 0. A container can run it before each start of the server:
 
   ```sh
-  [ ! -e /data/bxapi.db ] || bxapi convert-database /data/bxapi.db /data/bxapi-layout-5.db
-  BXAPI_DATABASE=/data/bxapi-layout-5.db bxapi
+  [ ! -e /data/bxapi.db ] || bxapi convert-database /data/bxapi.db /data/bxapi-layout-6.db
+  BXAPI_DATABASE=/data/bxapi-layout-6.db bxapi
   ```
 
-- **A failure:** The command prints the cause, leaves no file at the new path, and exits with status 1. It fails when the old file is missing, isn't a file from bxapi 0.24.0, or when the new path holds something else.
-- **Documents the new osrlib refuses:** Each osrlib release refuses some documents that an older one accepted, like an adventure with a name over 200 characters. The command prints one line for each to standard error, with its id, and converts it with the rest. The server then answers for it as the [API specification](spec.md) describes: 500 `session_unreadable` for a session or a save, and 422 `content_invalid` for a character or an adventure. The command leaves out only an adventure that osrlib can't parse at all, and says so. The old file still has it.
-- **Older files:** The command converts only the layout of the release before. bxapi has no conversion for a file from bxapi 0.23 or earlier.
+- **A failure:** The command prints the cause, leaves no file at the new path, and exits with status 1. It fails when the old file is missing, isn't a file from bxapi 0.25.1, or when the new path holds something else.
+- **Adventures with a map:** bxapi 0.25.1 ignored the map in an adventure document and listed every dungeon in the adventure's info. The command writes that info again, so players stop seeing the dungeons that the party has to find.
+- **Documents the new osrlib refuses:** Each osrlib release refuses some documents that an older one accepted, such as an adventure whose map isn't valid. The command prints one line for each to standard error, with its id, and converts it with the rest. The server then answers for it as the [API specification](spec.md) describes: 500 `session_unreadable` when a request loads a session or restores a save, and 422 `content_invalid` for a character or an adventure. You can still list, rename, and delete such a session or save. If a refused adventure has a map, its info lists no dungeons. Upload a corrected adventure to replace it.
+- **Older files:** The command converts only the layout of the release before, which bxapi 0.25 wrote. To move a file from bxapi 0.24.0, convert it with bxapi 0.25.1 first, and then convert the result with this release. bxapi has no conversion for a file from bxapi 0.23 or earlier.
 
 ### Read access logs and trace errors
 

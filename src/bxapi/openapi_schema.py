@@ -39,7 +39,8 @@ _PROBLEM_MEMBERS = "\n".join(
         "document's `payload`. Another `content_invalid` has neither member. |",
         "| `not_found` | `resource`: the kind of resource the request asked for, such as `session`. `id`: the "
         "id in the request, or its first 128 characters followed by `...`. |",
-        "| `revision_conflict` and `session_busy` | `revision`: the session's current revision. |",
+        "| `revision_conflict` and `session_busy` | `revision`: the current revision of the session, or of the "
+        "campaign for a `revision_conflict` on a campaign. |",
         "| `referee_command` | `command_type`: the `command_type` of the referee command a player sent. |",
         "| `referee_member` | `member_id`: the first party member the player's command orders whose orders only the "
         "referee gives. `rejections`: osrlib's reason for each such member, with the member's id in "
@@ -47,6 +48,12 @@ _PROBLEM_MEMBERS = "\n".join(
         "| `character_invalid` | `rejections`: osrlib's reasons for refusing the character, each with `code` "
         "and `params`. When osrlib reports no rejections, `field` and `id` appear instead: the request field that "
         "failed and the value of the entry, plus `index` (from 0) when `field` is a list. |",
+        "| `hand_off_refused` and `campaign_refused` | `rejections`: osrlib's reasons, each with `code` and "
+        "`params`. |",
+        "| `session_in_campaign` | `campaign_id`: the campaign that the session belongs to. |",
+        "| `campaign_conflict` | `reason`: what rules the change out, such as `run_open` or `key_taken`. |",
+        "| `replay_too_long` | `limit`: the limit the save exceeds, `commands` or `work`. `value`: the save's own "
+        "number. `maximum`: the most that the server allows. |",
         "| `storage_full` | `used_bytes`: the bytes of documents the server stores for your client. "
         "`max_bytes`: the most bytes the server stores for one client. |",
     )
@@ -115,16 +122,17 @@ A player request for a referee feature gets 403 `referee_required`. A player who
 command gets 403 `referee_command`, and one whose command orders a party member the referee controls
 gets 403 `referee_member`.
 
-A key identifies a client application, not a person. Every key for one client reads and changes
-that client's characters, adventures, sessions, and saves, whereas another client's resources are
-hidden. A request for another client's resource gets the same 404 `not_found` as an id that
-doesn't exist.
+A key identifies a client application, not a person. Every key for one client works with the same
+characters, adventures, settings, sessions, saves, and campaigns, within what the key's role allows.
+Only a referee key can store, read, or delete a setting. Another client's resources are hidden. A
+request for one gets the same 404 `not_found` as an id that doesn't exist.
 
 ## Conventions
 
 - **Ids.** A stored resource's id is a prefix followed by 22 random URL-safe characters: `rol_` for
-  an ability roll, `chr_` for a character, `adv_` for an adventure, `ses_` for a session, and
-  `sav_` for a save. Built-in adventure ids start with `builtin-`.
+  an ability roll, `chr_` for a character, `adv_` for an adventure, `set_` for a setting, `ses_`
+  for a session, `sav_` for a save, and `cmp_` for a campaign. Built-in adventure ids start with
+  `builtin-`.
 - **Timestamps.** UTC timestamps in RFC 3339 format with whole seconds, such as
   `2026-11-20T22:01:05Z`.
 - **Lists.** Every list operation except `GET /v1/sessions/{session_id}/events` accepts `limit` (1
@@ -133,10 +141,11 @@ doesn't exist.
   `limit` is `total` or greater. The server lists stored resources newest first. The session event
   log (`GET /v1/sessions/{session_id}/events`) uses `after` and `next_after` (`limit` 1 to 500,
   default 100) per `visibility` instead.
-- **Documents.** A *document* is osrlib's JSON envelope for an adventure, a character, a party, or
-  a save. It is an object with `kind`, `schema_version`, `engine_version`, and `payload`. The
-  server accepts documents whose `schema_version` is at most the `schema_version` that
-  `GET /v1/meta` returns, and refuses newer ones with 409 `version_unsupported`.
+- **Documents.** A *document* is osrlib's JSON envelope for an adventure, a character, a party, the
+  state of a party between games, a setting, a campaign, or a save. It is an object with `kind`,
+  `schema_version`, `engine_version`, and `payload`. The server accepts documents whose
+  `schema_version` is at most the `schema_version` that `GET /v1/meta` returns, and refuses newer
+  ones with 409 `version_unsupported`.
 - **Seeds.** osrlib draws every random number from one integer, the *seed* (0 to 2^53 - 1). The
   stateless operations under `/v1/dice` and `/v1/generate` accept an optional `seed` from any
   caller and return the seed they used. Sending the same request with the same seed returns the
@@ -187,10 +196,13 @@ doesn't exist.
   to 128 letters, digits, and `.`, `_`, `~`, or `-` to supply your own id. The server replaces any
   other value with a generated `req_` id.
 - **Storage.** The server counts the bytes of the documents it stores for your client: ability
-  rolls, characters, adventures, sessions, saves, and stored idempotency responses. `GET /v1/meta`
-  returns the current count and the limit (`BXAPI_MAX_CLIENT_BYTES`, 1,073,741,824 bytes by
-  default, or `null` when disabled). At or above the limit, any request that would store a
-  document gets 507 `storage_full` until you delete something.
+  rolls, characters, adventures, settings, sessions, saves, campaigns, and stored idempotency
+  responses. `GET /v1/meta` returns the current count and the limit (`BXAPI_MAX_CLIENT_BYTES`,
+  1,073,741,824 bytes by default, or `null` when disabled). At or above the limit, any request that
+  would store a document gets 507 `storage_full` until you delete something. You can
+  still close or abandon a campaign's run, so you can always finish one, and change a campaign's
+  name or ruleset. Send a close or an abandon without an `Idempotency-Key`, because the server would
+  have to store the response for the key.
 - **Rate limits.** Each client has a token-bucket budget of `BXAPI_RATE_LIMIT_PER_MINUTE` requests
   per server process (600 per minute by default). You can spend the full budget in a burst and
   regain tokens steadily. A request over the limit gets 429 `rate_limited` with the seconds to wait
@@ -231,12 +243,13 @@ Every problem document includes `type`, `title`, `status`, `detail`, `code`, and
 
 Later releases may add members, so ignore any member your client doesn't recognize.
 
-Five error codes can succeed when you send the same request again: 409
-`idempotency_key_in_progress`, 429 `rate_limited`, and 503 `database_busy` after waiting the
-seconds in their `Retry-After` headers, 408 `request_timeout` right away, and 409 `session_busy`
-right away unless you passed `expected_revision` (if you did, read the session first). For any
-other code, fix the request before retrying. When no response arrives at all, retry a `POST` with
-the same `Idempotency-Key`. For a 500 error, report `request_id` to the server's operator.
+Seven error codes can succeed when you send the same request again: 409
+`idempotency_key_in_progress`, 409 `replay_busy`, 429 `rate_limited`, and 503 `database_busy` after
+waiting the seconds in their `Retry-After` headers, 408 `request_timeout` right away, and 409
+`session_busy` and 409 `campaign_busy` right away unless you passed `expected_revision` (if you did,
+read the session or the campaign first). For any other code, fix the request before retrying. When
+no response arrives at all, retry a `POST` with the same `Idempotency-Key`. For a 500 error, report
+`request_id` to the server's operator.
 """
 )
 
@@ -401,6 +414,17 @@ started from it.
 """,
     },
     {
+        "name": "settings",
+        "description": """
+Maps that several adventures can share. A *setting* is a map of hexes with towns and regions. A
+*placement* states where on the map an adventure's dungeons are, and which of them the players see.
+
+A *setting document* is osrlib's versioned JSON envelope (`kind` set to `"setting"`,
+`schema_version`, `engine_version`, and `payload`). A setting never changes after its upload. A map
+has places that the players haven't found, so only a referee can read a stored setting.
+""",
+    },
+    {
         "name": "sessions",
         "description": """
 Start, play, inspect, save, and delete dungeon-crawl game sessions. A *session* is one game in
@@ -484,6 +508,27 @@ export or import a save document.
 deletes a save without affecting sessions restored from it. A referee exports a save document with
 `GET /v1/saves/{save_id}/document` and imports one on any compatible server with
 `POST /v1/saves/import`.
+""",
+    },
+    {
+        "name": "campaigns",
+        "description": """
+Play one party through several adventures, one at a time. A *campaign* has the party between games,
+the adventures it can play, and a record of each game it played. Each of those games is a *run*, and
+you play a run as a session.
+
+- A campaign has at most one open run. While a run is open, its session has the party, and closing
+  the run brings the party back to the campaign with whatever it gained and lost.
+- Each adventure has a *key*, a short name that's unique in the campaign. When you open an adventure
+  that the party has already played, the party returns to it as it left it.
+- A referee adds adventures and chooses which ones the players see. A player key can create a
+  campaign, open and close runs of those adventures, and play them.
+- The *revision* counts the changes to the campaign, starting at 0. It's separate from the revision
+  of a session.
+
+A *campaign document* is osrlib's versioned JSON envelope (`kind` set to `"campaign"`,
+`schema_version`, `engine_version`, and `payload`) with everything in the campaign, including what
+the players haven't found, so only a referee can export or import one.
 """,
     },
 ]
@@ -658,9 +703,9 @@ def _describe_idempotency(schema: dict[str, Any]) -> None:
 _STORAGE_FULL = (
     "- `storage_full`: Stored documents for your client have reached `BXAPI_MAX_CLIENT_BYTES` (1,073,741,824 bytes by "
     "default). `used_bytes` and `max_bytes` report your current usage and limit, and the request stored nothing. "
-    "Delete unused sessions, saves, adventures, or characters, then retry. Stateless operations such as dice rolls "
-    "return this code only when `Idempotency-Key` is set, because storing the replay response counts toward the "
-    "limit."
+    "Delete unused sessions, saves, adventures, characters, campaigns, or settings, then retry. Stateless operations "
+    "such as dice rolls return this code only when `Idempotency-Key` is set, because storing the replay response "
+    "counts toward the limit."
 )
 
 

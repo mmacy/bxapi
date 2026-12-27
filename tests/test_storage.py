@@ -1,13 +1,14 @@
 import json
 import sqlite3
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from bxapi.db import LAYOUT_VERSION, Database, StorageFull
+from bxapi.db import LAYOUT_VERSION, CampaignFields, Database, SessionFields, StorageFull, WriteConflict
 from bxapi.errors import PROBLEM_MEDIA_TYPE, storage_full
 from bxapi.openapi import build_openapi
 from bxapi.settings import Settings
@@ -23,6 +24,31 @@ ENVELOPE = {"schema_version": 4, "engine_version": "2.5.0"}
 
 def _size(value: Any) -> int:
     return len(json.dumps(value, separators=(",", ":")).encode())
+
+
+def _campaign(filler: str = "") -> CampaignFields:
+    return {
+        "name": "The long road",
+        "info": {"runs": 1},
+        "links": {"runs": {"1": "ses_1"}},
+        "document": ENVELOPE | {"filler": filler},
+    }
+
+
+def _campaign_size(campaign: CampaignFields) -> int:
+    return _size(campaign["info"]) + _size(campaign["links"]) + _size(campaign["document"])
+
+
+def _session(filler: str = "") -> SessionFields:
+    return {
+        "name": "G",
+        "adventure_id": None,
+        "adventure_name": "B",
+        "mode": "town",
+        "clock_rounds": 0,
+        "ruleset": {},
+        "document": ENVELOPE | {"filler": filler},
+    }
 
 
 # The count
@@ -94,6 +120,49 @@ def test_the_count_follows_every_insert_update_and_delete() -> None:
     db.close()
 
 
+def test_the_count_follows_every_write_of_a_campaign_and_a_setting() -> None:
+    db = Database(":memory:")
+    info, document = {"towns": ["alder"]}, ENVELOPE | {"kind": "setting"}
+    setting = db.insert_setting(ME, name="The Grey Marsh", info=info, document=document)
+    expected = _size(info) + _size(document)
+    assert db.get_usage(ME) == expected
+    assert db.delete_setting(ME, setting.id)
+    assert db.get_usage(ME) == 0
+
+    campaign = db.insert_campaign(ME, "cmp_1", osrlib_id="cmp_1", **_campaign())
+    expected = _campaign_size(_campaign())
+    assert db.get_usage(ME) == expected
+    db.update_campaign(ME, campaign.id, expected_revision=0, needs_room=True, **_campaign("x" * 70))
+    expected = _campaign_size(_campaign("x" * 70))
+    assert db.get_usage(ME) == expected
+    db.open_run(
+        ME, campaign.id, expected_revision=1, run=1, session_id="ses_1", session=_session("y"), campaign=_campaign()
+    )
+    session_size = _size(_session("y")["document"])
+    assert db.get_usage(ME) == _campaign_size(_campaign()) + session_size
+    db.close_run(
+        ME,
+        campaign.id,
+        expected_revision=2,
+        run=1,
+        session_id="ses_1",
+        session_revision=0,
+        campaign=_campaign("z" * 9),
+    )
+    assert db.get_usage(ME) == _campaign_size(_campaign("z" * 9)) + session_size
+    assert db.delete_campaign(ME, campaign.id)
+    assert db.get_usage(ME) == session_size
+    # A promotion stores a campaign, and an attachment stores no document.
+    db.promote_session(ME, "ses_1", expected_revision=0, opening_id=None, campaign_id="cmp_2", campaign=_campaign())
+    assert db.get_usage(ME) == _campaign_size(_campaign()) + session_size
+    assert db.delete_campaign(ME, "cmp_2")
+    db.insert_campaign(ME, "cmp_3", osrlib_id="cmp_1", **_campaign())
+    used = db.get_usage(ME)
+    db.attach_session(ME, "ses_1", expected_revision=0, campaign_id="cmp_3", campaign_revision=0, run=1)
+    assert db.get_usage(ME) == used
+    db.close()
+
+
 def test_the_count_is_bytes_and_each_client_has_its_own() -> None:
     db = Database(":memory:")
     db.insert_character(ME, name="Æ", class_id="fighter", level=1, max_hp=8, document={"x": "\N{GRINNING FACE}"})
@@ -127,10 +196,10 @@ def test_a_database_file_keeps_the_count_and_has_the_new_layout(tmp_path: Path) 
     assert again.get_usage(ME) == len(b'{"str":12}')
     again.close()
     connection = sqlite3.connect(path)
-    assert connection.execute("PRAGMA user_version").fetchone()[0] == LAYOUT_VERSION == 5
+    assert connection.execute("PRAGMA user_version").fetchone()[0] == LAYOUT_VERSION == 6
     triggers = connection.execute("SELECT count(*) FROM sqlite_schema WHERE type = 'trigger'").fetchone()[0]
     connection.close()
-    assert triggers == 18
+    assert triggers == 24
 
 
 # The limit
@@ -162,6 +231,138 @@ def test_a_database_with_a_limit_refuses_each_write_at_the_limit() -> None:
     assert db.delete_character(ME, character.id)
     for write in writes:
         write()
+    db.close()
+
+
+def test_a_full_client_can_finish_a_run_but_not_start_one() -> None:
+    db = Database(":memory:", max_client_bytes=1_000)
+    db.insert_campaign(ME, "cmp_1", osrlib_id="cmp_1", **_campaign())
+    db.open_run(
+        ME, "cmp_1", expected_revision=0, run=1, session_id="ses_1", session=_session(), campaign=_campaign("r")
+    )
+    db.insert_session(ME, **_session())
+    db.insert_session(ME, campaign_id="cmp_1", campaign_run=2, **_session("x" * 1_000))
+    lone = db.list_sessions(ME, limit=10, offset=0).items[1].id
+    used = db.get_usage(ME)
+    assert used > 1_000
+
+    refused: list[Callable[[], object]] = [
+        lambda: db.insert_setting(ME, name="M", info={}, document=dict(ENVELOPE)),
+        lambda: db.insert_campaign(ME, "cmp_2", osrlib_id="cmp_2", **_campaign()),
+        lambda: db.update_campaign(ME, "cmp_1", expected_revision=1, needs_room=True, **_campaign()),
+        lambda: db.open_run(
+            ME, "cmp_1", expected_revision=1, run=2, session_id="ses_2", session=_session(), campaign=_campaign()
+        ),
+        lambda: db.promote_session(
+            ME, lone, expected_revision=0, opening_id=None, campaign_id="cmp_2", campaign=_campaign()
+        ),
+    ]
+    for write in refused:
+        with pytest.raises(StorageFull):
+            write()
+    assert (db.get_usage(ME), db.get_campaign_revision(ME, "cmp_1")) == (used, 1)
+    assert db.get_session(ME, "ses_2") is None
+
+    # A close and a change that needs no room succeed, even when the campaign grows.
+    closed = _campaign("closed" * 50)
+    assert db.close_run(
+        ME, "cmp_1", expected_revision=1, run=1, session_id="ses_1", session_revision=0, campaign=closed
+    )
+    assert db.get_usage(ME) > used
+    renamed = _campaign("renamed" * 50)
+    assert db.update_campaign(ME, "cmp_1", expected_revision=2, needs_room=False, **renamed).revision == 3
+    db.close()
+
+
+STORES: dict[str, Callable[[Database, str], object]] = {
+    "ability_roll": lambda db, _: db.insert_ability_roll(ME, scores={}, seed=1, ability_score_method="3d6"),
+    "character": lambda db, _: db.insert_character(ME, name="B", class_id="fighter", level=1, max_hp=8, document={}),
+    "adventure": lambda db, _: db.insert_adventure(ME, name="B", info={}, document={}),
+    "setting": lambda db, _: db.insert_setting(ME, name="M", info={}, document=dict(ENVELOPE)),
+    "session": lambda db, _: db.insert_session(ME, **_session()),
+    "save": lambda db, session_id: db.insert_save(
+        ME,
+        session_id=session_id,
+        adventure_id=None,
+        adventure_name="B",
+        label=None,
+        mode="town",
+        clock_rounds=0,
+        document={},
+    ),
+    "command": lambda db, session_id: db.update_session(
+        ME,
+        session_id,
+        expected_revision=0,
+        document=dict(ENVELOPE),
+        mode="town",
+        clock_rounds=1,
+        revision=1,
+        updated_at="t",
+    ),
+}
+
+
+@pytest.mark.parametrize("store", STORES.values(), ids=STORES)
+def test_a_write_waits_for_another_process_before_it_checks_the_limit(
+    tmp_path: Path, store: Callable[[Database, str], object]
+) -> None:
+    path = str(tmp_path / "bxapi.db")
+    db = Database(path, max_client_bytes=500)
+    session_id = db.insert_session(ME, **_session()).id
+    other = sqlite3.connect(path, autocommit=True)
+    other.execute("BEGIN IMMEDIATE")
+    other.execute(
+        "INSERT INTO characters (id, client, name, class_id, level, max_hp, document, created_at)"
+        " VALUES ('chr_x', ?, 'F', 'fighter', 1, 8, ?, 't')",
+        (ME, json.dumps("x" * 500)),
+    )
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        waiting = pool.submit(store, db, session_id)
+        # Time for the write to reach the lock. One that read the count first would then store its document.
+        with pytest.raises(TimeoutError):
+            waiting.result(timeout=0.3)
+        other.execute("COMMIT")
+        with pytest.raises(StorageFull):
+            waiting.result(timeout=10)
+    other.close()
+    assert db.get_usage(ME) == _size(_session()["document"]) + _size("x" * 500)
+    assert db.get_session_revision(ME, session_id) == 0
+    db.close()
+
+
+def test_a_full_client_learns_that_it_lost_before_it_learns_that_it_is_full() -> None:
+    db = Database(":memory:", max_client_bytes=400)
+    roll = db.insert_ability_roll(ME, scores={"str": 12}, seed=7, ability_score_method="3d6")
+    fields: dict[str, Any] = {"name": "Hild", "class_id": "fighter", "level": 1, "max_hp": 8}
+    assert db.insert_character_from_ability_roll(ME, roll.id, document={}, **fields) is not None
+    session_id = db.insert_session(ME, **_session()).id
+    update: dict[str, Any] = {"document": ENVELOPE | {"n": 1}, "mode": "town", "clock_rounds": 1, "updated_at": "t"}
+    assert db.update_session(ME, session_id, expected_revision=0, revision=1, **update)
+    db.insert_campaign(ME, "cmp_1", osrlib_id="cmp_1", **_campaign("x" * 400))
+    assert db.get_usage(ME) > 400
+
+    assert db.insert_character_from_ability_roll(ME, roll.id, document={}, **fields) is None
+    assert not db.update_session(ME, session_id, expected_revision=0, revision=1, **update)
+    with pytest.raises(WriteConflict):
+        db.update_campaign(ME, "cmp_1", expected_revision=7, needs_room=True, **_campaign())
+    db.close()
+
+
+def test_an_open_counts_its_session_before_it_stores_the_campaign() -> None:
+    db = Database(":memory:", max_client_bytes=600)
+    db.insert_campaign(ME, "cmp_1", osrlib_id="cmp_1", **_campaign())
+
+    def open_run(filler: str) -> None:
+        db.open_run(
+            ME, "cmp_1", expected_revision=0, run=1, session_id="ses_1", session=_session(filler), campaign=_campaign()
+        )
+
+    with pytest.raises(StorageFull):
+        open_run("x" * 600)
+    assert db.get_campaign_revision(ME, "cmp_1") == 0 and db.get_session(ME, "ses_1") is None
+    open_run("x" * 100)
+    assert db.get_campaign_revision(ME, "cmp_1") == 1
     db.close()
 
 

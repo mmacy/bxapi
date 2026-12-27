@@ -2,7 +2,7 @@ import asyncio
 import json
 import sqlite3
 from collections.abc import Callable, Iterator
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from fastapi import FastAPI
@@ -15,16 +15,29 @@ from starlette.types import Message, Receive, Scope
 from bxapi.app import create_app
 from bxapi.errors import (
     PROBLEM_MEDIA_TYPE,
+    ApiError,
+    CampaignConflictReason,
+    ReplayLimit,
+    campaign_busy,
+    campaign_conflict,
+    campaign_refused,
+    campaign_unreadable,
     conflict,
     content_invalid,
     content_too_large,
     database_busy,
     forbidden,
+    hand_off_refused,
     internal_error,
     invalid,
     not_found,
+    replay_busy,
+    replay_too_long,
+    replay_unavailable,
     request_timeout,
+    session_in_campaign,
 )
+from bxapi.openapi import build_openapi
 from bxapi.settings import Settings
 
 from .conftest import LOCAL_URL, PLAYER_KEY, bearer, problem_without_id
@@ -339,3 +352,48 @@ def test_a_refused_start_has_osrlibs_reasons() -> None:
     reason = Rejection(code="session.start.placement_invalid")
     problem = content_invalid(StartRefused("the placement names no town", (reason,))).problem()
     assert (problem.status, problem.code, problem.rejections) == (422, "content_invalid", [reason])
+
+
+REJECTION = Rejection(code="campaign.run.open", params={"run": 2})
+
+
+@pytest.mark.parametrize(
+    ("error", "status", "code", "members"),
+    [
+        (hand_off_refused([REJECTION]), 409, "hand_off_refused", {"rejections": [REJECTION.model_dump(mode="json")]}),
+        (session_in_campaign("cmp_x"), 409, "session_in_campaign", {"campaign_id": "cmp_x"}),
+        (campaign_refused((REJECTION,)), 409, "campaign_refused", {"rejections": [REJECTION.model_dump(mode="json")]}),
+        (campaign_conflict("key_taken"), 409, "campaign_conflict", {"reason": "key_taken"}),
+        (campaign_busy(), 409, "campaign_busy", {}),
+        (campaign_unreadable(), 500, "campaign_unreadable", {}),
+        (replay_unavailable(), 409, "replay_unavailable", {}),
+        (replay_too_long("work", 9, 4), 409, "replay_too_long", {"limit": "work", "value": 9, "maximum": 4}),
+        (replay_busy(), 409, "replay_busy", {}),
+    ],
+)
+def test_campaign_and_replay_problems_have_their_members(
+    error: ApiError, status: int, code: str, members: dict[str, Any]
+) -> None:
+    document = error.problem().model_dump(mode="json")
+    common = {"type", "title", "status", "detail", "code"}
+    assert (document["status"], document["code"]) == (status, code)
+    assert {key: value for key, value in document.items() if key not in common} == members
+
+
+def test_a_caller_can_word_a_refusal_and_a_busy_replay_says_when_to_retry() -> None:
+    assert hand_off_refused([], "Enter a town first.").detail == "Enter a town first."
+    assert campaign_conflict("no_map", "No map here.").detail == "No map here."
+    assert (replay_busy().headers, replay_busy(3).headers) == ({"Retry-After": "1"}, {"Retry-After": "3"})
+
+
+def test_the_schema_lists_every_campaign_reason_and_replay_limit() -> None:
+    reasons = get_args(CampaignConflictReason)
+    assert len(reasons) == 10
+    details = {campaign_conflict(reason).problem().detail for reason in reasons}
+    assert len(details) == 10
+    with pytest.raises(KeyError):
+        campaign_conflict("nonsense")
+    properties = build_openapi()["components"]["schemas"]["Problem"]["properties"]
+    assert properties["reason"]["enum"] == list(reasons)
+    assert properties["limit"]["enum"] == list(get_args(ReplayLimit))
+    assert all(f"`{reason}`" in properties["reason"]["description"] for reason in reasons)

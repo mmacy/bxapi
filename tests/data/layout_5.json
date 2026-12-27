@@ -1,0 +1,133 @@
+{
+  "ids": {
+    "unused_roll": "rol_dlPk4Vg01njHXFgyXCMs0g",
+    "used_roll": "rol_pG_8DNd9k0EeruuaGNRWfQ",
+    "fighter": "chr_YHkVu-jToVQCtm7G5H0qVQ",
+    "cleric": "chr_EzpIS_-yOLTVi06GgdqXwQ",
+    "thief": "chr_3euPVJjR0fFEL3jD1UeFaQ",
+    "second_barrow": "adv_1zyR5JocmVGesIvk-Jwmrw",
+    "mapped": "adv_MxyoeZwXVUB2U7f8en60eQ",
+    "badly_mapped": "adv_iTXWZBqyhxXweOqfO1K8wA",
+    "reserved_adventure": "adv_gUYczUO6bSUiZXKZd8BxAQ",
+    "on_the_barrow": "ses_jHoDtrNONbtax-2pRESEnw",
+    "at_the_door": "sav_Cg1MZtlNEwLdxThYhNMgTw",
+    "on_the_second": "ses_QannkobIhcFG_mxtBirQ7Q",
+    "in_the_second": "sav_ZOHcd2bexPLzi9oh5uKzQg",
+    "reserved_session": "ses_uiO7Pfcep-OIrbu_IKNp8Q",
+    "reserved_save": "sav_zonqpqQ8_mxpH0SRiJj9WA",
+    "others_character": "chr_dH_BYgXu8fWESBXZSltM6A",
+    "others_session": "ses_pz2W5JUza_nJoATHOwyrSA"
+  },
+  "rows": {
+    "ability_rolls": [
+      {
+        "id": "rol_dlPk4Vg01njHXFgyXCMs0g",
+        "client": "game",
+        "created_at": "2026-12-27T04:02:53Z"
+      },
+      {
+        "id": "rol_pG_8DNd9k0EeruuaGNRWfQ",
+        "client": "game",
+        "created_at": "2026-12-27T04:02:53Z"
+      }
+    ],
+    "characters": [
+      {
+        "id": "chr_YHkVu-jToVQCtm7G5H0qVQ",
+        "client": "game",
+        "created_at": "2026-12-27T04:02:53Z"
+      },
+      {
+        "id": "chr_EzpIS_-yOLTVi06GgdqXwQ",
+        "client": "game",
+        "created_at": "2026-12-27T04:02:53Z"
+      },
+      {
+        "id": "chr_3euPVJjR0fFEL3jD1UeFaQ",
+        "client": "game",
+        "created_at": "2026-12-27T04:02:53Z"
+      },
+      {
+        "id": "chr_dH_BYgXu8fWESBXZSltM6A",
+        "client": "other",
+        "created_at": "2026-12-27T04:02:54Z"
+      }
+    ],
+    "adventures": [
+      {
+        "id": "adv_1zyR5JocmVGesIvk-Jwmrw",
+        "client": "game",
+        "created_at": "2026-12-27T04:02:53Z"
+      },
+      {
+        "id": "adv_MxyoeZwXVUB2U7f8en60eQ",
+        "client": "game",
+        "created_at": "2026-12-27T04:02:53Z"
+      },
+      {
+        "id": "adv_iTXWZBqyhxXweOqfO1K8wA",
+        "client": "game",
+        "created_at": "2026-12-27T04:02:53Z"
+      },
+      {
+        "id": "adv_gUYczUO6bSUiZXKZd8BxAQ",
+        "client": "game",
+        "created_at": "2026-12-27T04:02:53Z"
+      }
+    ],
+    "sessions": [
+      {
+        "id": "ses_jHoDtrNONbtax-2pRESEnw",
+        "client": "game",
+        "created_at": "2026-12-27T04:02:54Z",
+        "updated_at": "2026-12-27T04:02:54Z"
+      },
+      {
+        "id": "ses_QannkobIhcFG_mxtBirQ7Q",
+        "client": "game",
+        "created_at": "2026-12-27T04:02:54Z",
+        "updated_at": "2026-12-27T04:02:54Z"
+      },
+      {
+        "id": "ses_uiO7Pfcep-OIrbu_IKNp8Q",
+        "client": "game",
+        "created_at": "2026-12-27T04:02:54Z",
+        "updated_at": "2026-12-27T04:02:54Z"
+      },
+      {
+        "id": "ses_pz2W5JUza_nJoATHOwyrSA",
+        "client": "other",
+        "created_at": "2026-12-27T04:02:54Z",
+        "updated_at": "2026-12-27T04:02:54Z"
+      }
+    ],
+    "saves": [
+      {
+        "id": "sav_Cg1MZtlNEwLdxThYhNMgTw",
+        "client": "game",
+        "created_at": "2026-12-27T04:02:54Z"
+      },
+      {
+        "id": "sav_ZOHcd2bexPLzi9oh5uKzQg",
+        "client": "game",
+        "created_at": "2026-12-27T04:02:54Z"
+      },
+      {
+        "id": "sav_zonqpqQ8_mxpH0SRiJj9WA",
+        "client": "game",
+        "created_at": "2026-12-27T04:02:54Z"
+      }
+    ]
+  },
+  "idempotency_keys": [
+    {
+      "client": "game",
+      "key": "layout-5-roll",
+      "status": 201
+    }
+  ],
+  "usage": {
+    "game": 103036,
+    "other": 12940
+  }
+}

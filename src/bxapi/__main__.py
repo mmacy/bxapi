@@ -46,7 +46,7 @@ def _describe(problem: ErrorDetails) -> str:
 
 
 _CONVERT_DESCRIPTION = (
-    "Write the contents of a database file from bxapi 0.24.0 to a new file that this version opens. Every session, "
+    "Write the contents of a database file from bxapi 0.25.1 to a new file that this version opens. Every session, "
     "save, character, adventure, and ability roll keeps its id. The command only reads the old file. Stop the old "
     "server first, run the command, and then start this version with BXAPI_DATABASE set to the new file. If the new "
     "file already exists in this version's layout, the command changes nothing."
@@ -72,20 +72,15 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", title="commands", metavar="COMMAND")
     convert = commands.add_parser(
         "convert-database",
-        help="convert a database file from bxapi 0.24.0 to this version's table layout, as a new file",
+        help="convert a database file from bxapi 0.25.1 to this version's table layout, as a new file",
         description=_CONVERT_DESCRIPTION,
     )
-    convert.add_argument("source", metavar="OLD", help="the database file that bxapi 0.24.0 wrote")
+    convert.add_argument("source", metavar="OLD", help="the database file that bxapi 0.25.1 wrote")
     convert.add_argument("target", metavar="NEW", help="the file to write, in a directory that exists")
     return parser
 
 
 def _refusal(document: RefusedDocument) -> str:
-    if document.left_out:
-        return (
-            f"bxapi: osrlib can't parse the {document.kind} {document.id}, so the new file doesn't have it. "
-            f"The old file still does. {document.reason}"
-        )
     return (
         f"bxapi: osrlib refuses the {document.kind} {document.id}. The new file has it, and the server reports it "
         f"as a document that osrlib refuses. {document.reason}"
@@ -152,7 +147,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     prints the value. For a list variable that isn't valid JSON, it prints one line that names
     `BXAPI_API_KEYS` and `BXAPI_CORS_ORIGINS` with an example of each.
 
-    `bxapi convert-database OLD NEW` converts a database file that bxapi 0.24.0 wrote, as
+    `bxapi convert-database OLD NEW` converts a database file that bxapi 0.25.1 wrote, as
     [`convert_database`][bxapi.conversion.convert_database] describes, and reads no `BXAPI_` variable. It prints
     one line with what it wrote, and on standard error one line for each document that osrlib refuses, and exits
     with status 0. When `NEW` already exists in this version's layout, it says so, changes nothing, and exits with

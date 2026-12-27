@@ -12,7 +12,8 @@ def new_id(prefix: str) -> str:
     of a resource it wasn't given.
 
     Args:
-        prefix: The kind of resource: `"chr"`, `"adv"`, `"ses"`, `"sav"`, or `"rol"`.
+        prefix: The kind of resource: `"chr"` for a character, `"rol"` for an ability roll, `"adv"` for an
+            adventure, `"ses"` for a session, `"sav"` for a save, `"cmp"` for a campaign, or `"set"` for a setting.
 
     Returns:
         The prefix, an underscore, and 22 URL-safe characters.
