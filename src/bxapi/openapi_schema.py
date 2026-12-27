@@ -122,10 +122,10 @@ A player request for a referee feature gets 403 `referee_required`. A player who
 command gets 403 `referee_command`, and one whose command orders a party member the referee controls
 gets 403 `referee_member`.
 
-A key identifies a client application, not a person. Every key for one client reads and changes
-that client's characters, adventures, settings, sessions, saves, and campaigns, whereas another
-client's resources are hidden. A request for another client's resource gets the same 404 `not_found`
-as an id that doesn't exist.
+A key identifies a client application, not a person. Every key for one client works with the same
+characters, adventures, settings, sessions, saves, and campaigns, within what the key's role allows.
+Only a referee key can store, read, or delete a setting. Another client's resources are hidden. A
+request for one gets the same 404 `not_found` as an id that doesn't exist.
 
 ## Conventions
 
@@ -199,9 +199,10 @@ as an id that doesn't exist.
   rolls, characters, adventures, settings, sessions, saves, campaigns, and stored idempotency
   responses. `GET /v1/meta` returns the current count and the limit (`BXAPI_MAX_CLIENT_BYTES`,
   1,073,741,824 bytes by default, or `null` when disabled). At or above the limit, any request that
-  would store a document gets 507 `storage_full` until you delete something. Closing or abandoning a
-  campaign's run is the exception, so you can always finish one. Send it without an
-  `Idempotency-Key`, because the server would have to store the response for the key.
+  would store a document gets 507 `storage_full` until you delete something. You can
+  still close or abandon a campaign's run, so you can always finish one, and change a campaign's
+  name or ruleset. Send a close or an abandon without an `Idempotency-Key`, because the server would
+  have to store the response for the key.
 - **Rate limits.** Each client has a token-bucket budget of `BXAPI_RATE_LIMIT_PER_MINUTE` requests
   per server process (600 per minute by default). You can spend the full budget in a burst and
   regain tokens steadily. A request over the limit gets 429 `rate_limited` with the seconds to wait

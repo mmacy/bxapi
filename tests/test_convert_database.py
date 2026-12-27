@@ -262,10 +262,9 @@ def test_a_document_that_osrlib_refuses_is_converted_and_reported(
     # The ruleset comes from its column, so the info of a session doesn't need the document.
     assert ok(referee.get(f"/v1/sessions/{IDS['on_the_barrow']}"))["ruleset"]["companion_control"] == "player"
     problem(referee.get(f"/v1/sessions/{IDS['on_the_barrow']}/view"), 500, "session_unreadable")
-    # A session that osrlib loads plays on, but its saves can't be restored.
-    assert send(referee, IDS["on_the_second"], WEST)["accepted"]
-    later = ok(referee.post(f"/v1/sessions/{IDS['on_the_second']}/saves", json={}), 201)["id"]
-    problem(referee.post(f"/v1/saves/{later}/restore"), 500, "session_unreadable")
+    # osrlib loads this session and refuses its adventure, and the conversion copies it as it is.
+    copied = f"SELECT document FROM sessions WHERE id = '{IDS['on_the_second']}'"
+    assert rows(new, copied) == rows(old, copied)
     problem(referee.post(f"/v1/saves/{IDS['in_the_second']}/restore"), 500, "session_unreadable")
     assert ok(referee.get(f"/v1/saves/{IDS['in_the_second']}"))["label"] == "In the second barrow"
 

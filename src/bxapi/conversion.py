@@ -124,9 +124,8 @@ def convert_database(source: str, target: str) -> Conversion | None:
 
     The function reads every document with this release's osrlib, which refuses some that an older osrlib accepted.
     It converts those too, and reports each one. The server then answers for it as for any stored document that
-    osrlib refuses: 500 `session_unreadable` for a session it can't load or a save, and 422 `content_invalid` for a
-    character or an adventure. When osrlib loads a session and refuses only its adventure, the session plays on, but
-    the server can't restore a save of it.
+    osrlib refuses: 500 `session_unreadable` when a request loads a session or restores a save, and 422
+    `content_invalid` for a character or an adventure.
 
     Args:
         source: The path of the file that bxapi 0.25.1 wrote.
