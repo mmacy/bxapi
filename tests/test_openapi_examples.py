@@ -116,7 +116,11 @@ def _replay() -> Iterator[tuple[dict[str, Any], dict[str, Any]]]:
                 sent["body"] = _resolve(request["body"], responses)
             key = _KEYS[Role(exchange.get("role", Role.PLAYER))]
             new_id = _example_ids(exchange["name"])
-            with mock.patch("bxapi.db.new_id", new_id), mock.patch("bxapi.request_ids.new_id", new_id):
+            with (
+                mock.patch("bxapi.db.new_id", new_id),
+                mock.patch("bxapi.campaign_manager.new_id", new_id),
+                mock.patch("bxapi.request_ids.new_id", new_id),
+            ):
                 response = client.request(
                     sent["method"],
                     sent["path"],

@@ -36,6 +36,9 @@ from bxapi.errors import (
     ApiError,
     PayloadValidationError,
     Problem,
+    campaign_busy,
+    campaign_conflict,
+    campaign_unreadable,
     content_invalid,
     content_too_large,
     database_busy,
@@ -328,6 +331,26 @@ def shared_problems() -> tuple[SharedProblem, ...]:
             ),
             "get_parsed_adventure",
             "review_adventure",
+        ),
+        shared(
+            "campaign_busy",
+            "Wait too long for another request on the campaign",
+            f"The response when another request uses the campaign for more than {LOCK_TIMEOUT_SECONDS:g} seconds, or "
+            "another server process changes the campaign first.",
+            campaign_busy(),
+        ),
+        shared(
+            "campaign_unreadable",
+            "Load a campaign osrlib can't read",
+            "The response when the server's osrlib can't load the campaign's stored document.",
+            campaign_unreadable(),
+        ),
+        shared(
+            "campaign_run_open",
+            "Change a campaign's rules during a run",
+            "The response to a request with a `ruleset` while the campaign has an open run.",
+            campaign_conflict("run_open"),
+            "update_campaign",
         ),
         shared(
             "storage_full",

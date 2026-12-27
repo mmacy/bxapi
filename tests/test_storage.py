@@ -523,12 +523,13 @@ def test_the_count_is_what_the_tables_store_after_play(small: Settings, make_cli
     assert _usage(referee)["used_bytes"] == stored > 10_000
 
 
-def test_the_openapi_document_lists_507_on_every_post_under_v1() -> None:
+def test_the_openapi_document_lists_507_on_every_operation_that_can_store_a_document() -> None:
     document = build_openapi()
     for path, item in document["paths"].items():
         for method, operation in item.items():
             listed = "507" in operation["responses"]
-            assert listed == (method == "post" and path.startswith("/v1/")), (method, path)
+            stores = method == "post" or operation["operationId"] == "update_campaign_adventure"
+            assert listed == (stores and path.startswith("/v1/")), (method, path)
     problem = document["components"]["schemas"]["Problem"]["properties"]
     assert {"used_bytes", "max_bytes"} <= set(problem)
     assert "BXAPI_MAX_CLIENT_BYTES" in document["info"]["description"]
