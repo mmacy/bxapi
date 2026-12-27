@@ -716,7 +716,9 @@ def _describe_idempotency(schema: dict[str, Any]) -> None:
 
 _STORAGE_FULL = (
     "- `storage_full`: Stored documents for your client have reached `BXAPI_MAX_CLIENT_BYTES` (1,073,741,824 bytes by "
-    "default). `used_bytes` and `max_bytes` report your current usage and limit, and the request stored nothing. "
+    "default). Generating a party or opening a campaign's run also returns this code below the limit, when the "
+    "characters before the last one, or the run's new session, would bring your stored documents to it. `used_bytes` "
+    "and `max_bytes` report your current usage and limit, and the request stored nothing. "
     "Delete unused sessions, saves, adventures, characters, campaigns, or settings, then retry. Stateless operations "
     "such as dice rolls return this code only when `Idempotency-Key` is set, because storing the replay response "
     "counts toward the limit."

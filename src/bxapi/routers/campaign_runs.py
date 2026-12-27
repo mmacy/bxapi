@@ -87,7 +87,7 @@ class OpenedRun(ApiModel):
     session: SessionInfo
     """The new session, at revision 0. Send commands to its `id`. `mode` is `returning` when the adventure has a
     closed run, wherever the party is. Otherwise it's `traveling` when the party is on the road on the campaign's map,
-    and `town` when it isn't. An abandoned run doesn't count as closed."""
+    and `town` when it isn't. An abandoned run doesn't count as closed, and it doesn't undo an earlier closed one."""
     campaign: CampaignInfo
     """The campaign with the run open. Until the run closes, the campaign still has the party as it was before the
     run."""
@@ -177,6 +177,8 @@ def open_campaign_run(
       left it. Send `resume_adventure` first, because the session refuses every other command in that mode. Then read
       `mode` in the outcome. It's usually `town` or `traveling`, and it can be `victory`, because the time away can
       complete a quest. In that case the game has ended, and you can close the run.
+
+    An adventure whose earlier runs were all abandoned counts as a first visit.
 
     `open_run.session_id` in the campaign is the session that this operation starts, and it stays that session for as
     long as the run is open. To find every session or save of the run, such as a session that you restored from a save,

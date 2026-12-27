@@ -400,6 +400,12 @@ def test_an_abandoned_run_leaves_the_party_and_the_adventure_as_they_were(
     assert (info["open_run"], info["last_run"]) == (None, expected)
     # The adventure has no closed run, so the party doesn't return to it.
     assert twin.open("mines") == "town"
+    twin.play(LEAVE)
+    twin.close()
+    # An abandoned run after a closed one changes nothing about the closed one.
+    for _ in range(2):
+        assert twin.open("mines") == "returning"
+        twin.abandon()
 
 
 # Finding your place again
