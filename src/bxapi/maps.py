@@ -80,7 +80,7 @@ __all__ = [
     "inspect_placement",
     "inspect_setting",
     "parse_setting",
-    "require_known_placements",
+    "require_known_map_fields",
     "unknown_map_fields",
 ]
 
@@ -95,8 +95,8 @@ _UNKNOWN_IN_REQUEST = (
 )
 
 _UNKNOWN_IN_IMPORT = (
-    "The placement of an adventure in the campaign has fields that osrlib doesn't define and would ignore. Correct or "
-    "remove each one in the document, and import it again."
+    "The campaign's setting or an adventure's placement has fields that osrlib doesn't define and would ignore. "
+    "Correct or remove each one in the document, and import it again."
 )
 
 _MODELS = {"setting": "Setting", "placement": "AdventurePlacement"}
@@ -407,25 +407,33 @@ def find_adventure_and_placement(
     return adventure, SentPlacement(adventure.placement, tuple(fields), count)
 
 
-def require_known_placements(document: Mapping[str, object]) -> None:
-    """Refuse a campaign document in which an adventure's placement has a field that osrlib doesn't define.
+def require_known_map_fields(document: Mapping[str, object]) -> None:
+    """Refuse a campaign document whose setting or placements have a field that osrlib doesn't define.
+
+    An import is the only time that anyone could learn of the field. The upload of a setting or an adventure reports its
+    unknown fields, so a campaign that takes its map from a stored one needs no check of the setting.
 
     Args:
         document: A campaign document that osrlib's `load_campaign` accepts, as decoded JSON.
 
     Raises:
-        ApiError: With status 422 and the code `content_invalid`, if a placement has an unknown field. `errors` lists
-            the first 20, each with a `loc` that starts at the document's `payload`.
+        ApiError: With status 422 and the code `content_invalid`, if the setting or a placement has an unknown field.
+            `errors` lists the first 20, each with a `loc` that starts at the document's `payload`.
     """
     payload: Any = document["payload"]
     found: list[UnknownField] = []
     total = 0
-    for index, entry in enumerate(payload["adventures"]):
-        if entry.get("placement") is not None:
-            fields, count = unknown_map_fields(entry["placement"], "placement")
-            path = ("adventures", index, "placement")
+
+    def look(part: Mapping[str, object] | None, kind: Literal["setting", "placement"], *path: str | int) -> None:
+        nonlocal total
+        if part is not None:
+            fields, count = unknown_map_fields(part, kind)
             found.extend(UnknownField(path=(*path, *field.path), model=field.model) for field in fields)
             total += count
+
+    look(payload.get("setting"), "setting", "setting")
+    for index, entry in enumerate(payload["adventures"]):
+        look(entry.get("placement"), "placement", "adventures", index, "placement")
     if total:
         _refuse_unknown(found, total, _UNKNOWN_IN_IMPORT)
 

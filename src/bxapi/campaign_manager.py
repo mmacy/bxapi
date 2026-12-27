@@ -95,7 +95,7 @@ from bxapi.errors import (
     stored_content_error,
 )
 from bxapi.ids import new_id
-from bxapi.maps import SentPlacement, find_adventure_and_placement, require_known_placements
+from bxapi.maps import SentPlacement, find_adventure_and_placement, require_known_map_fields
 from bxapi.models import has_control_character
 from bxapi.pagination import Page, PageParams, paginate
 from bxapi.session_manager import LOCK_TIMEOUT_SECONDS, SessionManager, session_busy, session_fields
@@ -393,9 +393,9 @@ class CampaignManager:
             The stored campaign, at revision 0.
 
         Raises:
-            ApiError: With status 422 and the code `content_invalid`, if an adventure's placement has a field that
-                osrlib doesn't define, if the campaign's name, its id, or the name of one of its adventures has a
-                control character, or if its clock is larger than the server can store.
+            ApiError: With status 422 and the code `content_invalid`, if the setting or an adventure's placement
+                has a field that osrlib doesn't define, if the campaign's name, its id, or the name of one of its
+                adventures has a control character, or if its clock is larger than the server can store.
             osrlib.errors.ContentValidationError: If osrlib refuses the document. The API sends it as 422
                 `content_invalid`.
             osrlib.errors.SaveVersionError: If the document needs a newer osrlib. The API sends it as 409
@@ -403,7 +403,7 @@ class CampaignManager:
             StorageFull: If the client has reached the limit on its stored bytes.
         """
         campaign = load_campaign(document)
-        require_known_placements(document)
+        require_known_map_fields(document)
         texts = {
             "The campaign's name": [campaign.name],
             "The campaign's id": [campaign.id],

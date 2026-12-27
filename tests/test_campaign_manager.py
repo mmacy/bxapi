@@ -38,7 +38,7 @@ from bxapi.campaign_manager import CampaignManager, OpenedCampaignRun, party_sta
 from bxapi.campaign_models import CampaignAdventureInfo, CampaignInfo
 from bxapi.db import Database, SessionRow, StorageFull
 from bxapi.errors import ApiError
-from bxapi.maps import SentPlacement
+from bxapi.maps import SentPlacement, campaign_setting
 from bxapi.pagination import PageParams
 from bxapi.session_manager import SessionManager, session_fields
 from bxapi.settings import Role
@@ -460,6 +460,36 @@ def test_a_misspelled_field_enters_no_campaign_wherever_the_placement_comes_from
     assert [entry.loc for entry in error.errors] == [["adventures", 1, "placement", "dungeons", "vault", "chated"]]
     assert "adventures[1].placement.dungeons.vault.chated" in error.detail
     assert server.campaigns.list_campaigns(REFEREE, FIRST_PAGE).total == 2
+
+
+def test_a_misspelled_field_in_a_setting_is_refused_only_in_an_import(server: Server) -> None:
+    campaign_id = server.campaign(setting=MARSH.setting)
+    server.add(campaign_id, "marsh", adventure=MARSH)
+    exported = _exported(server, campaign_id)
+    assert server.campaigns.import_document(REFEREE, exported).document_id == campaign_id
+    exported["payload"]["setting"]["towns"][0]["chated"] = False
+    exported["payload"]["adventures"][0]["placement"]["guide_when"] = []
+    error = refused(lambda: server.campaigns.import_document(REFEREE, exported), 422, "content_invalid").problem()
+    assert error.errors is not None
+    assert [entry.loc for entry in error.errors] == [
+        ["setting", "towns", 0, "chated"],
+        ["adventures", 0, "placement", "guide_when"],
+    ]
+    assert "setting.towns[0].chated" in error.detail
+    assert server.campaigns.list_campaigns(REFEREE, FIRST_PAGE).total == 2
+
+    # An upload reported the field in a stored setting and in a map that an adventure includes.
+    document: Any = adventure_document(MARSH)
+    document["payload"]["setting"]["towns"][0]["chated"] = False
+    setting_document = {**document, "kind": "setting", "payload": document["payload"]["setting"]}
+    stored = server.db.insert_setting("game", name="Marsh", info={}, document=setting_document)
+    adventure = server.db.insert_adventure("game", name="Marsh", info={}, document=document)
+    for source in (
+        {"setting_id": stored.id, "map_adventure_id": None},
+        {"setting_id": None, "map_adventure_id": adventure.id},
+    ):
+        mapped = server.campaign(setting=campaign_setting(server.db, REFEREE, **source))
+        assert server.add(mapped, "marsh", adventure=document).placed
 
 
 def test_a_missing_adventure_is_not_added(server: Server) -> None:
