@@ -10,9 +10,11 @@ import pytest
 from fastapi.testclient import TestClient
 from osrlib.core.clock import GameClock, TimeUnit
 from osrlib.core.events import Visibility
-from osrlib.core.ruleset import Ruleset
+from osrlib.crawl.adventure import SettingTown, TownSpec
 from osrlib.crawl.campaign import Campaign
 from osrlib.crawl.commands import AdvanceTime, CarryOn, DamageMember, LeaveAdventure, LeaveBehind, SetOut, Travel
+from osrlib.crawl.dungeon import DescriptionVariant
+from osrlib.crawl.gates import HasItemCondition
 from osrlib.crawl.party import Party
 from osrlib.crawl.region import HexDirection
 from osrlib.persistence import load_campaign, load_party_state, save_campaign, save_game, save_setting
@@ -102,29 +104,6 @@ def test_the_first_run_starts_with_the_promoted_party(player: TestClient, refere
         assert after[field] == before[field]
 
 
-def test_promotion_requires_json_booleans_and_integers_in_the_ruleset(referee: TestClient) -> None:
-    session_id = _ended(referee)
-    path = f"/v1/sessions/{session_id}/campaign"
-    before = state(referee, session_id)
-    for name, field in Ruleset.model_fields.items():
-        if field.annotation not in (bool, int):
-            continue
-        wrong_types = (1, "yes") if field.annotation is bool else (False, "50", 1.5)
-        for wrong in wrong_types:
-            error = problem(referee.post(path, json=NAME | {"ruleset": {name: wrong}}), 422, "validation_error")
-            assert error["errors"][0]["loc"] == ["body", "ruleset", name]
-    assert state(referee, session_id) == before
-    assert campaigns_of(referee).list_campaigns(principal_of(referee), PAGE).total == 0
-    rules = {
-        "retainer_xp_pct": 50,
-        "individual_initiative": True,
-        "encumbrance": "none",
-        "xp_award_timing": "immediate",
-    }
-    info = ok(referee.post(path, json=NAME | {"ruleset": rules}), 201)
-    assert info["ruleset"] == Ruleset.model_validate(rules).model_dump(mode="json")
-
-
 def test_promotion_refuses_a_stored_map_with_a_newer_schema_version(referee: TestClient) -> None:
     assert MARSH.setting is not None
     db, client = database(referee), principal_of(referee).client
@@ -166,10 +145,38 @@ def test_only_a_referee_can_choose_rules_and_map(player: TestClient, referee: Te
     assert MARSH.setting and info["setting"]["name"] == MARSH.setting.name
 
 
+def test_a_player_cannot_promote_with_a_map_that_reveals_an_unidentified_item(
+    player: TestClient, referee: TestClient
+) -> None:
+    session_id = start(referee, ruleset={"referee": "absent"})["id"]
+    play(referee, session_id, GRANT_CURSED_SWORD, LEAVE)
+    before = state(player, session_id)
+    [sword] = before["view"]["party"][0]["inventory"]["items"]
+    assert sword["identified"] is False
+    assert "cursed" not in json.dumps(before["view"])
+
+    told = DescriptionVariant(text="The smith backs away.", condition=HasItemCondition(item_id="sword_minus_1_cursed"))
+    town = TownSpec(name="Startingdale", description="The smith nods.", description_when=(told,))
+    alder = SettingTown(id="alder", at="0404", town=town)
+    assert MARSH.setting is not None
+    setting = MARSH.setting.model_copy(update={"towns": (alder,)})
+    adventure = MARSH.model_copy(update={"setting": setting})
+    uploaded = ok(player.post("/v1/adventures", json=adventure_document(adventure)), 201)
+
+    path = f"/v1/sessions/{session_id}/campaign"
+    body = NAME | {"map_adventure_id": uploaded["id"]}
+    problem(player.post(path, json=body), 403, "referee_required")
+    assert state(player, session_id) == before
+    assert ok(player.get("/v1/campaigns"))["total"] == 0
+    info = ok(referee.post(path, json=body), 201)
+    assert info["setting"]["name"] == setting.name
+
+
 def test_a_session_still_in_play_has_no_hand_off(player: TestClient, referee: TestClient) -> None:
     path = f"/v1/sessions/{start(referee)['id']}"
     refused = problem(player.post(f"{path}/campaign", json=NAME), 409, "hand_off_refused")
-    assert "end" in refused["detail"].lower() and "town" in refused["detail"]
+    assert "End it before you export its party." in refused["detail"]
+    assert "To promote it, end it in town." in refused["detail"]
     export = problem(referee.get(f"{path}/party-state"), 409, "hand_off_refused")
     assert export["detail"] == refused["detail"]
     expected = [r.model_dump(mode="json") for r in Oracle(roll_characters()).game.check_hand_off()]

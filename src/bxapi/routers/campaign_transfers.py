@@ -1,11 +1,9 @@
 """Start a campaign from a session or a document, and export a party or a campaign."""
 
-import json
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Request
 from osrlib.core.ruleset import Ruleset
-from pydantic import field_validator
 
 from bxapi.auth import CurrentPrincipal, RefereePrincipal, require_referee
 from bxapi.campaign_manager import CampaignManager, party_state_document
@@ -24,7 +22,8 @@ __all__ = ["PromoteSessionRequest", "router"]
 router = APIRouter(tags=["campaigns"], route_class=IdempotentRoute)
 
 _HAND_OFF_REFUSED = (
-    "`hand_off_refused`: Check `rejections`. For `session.hand_off.still_playing`, end the game in town. "
+    "`hand_off_refused`: Check `rejections`. For `session.hand_off.still_playing`, end the session before you "
+    "export its party. To promote it, end it in town. "
     "`session.hand_off.reserved_id` means an older save's adventure uses a local id of the form `@<key>/<id>`, "
     "which osrlib reserves for content from other adventures. You can still play the save, but you can't promote "
     "that session or export its party."
@@ -44,15 +43,7 @@ class PromoteSessionRequest(NewCampaignRequest):
 
     ruleset: Ruleset | None = None
     """Optional rules for the campaign's runs. Only a referee may supply them. Omit or send `null` to use the
-    session's ruleset. Use JSON booleans for flags and an integer for `retainer_xp_pct`."""
-
-    @field_validator("ruleset", mode="before")
-    @classmethod
-    def _strict_ruleset(cls, value: object) -> object:
-        # Strict JSON accepts the strings that name enum members. Strict Python requires enum instances.
-        if isinstance(value, dict):
-            return Ruleset.model_validate_json(json.dumps(value), strict=True)
-        return value
+    session's ruleset."""
 
 
 @router.post(

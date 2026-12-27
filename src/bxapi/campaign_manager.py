@@ -219,7 +219,7 @@ def _hand_off(game: GameSession, *, referee: bool) -> PartyState:
                 "or export its party."
             )
         elif "session.hand_off.still_playing" in codes:
-            detail = "The session is still in play. End it in town before you promote it or export its party."
+            detail = "The session is still in play. End it before you export its party. To promote it, end it in town."
         raise hand_off_refused(_shown(rejections, referee=referee), detail)
     return game.hand_off().party_state
 
