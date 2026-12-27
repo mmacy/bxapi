@@ -62,7 +62,7 @@ from bxapi.rules_catalog import (
     spell_summaries,
 )
 
-__all__ = ["CACHE_CONTROL", "License", "router"]
+__all__ = ["CACHE_CONTROL", "CACHE_RULES", "License", "router"]
 
 CACHE_CONTROL = "private, max-age=3600"
 """The `Cache-Control` value of every successful rules response. The content changes only when the
@@ -99,7 +99,10 @@ def _set_cache_control(response: Response) -> None:
     response.headers["Cache-Control"] = CACHE_CONTROL
 
 
-router = APIRouter(prefix="/rules", tags=["rules"], dependencies=[Depends(_set_cache_control), LINKS_LICENSE])
+CACHE_RULES = Depends(_set_cache_control)
+"""Apply the rules cache policy to successful responses."""
+
+router = APIRouter(prefix="/rules", tags=["rules"], dependencies=[CACHE_RULES, LINKS_LICENSE])
 
 
 class License(ApiModel):

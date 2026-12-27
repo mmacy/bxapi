@@ -511,7 +511,7 @@ def test_openapi_describes_each_route_and_the_osrlib_models(client: TestClient) 
     schema = client.get("/openapi.json").json()
     paths = schema["paths"]
     rules_paths = [path for path in paths if path.startswith("/v1/rules")]
-    assert len(rules_paths) == 17
+    assert len(rules_paths) == 20
     for path in rules_paths:
         operation = paths[path]["get"]
         assert operation["summary"]
@@ -563,6 +563,9 @@ def test_operation_ids_are_the_function_names(client: TestClient) -> None:
             "list_commands",
             "get_command",
             "get_license",
+            "get_wilderness_rules",
+            "calculate_march",
+            "calculate_evasion_chance",
         ]
     )
 

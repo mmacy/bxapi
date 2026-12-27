@@ -29917,5 +29917,1655 @@
         "request_id": "req_Im-Nr-7cVSh98wjaJUvH3g"
       }
     }
+  },
+  {
+    "name": "wilderness_rules",
+    "operation": "get_wilderness_rules",
+    "summary": "Look up travel costs and encounter chances",
+    "request": {
+      "method": "GET",
+      "path": "/v1/rules/wilderness"
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/rules/wilderness",
+      "status": 200,
+      "response": {
+        "hex_parts": 518400,
+        "terrains": {
+          "clear": {
+            "cost": 60,
+            "lost_in_six": 1,
+            "encounter_in_six": 1,
+            "column": "Clear, Grasslands",
+            "dense_woodland": false
+          },
+          "grassland": {
+            "cost": 60,
+            "lost_in_six": 1,
+            "encounter_in_six": 1,
+            "column": "Clear, Grasslands",
+            "dense_woodland": false
+          },
+          "settled": {
+            "cost": 60,
+            "lost_in_six": 0,
+            "encounter_in_six": 1,
+            "column": "Settled",
+            "dense_woodland": false
+          },
+          "city": {
+            "cost": 60,
+            "lost_in_six": 0,
+            "encounter_in_six": 1,
+            "column": "City",
+            "dense_woodland": false
+          },
+          "forest": {
+            "cost": 90,
+            "lost_in_six": 2,
+            "encounter_in_six": 2,
+            "column": "Forest",
+            "dense_woodland": true
+          },
+          "hills": {
+            "cost": 90,
+            "lost_in_six": 2,
+            "encounter_in_six": 2,
+            "column": "Barren, Hills, Mountains",
+            "dense_woodland": false
+          },
+          "barren": {
+            "cost": 90,
+            "lost_in_six": 2,
+            "encounter_in_six": 2,
+            "column": "Barren, Hills, Mountains",
+            "dense_woodland": false
+          },
+          "desert": {
+            "cost": 90,
+            "lost_in_six": 3,
+            "encounter_in_six": 2,
+            "column": "Desert",
+            "dense_woodland": false
+          },
+          "jungle": {
+            "cost": 120,
+            "lost_in_six": 3,
+            "encounter_in_six": 3,
+            "column": "Jungle",
+            "dense_woodland": true
+          },
+          "swamp": {
+            "cost": 120,
+            "lost_in_six": 3,
+            "encounter_in_six": 3,
+            "column": "Swamp",
+            "dense_woodland": false
+          },
+          "mountains": {
+            "cost": 120,
+            "lost_in_six": 2,
+            "encounter_in_six": 3,
+            "column": "Barren, Hills, Mountains",
+            "dense_woodland": false
+          },
+          "water": {
+            "cost": 0,
+            "lost_in_six": 0,
+            "encounter_in_six": 0,
+            "column": null,
+            "dense_woodland": false
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "forest_march",
+    "operation": "calculate_march",
+    "summary": "Stop after an hour in the forest",
+    "request": {
+      "method": "GET",
+      "path": "/v1/rules/wilderness/march",
+      "query": {
+        "terrain": "forest",
+        "rate": 90,
+        "rounds": 360
+      }
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/rules/wilderness/march",
+      "query": {
+        "terrain": "forest",
+        "rate": 90,
+        "rounds": 360
+      },
+      "status": 200,
+      "response": {
+        "rounds_to_leave": 1440,
+        "crossed_after": 129600
+      }
+    }
+  },
+  {
+    "name": "march_past_edge",
+    "operation": "calculate_march",
+    "summary": "March past the edge of the hex",
+    "request": {
+      "method": "GET",
+      "path": "/v1/rules/wilderness/march",
+      "query": {
+        "terrain": "forest",
+        "rate": 90,
+        "rounds": 1441
+      }
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/rules/wilderness/march",
+      "query": {
+        "terrain": "forest",
+        "rate": 90,
+        "rounds": 1441
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "rounds must be from 0 to 1440, got 1441",
+        "code": "content_invalid",
+        "request_id": "req_NEs78Vc9ZxOSDMtkXT-2tg"
+      }
+    }
+  },
+  {
+    "name": "march_rate_limit",
+    "operation": "calculate_march",
+    "summary": "Exceed the movement rate limit",
+    "request": {
+      "method": "GET",
+      "path": "/v1/rules/wilderness/march",
+      "query": {
+        "terrain": "forest",
+        "rate": 1000001
+      }
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/rules/wilderness/march",
+      "query": {
+        "terrain": "forest",
+        "rate": 1000001
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "The request failed validation. See `errors` for each field.",
+        "code": "validation_error",
+        "request_id": "req_f8CSvfPzCwCKE8CQK_I7SQ",
+        "errors": [
+          {
+            "loc": [
+              "query",
+              "rate"
+            ],
+            "msg": "Input should be less than or equal to 1000000",
+            "type": "less_than_equal"
+          }
+        ],
+        "error_count": 1
+      }
+    }
+  },
+  {
+    "name": "evasion_chance",
+    "operation": "calculate_evasion_chance",
+    "summary": "Check the odds of escape on open ground",
+    "request": {
+      "method": "GET",
+      "path": "/v1/rules/wilderness/evasion",
+      "query": {
+        "terrain": "clear",
+        "fleeing": 4,
+        "pursuers": 3,
+        "fleeing_rate": 60,
+        "pursuit_rate": 90
+      }
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/rules/wilderness/evasion",
+      "query": {
+        "terrain": "clear",
+        "fleeing": 4,
+        "pursuers": 3,
+        "fleeing_rate": 60,
+        "pursuit_rate": 90
+      },
+      "status": 200,
+      "response": {
+        "chance": 70
+      }
+    }
+  },
+  {
+    "name": "evade_on_water",
+    "operation": "calculate_evasion_chance",
+    "summary": "Try to evade on water",
+    "request": {
+      "method": "GET",
+      "path": "/v1/rules/wilderness/evasion",
+      "query": {
+        "terrain": "water",
+        "fleeing": 4,
+        "pursuers": 3,
+        "fleeing_rate": 60,
+        "pursuit_rate": 90
+      }
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/rules/wilderness/evasion",
+      "query": {
+        "terrain": "water",
+        "fleeing": 4,
+        "pursuers": 3,
+        "fleeing_rate": 60,
+        "pursuit_rate": 90
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "a land party cannot travel on water",
+        "code": "content_invalid",
+        "request_id": "req_ym7AVFtZsZJAU_qOLF4WNg"
+      }
+    }
+  },
+  {
+    "name": "unknown_terrain",
+    "operation": "calculate_evasion_chance",
+    "summary": "Send an unknown terrain",
+    "request": {
+      "method": "GET",
+      "path": "/v1/rules/wilderness/evasion",
+      "query": {
+        "terrain": "tundra",
+        "fleeing": 4,
+        "pursuers": 3,
+        "fleeing_rate": 60,
+        "pursuit_rate": 90
+      }
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/rules/wilderness/evasion",
+      "query": {
+        "terrain": "tundra",
+        "fleeing": 4,
+        "pursuers": 3,
+        "fleeing_rate": 60,
+        "pursuit_rate": 90
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "The request failed validation. See `errors` for each field.",
+        "code": "validation_error",
+        "request_id": "req_ECndCMst0iVjlRxLTwDi9Q",
+        "errors": [
+          {
+            "loc": [
+              "query",
+              "terrain"
+            ],
+            "msg": "Input should be 'clear', 'grassland', 'settled', 'city', 'forest', 'hills', 'barren', 'desert', 'jungle', 'swamp', 'mountains...",
+            "type": "enum"
+          }
+        ],
+        "error_count": 1
+      }
+    }
+  },
+  {
+    "name": "roll_losing_direction",
+    "operation": "roll_wilderness",
+    "summary": "Check the heading in a jungle",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/wilderness-roll",
+      "body": {
+        "kind": "losing_direction",
+        "terrain": "jungle",
+        "seed": 42
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/wilderness-roll",
+      "body": {
+        "kind": "losing_direction",
+        "terrain": "jungle",
+        "seed": 42
+      },
+      "status": 200,
+      "response": {
+        "seed": 42,
+        "kind": "losing_direction",
+        "roll": 1,
+        "turn": -1
+      }
+    }
+  },
+  {
+    "name": "roll_foraging",
+    "operation": "roll_wilderness",
+    "summary": "Find food for the party",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/wilderness-roll",
+      "body": {
+        "kind": "foraging",
+        "seed": 42
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/wilderness-roll",
+      "body": {
+        "kind": "foraging",
+        "seed": 42
+      },
+      "status": 200,
+      "response": {
+        "seed": 42,
+        "kind": "foraging",
+        "roll": 1,
+        "fed": 3
+      }
+    }
+  },
+  {
+    "name": "roll_encounter_hour",
+    "operation": "roll_wilderness",
+    "summary": "Schedule the daily check",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/wilderness-roll",
+      "body": {
+        "kind": "encounter_hour",
+        "seed": 42
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/wilderness-roll",
+      "body": {
+        "kind": "encounter_hour",
+        "seed": 42
+      },
+      "status": 200,
+      "response": {
+        "seed": 42,
+        "kind": "encounter_hour",
+        "hour": 4
+      }
+    }
+  },
+  {
+    "name": "roll_encounter_check",
+    "operation": "roll_wilderness",
+    "summary": "Check for a group in a swamp",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/wilderness-roll",
+      "body": {
+        "kind": "encounter_check",
+        "chance_in_six": "{wilderness_rules.terrains.swamp.encounter_in_six}",
+        "seed": 42
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/wilderness-roll",
+      "body": {
+        "kind": "encounter_check",
+        "chance_in_six": 3,
+        "seed": 42
+      },
+      "status": 200,
+      "response": {
+        "seed": 42,
+        "kind": "encounter_check",
+        "roll": 2,
+        "encounter": true
+      }
+    }
+  },
+  {
+    "name": "roll_encounter_distance",
+    "operation": "roll_wilderness",
+    "summary": "Find the distance after a surprise",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/wilderness-roll",
+      "body": {
+        "kind": "encounter_distance",
+        "surprised": true,
+        "seed": 42
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/wilderness-roll",
+      "body": {
+        "kind": "encounter_distance",
+        "surprised": true,
+        "seed": 42
+      },
+      "status": 200,
+      "response": {
+        "seed": 42,
+        "kind": "encounter_distance",
+        "feet": 30
+      }
+    }
+  },
+  {
+    "name": "roll_evasion",
+    "operation": "roll_wilderness",
+    "summary": "Attempt escape using the calculated chance",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/wilderness-roll",
+      "body": {
+        "kind": "evasion",
+        "chance": "{evasion_chance.chance}",
+        "seed": 42
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/wilderness-roll",
+      "body": {
+        "kind": "evasion",
+        "chance": 70,
+        "seed": 42
+      },
+      "status": 200,
+      "response": {
+        "seed": 42,
+        "kind": "evasion",
+        "roll": 16,
+        "escaped": true
+      }
+    }
+  },
+  {
+    "name": "roll_catch_up",
+    "operation": "roll_wilderness",
+    "summary": "Check whether faster pursuers catch up",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/wilderness-roll",
+      "body": {
+        "kind": "catch_up",
+        "fleeing_rate": 60,
+        "pursuit_rate": 120,
+        "seed": 42
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/wilderness-roll",
+      "body": {
+        "kind": "catch_up",
+        "fleeing_rate": 60,
+        "pursuit_rate": 120,
+        "seed": 42
+      },
+      "status": 200,
+      "response": {
+        "seed": 42,
+        "kind": "catch_up",
+        "roll": 1,
+        "caught": true
+      }
+    }
+  },
+  {
+    "name": "roll_flight_direction",
+    "operation": "roll_wilderness",
+    "summary": "Choose a neighbouring hex",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/wilderness-roll",
+      "body": {
+        "kind": "flight_direction",
+        "seed": 42
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/wilderness-roll",
+      "body": {
+        "kind": "flight_direction",
+        "seed": 42
+      },
+      "status": 200,
+      "response": {
+        "seed": 42,
+        "kind": "flight_direction",
+        "roll": 1
+      }
+    }
+  },
+  {
+    "name": "invalid_encounter_chance",
+    "operation": "roll_wilderness",
+    "summary": "Send a chance above six",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/wilderness-roll",
+      "body": {
+        "kind": "encounter_check",
+        "chance_in_six": 7,
+        "seed": 42
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/wilderness-roll",
+      "body": {
+        "kind": "encounter_check",
+        "chance_in_six": 7,
+        "seed": 42
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "chance_in_six must be from 0 to 6, got 7",
+        "code": "content_invalid",
+        "request_id": "req_UaaT2eqzeZPTnZvzRCZ6Jw"
+      }
+    }
+  },
+  {
+    "name": "missing_evasion_chance",
+    "operation": "roll_wilderness",
+    "summary": "Leave out the chance of escape",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/wilderness-roll",
+      "body": {
+        "kind": "evasion",
+        "seed": 42
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/wilderness-roll",
+      "body": {
+        "kind": "evasion",
+        "seed": 42
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "The request failed validation. See `errors` for each field.",
+        "code": "validation_error",
+        "request_id": "req__vxTSvSxILciikMJdMGsmg",
+        "errors": [
+          {
+            "loc": [
+              "body",
+              "evasion",
+              "chance"
+            ],
+            "msg": "Field required",
+            "type": "missing"
+          }
+        ],
+        "error_count": 1
+      }
+    }
+  },
+  {
+    "name": "wandering_level",
+    "operation": "roll_wandering_encounter",
+    "summary": "Roll on the first dungeon level",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/wandering-encounter",
+      "body": {
+        "level_number": 1,
+        "seed": 5
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/wandering-encounter",
+      "body": {
+        "level_number": 1,
+        "seed": 5
+      },
+      "status": 200,
+      "response": {
+        "seed": 5,
+        "row": {
+          "roll": 7,
+          "roll_max": null,
+          "name": "Green Slime",
+          "entry": {
+            "kind": "monster",
+            "monster_ids": [
+              "green_slime"
+            ],
+            "variant_dice": null
+          },
+          "count_dice": "1d4",
+          "count_fixed": null
+        }
+      }
+    }
+  },
+  {
+    "name": "wandering_table",
+    "operation": "roll_wandering_encounter",
+    "summary": "Roll on a custom table with ranges",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/wandering-encounter",
+      "body": {
+        "encounter_table": {
+          "id": "crypt",
+          "label": "Crypt",
+          "min_level": 1,
+          "dice": "1d6",
+          "rows": [
+            {
+              "roll": 1,
+              "roll_max": 4,
+              "name": "Skeleton",
+              "entry": {
+                "kind": "monster",
+                "monster_ids": [
+                  "skeleton"
+                ]
+              },
+              "count_dice": "1d4"
+            },
+            {
+              "roll": 5,
+              "roll_max": 6,
+              "name": "Zombie",
+              "entry": {
+                "kind": "monster",
+                "monster_ids": [
+                  "zombie"
+                ]
+              },
+              "count_dice": "1d4"
+            }
+          ]
+        },
+        "seed": 42
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/wandering-encounter",
+      "body": {
+        "encounter_table": {
+          "id": "crypt",
+          "label": "Crypt",
+          "min_level": 1,
+          "dice": "1d6",
+          "rows": [
+            {
+              "roll": 1,
+              "roll_max": 4,
+              "name": "Skeleton",
+              "entry": {
+                "kind": "monster",
+                "monster_ids": [
+                  "skeleton"
+                ]
+              },
+              "count_dice": "1d4"
+            },
+            {
+              "roll": 5,
+              "roll_max": 6,
+              "name": "Zombie",
+              "entry": {
+                "kind": "monster",
+                "monster_ids": [
+                  "zombie"
+                ]
+              },
+              "count_dice": "1d4"
+            }
+          ]
+        },
+        "seed": 42
+      },
+      "status": 200,
+      "response": {
+        "seed": 42,
+        "row": {
+          "roll": 1,
+          "roll_max": 4,
+          "name": "Skeleton",
+          "entry": {
+            "kind": "monster",
+            "monster_ids": [
+              "skeleton"
+            ],
+            "variant_dice": null
+          },
+          "count_dice": "1d4",
+          "count_fixed": null
+        }
+      }
+    }
+  },
+  {
+    "name": "wandering_party",
+    "operation": "roll_wandering_encounter",
+    "summary": "Meet a high-level party on open ground",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/wandering-encounter",
+      "body": {
+        "terrain": "clear",
+        "seed": 114
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/wandering-encounter",
+      "body": {
+        "terrain": "clear",
+        "seed": 114
+      },
+      "status": 200,
+      "response": {
+        "seed": 114,
+        "row": {
+          "roll": 6,
+          "roll_max": null,
+          "name": "High-Level Cleric",
+          "entry": {
+            "kind": "npc_party",
+            "party_kind": "expert"
+          },
+          "count_dice": null,
+          "count_fixed": 3,
+          "role_counts": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "wandering_water",
+    "operation": "roll_wandering_encounter",
+    "summary": "Try a land encounter on water",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/wandering-encounter",
+      "body": {
+        "terrain": "water"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/wandering-encounter",
+      "body": {
+        "terrain": "water"
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "a land party cannot travel on water",
+        "code": "content_invalid",
+        "request_id": "req_NP7It2xhWV8MhcyF5hnF5w"
+      }
+    }
+  },
+  {
+    "name": "wandering_two_sources",
+    "operation": "roll_wandering_encounter",
+    "summary": "Give both a terrain and a dungeon level",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/wandering-encounter",
+      "body": {
+        "terrain": "clear",
+        "level_number": 1
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/wandering-encounter",
+      "body": {
+        "terrain": "clear",
+        "level_number": 1
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "The request failed validation. See `errors` for each field.",
+        "code": "validation_error",
+        "request_id": "req_9uCLTwQSUgQMYUR6-W8jIA",
+        "errors": [
+          {
+            "loc": [
+              "body"
+            ],
+            "msg": "Value error, Supply exactly one of level_number, encounter_table or terrain.",
+            "type": "value_error"
+          }
+        ],
+        "error_count": 1
+      }
+    }
+  },
+  {
+    "name": "high_level_party",
+    "operation": "generate_high_level_party",
+    "summary": "Generate the cleric and followers from the encounter",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/high-level-party",
+      "body": {
+        "row": "{wandering_party.row}",
+        "seed": 42
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/high-level-party",
+      "body": {
+        "row": {
+          "roll": 6,
+          "roll_max": null,
+          "name": "High-Level Cleric",
+          "entry": {
+            "kind": "npc_party",
+            "party_kind": "expert"
+          },
+          "count_dice": null,
+          "count_fixed": 3,
+          "role_counts": [
+            1,
+            1,
+            1
+          ]
+        },
+        "seed": 42
+      },
+      "status": 200,
+      "response": {
+        "seed": 42,
+        "party": {
+          "kind": "expert",
+          "alignment": "chaotic",
+          "members": [
+            {
+              "id": "npc-0001",
+              "name": "Cleric adventurer 1",
+              "class_id": "cleric",
+              "custom_class": null,
+              "race": "human",
+              "level": 9,
+              "xp": 200000,
+              "scores": {
+                "str": 8,
+                "int": 12,
+                "wis": 7,
+                "dex": 8,
+                "con": 10,
+                "cha": 14
+              },
+              "alignment": "chaotic",
+              "extra_languages": [],
+              "max_hp": 22,
+              "current_hp": 22,
+              "nonregen_damage": 0,
+              "inventory": {
+                "items": [
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "gear",
+                      "id": "rations_standard",
+                      "name": "Rations (standard, 7 days)",
+                      "display_name": "standard ration",
+                      "display_name_plural": "standard rations",
+                      "cost_gp": 5,
+                      "lot_size": 7,
+                      "capacity_coins": null,
+                      "combat": null,
+                      "params": {
+                        "ration": true
+                      },
+                      "overrides_applied": [
+                        "display_name",
+                        "display_name_plural"
+                      ]
+                    },
+                    "quantity": 7
+                  },
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "gear",
+                      "id": "waterskin",
+                      "name": "Waterskin",
+                      "display_name": "waterskin",
+                      "display_name_plural": "waterskins",
+                      "cost_gp": 1,
+                      "lot_size": 1,
+                      "capacity_coins": null,
+                      "combat": null,
+                      "params": {
+                        "water_container": true
+                      },
+                      "overrides_applied": []
+                    },
+                    "quantity": 1
+                  },
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "gear",
+                      "id": "torch",
+                      "name": "Torches (6)",
+                      "display_name": "torch",
+                      "display_name_plural": "torches",
+                      "cost_gp": 1,
+                      "lot_size": 6,
+                      "capacity_coins": null,
+                      "combat": {
+                        "damage": "1d4",
+                        "qualities": [
+                          "melee"
+                        ],
+                        "missile_ranges": null
+                      },
+                      "params": {
+                        "brightness": "flame",
+                        "burn_turns": 6,
+                        "light_radius_feet": 30
+                      },
+                      "overrides_applied": [
+                        "display_name",
+                        "display_name_plural"
+                      ]
+                    },
+                    "quantity": 6
+                  },
+                  {
+                    "instance_type": "magic_item",
+                    "instance_id": "magic-item-0001",
+                    "template_id": "displacer_cloak",
+                    "charges_remaining": null,
+                    "quantity": 1,
+                    "identified": false,
+                    "cursed_revealed": false,
+                    "base_item_id": null,
+                    "sentience": null,
+                    "state": {}
+                  },
+                  {
+                    "instance_type": "magic_item",
+                    "instance_id": "magic-item-0002",
+                    "template_id": "scroll_of_protection_from_magic",
+                    "charges_remaining": null,
+                    "quantity": 1,
+                    "identified": false,
+                    "cursed_revealed": false,
+                    "base_item_id": null,
+                    "sentience": null,
+                    "state": {}
+                  },
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "weapon",
+                      "id": "mace",
+                      "name": "Mace",
+                      "display_name": "mace",
+                      "display_name_plural": "maces",
+                      "cost_gp": 5,
+                      "weight_coins": 30,
+                      "damage": "1d6",
+                      "qualities": [
+                        "blunt",
+                        "melee"
+                      ],
+                      "missile_ranges": null,
+                      "material": "standard",
+                      "overrides_applied": []
+                    },
+                    "quantity": 1
+                  }
+                ],
+                "purse": {
+                  "pp": 0,
+                  "gp": 0,
+                  "ep": 0,
+                  "sp": 0,
+                  "cp": 0
+                },
+                "valuables": [],
+                "worn_armour": {
+                  "instance_type": "item",
+                  "template": {
+                    "item_type": "armour",
+                    "id": "plate_mail",
+                    "name": "Plate mail",
+                    "display_name": "suit of plate mail",
+                    "display_name_plural": "suits of plate mail",
+                    "cost_gp": 60,
+                    "weight_coins": 500,
+                    "ac": 3,
+                    "ac_ascending": 16,
+                    "ac_bonus": null,
+                    "category": "heavy",
+                    "overrides_applied": []
+                  },
+                  "quantity": 1
+                },
+                "shield": {
+                  "instance_type": "item",
+                  "template": {
+                    "item_type": "armour",
+                    "id": "shield",
+                    "name": "Shield",
+                    "display_name": "shield",
+                    "display_name_plural": "shields",
+                    "cost_gp": 10,
+                    "weight_coins": 100,
+                    "ac": null,
+                    "ac_ascending": null,
+                    "ac_bonus": 1,
+                    "category": null,
+                    "overrides_applied": []
+                  },
+                  "quantity": 1
+                },
+                "wielded": [
+                  {
+                    "instance_type": "magic_item",
+                    "instance_id": "magic-item-0003",
+                    "template_id": "mace_plus_1",
+                    "charges_remaining": null,
+                    "quantity": 1,
+                    "identified": false,
+                    "cursed_revealed": false,
+                    "base_item_id": "mace",
+                    "sentience": null,
+                    "state": {}
+                  }
+                ],
+                "rings": []
+              },
+              "carrying_treasure": false,
+              "conditions": [],
+              "stat_modifiers": [],
+              "spell_book": [],
+              "memorized_spells": [
+                {
+                  "spell_id": "detect_magic_c",
+                  "reversed": false
+                },
+                {
+                  "spell_id": "resist_cold",
+                  "reversed": false
+                },
+                {
+                  "spell_id": "remove_fear",
+                  "reversed": false
+                },
+                {
+                  "spell_id": "speak_with_animals",
+                  "reversed": false
+                },
+                {
+                  "spell_id": "find_traps",
+                  "reversed": false
+                },
+                {
+                  "spell_id": "hold_person_c",
+                  "reversed": false
+                },
+                {
+                  "spell_id": "cure_disease",
+                  "reversed": false
+                },
+                {
+                  "spell_id": "striking",
+                  "reversed": false
+                },
+                {
+                  "spell_id": "cure_disease",
+                  "reversed": false
+                },
+                {
+                  "spell_id": "protection_from_evil_10_radius_c",
+                  "reversed": false
+                },
+                {
+                  "spell_id": "speak_with_plants",
+                  "reversed": false
+                },
+                {
+                  "spell_id": "quest",
+                  "reversed": false
+                },
+                {
+                  "spell_id": "quest",
+                  "reversed": false
+                }
+              ]
+            },
+            {
+              "id": "npc-0002",
+              "name": "Cleric adventurer 2",
+              "class_id": "cleric",
+              "custom_class": null,
+              "race": "human",
+              "level": 2,
+              "xp": 1500,
+              "scores": {
+                "str": 12,
+                "int": 13,
+                "wis": 14,
+                "dex": 10,
+                "con": 7,
+                "cha": 7
+              },
+              "alignment": "chaotic",
+              "extra_languages": [],
+              "max_hp": 4,
+              "current_hp": 4,
+              "nonregen_damage": 0,
+              "inventory": {
+                "items": [
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "gear",
+                      "id": "rations_standard",
+                      "name": "Rations (standard, 7 days)",
+                      "display_name": "standard ration",
+                      "display_name_plural": "standard rations",
+                      "cost_gp": 5,
+                      "lot_size": 7,
+                      "capacity_coins": null,
+                      "combat": null,
+                      "params": {
+                        "ration": true
+                      },
+                      "overrides_applied": [
+                        "display_name",
+                        "display_name_plural"
+                      ]
+                    },
+                    "quantity": 7
+                  },
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "gear",
+                      "id": "waterskin",
+                      "name": "Waterskin",
+                      "display_name": "waterskin",
+                      "display_name_plural": "waterskins",
+                      "cost_gp": 1,
+                      "lot_size": 1,
+                      "capacity_coins": null,
+                      "combat": null,
+                      "params": {
+                        "water_container": true
+                      },
+                      "overrides_applied": []
+                    },
+                    "quantity": 1
+                  },
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "gear",
+                      "id": "torch",
+                      "name": "Torches (6)",
+                      "display_name": "torch",
+                      "display_name_plural": "torches",
+                      "cost_gp": 1,
+                      "lot_size": 6,
+                      "capacity_coins": null,
+                      "combat": {
+                        "damage": "1d4",
+                        "qualities": [
+                          "melee"
+                        ],
+                        "missile_ranges": null
+                      },
+                      "params": {
+                        "brightness": "flame",
+                        "burn_turns": 6,
+                        "light_radius_feet": 30
+                      },
+                      "overrides_applied": [
+                        "display_name",
+                        "display_name_plural"
+                      ]
+                    },
+                    "quantity": 6
+                  }
+                ],
+                "purse": {
+                  "pp": 0,
+                  "gp": 0,
+                  "ep": 0,
+                  "sp": 0,
+                  "cp": 0
+                },
+                "valuables": [],
+                "worn_armour": {
+                  "instance_type": "item",
+                  "template": {
+                    "item_type": "armour",
+                    "id": "plate_mail",
+                    "name": "Plate mail",
+                    "display_name": "suit of plate mail",
+                    "display_name_plural": "suits of plate mail",
+                    "cost_gp": 60,
+                    "weight_coins": 500,
+                    "ac": 3,
+                    "ac_ascending": 16,
+                    "ac_bonus": null,
+                    "category": "heavy",
+                    "overrides_applied": []
+                  },
+                  "quantity": 1
+                },
+                "shield": {
+                  "instance_type": "item",
+                  "template": {
+                    "item_type": "armour",
+                    "id": "shield",
+                    "name": "Shield",
+                    "display_name": "shield",
+                    "display_name_plural": "shields",
+                    "cost_gp": 10,
+                    "weight_coins": 100,
+                    "ac": null,
+                    "ac_ascending": null,
+                    "ac_bonus": 1,
+                    "category": null,
+                    "overrides_applied": []
+                  },
+                  "quantity": 1
+                },
+                "wielded": [
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "weapon",
+                      "id": "mace",
+                      "name": "Mace",
+                      "display_name": "mace",
+                      "display_name_plural": "maces",
+                      "cost_gp": 5,
+                      "weight_coins": 30,
+                      "damage": "1d6",
+                      "qualities": [
+                        "blunt",
+                        "melee"
+                      ],
+                      "missile_ranges": null,
+                      "material": "standard",
+                      "overrides_applied": []
+                    },
+                    "quantity": 1
+                  }
+                ],
+                "rings": []
+              },
+              "carrying_treasure": false,
+              "conditions": [],
+              "stat_modifiers": [],
+              "spell_book": [],
+              "memorized_spells": [
+                {
+                  "spell_id": "cure_light_wounds",
+                  "reversed": false
+                }
+              ]
+            },
+            {
+              "id": "npc-0003",
+              "name": "Fighter adventurer 3",
+              "class_id": "fighter",
+              "custom_class": null,
+              "race": "human",
+              "level": 5,
+              "xp": 16000,
+              "scores": {
+                "str": 11,
+                "int": 6,
+                "wis": 12,
+                "dex": 15,
+                "con": 12,
+                "cha": 10
+              },
+              "alignment": "chaotic",
+              "extra_languages": [],
+              "max_hp": 25,
+              "current_hp": 25,
+              "nonregen_damage": 0,
+              "inventory": {
+                "items": [
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "gear",
+                      "id": "rations_standard",
+                      "name": "Rations (standard, 7 days)",
+                      "display_name": "standard ration",
+                      "display_name_plural": "standard rations",
+                      "cost_gp": 5,
+                      "lot_size": 7,
+                      "capacity_coins": null,
+                      "combat": null,
+                      "params": {
+                        "ration": true
+                      },
+                      "overrides_applied": [
+                        "display_name",
+                        "display_name_plural"
+                      ]
+                    },
+                    "quantity": 7
+                  },
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "gear",
+                      "id": "waterskin",
+                      "name": "Waterskin",
+                      "display_name": "waterskin",
+                      "display_name_plural": "waterskins",
+                      "cost_gp": 1,
+                      "lot_size": 1,
+                      "capacity_coins": null,
+                      "combat": null,
+                      "params": {
+                        "water_container": true
+                      },
+                      "overrides_applied": []
+                    },
+                    "quantity": 1
+                  },
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "gear",
+                      "id": "torch",
+                      "name": "Torches (6)",
+                      "display_name": "torch",
+                      "display_name_plural": "torches",
+                      "cost_gp": 1,
+                      "lot_size": 6,
+                      "capacity_coins": null,
+                      "combat": {
+                        "damage": "1d4",
+                        "qualities": [
+                          "melee"
+                        ],
+                        "missile_ranges": null
+                      },
+                      "params": {
+                        "brightness": "flame",
+                        "burn_turns": 6,
+                        "light_radius_feet": 30
+                      },
+                      "overrides_applied": [
+                        "display_name",
+                        "display_name_plural"
+                      ]
+                    },
+                    "quantity": 6
+                  },
+                  {
+                    "instance_type": "magic_item",
+                    "instance_id": "magic-item-0004",
+                    "template_id": "crystal_ball",
+                    "charges_remaining": null,
+                    "quantity": 1,
+                    "identified": false,
+                    "cursed_revealed": false,
+                    "base_item_id": null,
+                    "sentience": null,
+                    "state": {}
+                  }
+                ],
+                "purse": {
+                  "pp": 0,
+                  "gp": 0,
+                  "ep": 0,
+                  "sp": 0,
+                  "cp": 0
+                },
+                "valuables": [],
+                "worn_armour": {
+                  "instance_type": "item",
+                  "template": {
+                    "item_type": "armour",
+                    "id": "plate_mail",
+                    "name": "Plate mail",
+                    "display_name": "suit of plate mail",
+                    "display_name_plural": "suits of plate mail",
+                    "cost_gp": 60,
+                    "weight_coins": 500,
+                    "ac": 3,
+                    "ac_ascending": 16,
+                    "ac_bonus": null,
+                    "category": "heavy",
+                    "overrides_applied": []
+                  },
+                  "quantity": 1
+                },
+                "shield": {
+                  "instance_type": "item",
+                  "template": {
+                    "item_type": "armour",
+                    "id": "shield",
+                    "name": "Shield",
+                    "display_name": "shield",
+                    "display_name_plural": "shields",
+                    "cost_gp": 10,
+                    "weight_coins": 100,
+                    "ac": null,
+                    "ac_ascending": null,
+                    "ac_bonus": 1,
+                    "category": null,
+                    "overrides_applied": []
+                  },
+                  "quantity": 1
+                },
+                "wielded": [
+                  {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "weapon",
+                      "id": "sword",
+                      "name": "Sword",
+                      "display_name": "sword",
+                      "display_name_plural": "swords",
+                      "cost_gp": 10,
+                      "weight_coins": 60,
+                      "damage": "1d8",
+                      "qualities": [
+                        "melee"
+                      ],
+                      "missile_ranges": null,
+                      "material": "standard",
+                      "overrides_applied": []
+                    },
+                    "quantity": 1
+                  }
+                ],
+                "rings": []
+              },
+              "carrying_treasure": false,
+              "conditions": [],
+              "stat_modifiers": [],
+              "spell_book": [],
+              "memorized_spells": []
+            }
+          ],
+          "treasure": {
+            "coins": {
+              "pp": 0,
+              "gp": 100,
+              "ep": 0,
+              "sp": 0,
+              "cp": 0
+            },
+            "valuables": [],
+            "magic_items": []
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "high_level_row_refused",
+    "operation": "generate_high_level_party",
+    "summary": "Send an invalid dice expression for the party size",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/high-level-party",
+      "body": {
+        "row": {
+          "roll": "{wandering_party.row.roll}",
+          "roll_max": "{wandering_party.row.roll_max}",
+          "name": "{wandering_party.row.name}",
+          "entry": "{wandering_party.row.entry}",
+          "count_dice": "zzz",
+          "count_fixed": "{wandering_party.row.count_fixed}",
+          "role_counts": "{wandering_party.row.role_counts}"
+        }
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/high-level-party",
+      "body": {
+        "row": {
+          "roll": 6,
+          "roll_max": null,
+          "name": "High-Level Cleric",
+          "entry": {
+            "kind": "npc_party",
+            "party_kind": "expert"
+          },
+          "count_dice": "zzz",
+          "count_fixed": 3,
+          "role_counts": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "invalid dice expression: 'zzz'",
+        "code": "content_invalid",
+        "request_id": "req_Bkr6BsKZIFyD57OUAmLX-Q"
+      }
+    }
+  },
+  {
+    "name": "ordinary_row",
+    "operation": "generate_high_level_party",
+    "summary": "Send a row without role counts",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/high-level-party",
+      "body": {
+        "row": "{wandering_level.row}"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/high-level-party",
+      "body": {
+        "row": {
+          "roll": 7,
+          "roll_max": null,
+          "name": "Green Slime",
+          "entry": {
+            "kind": "monster",
+            "monster_ids": [
+              "green_slime"
+            ],
+            "variant_dice": null
+          },
+          "count_dice": "1d4",
+          "count_fixed": null
+        }
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "The request failed validation. See `errors` for each field.",
+        "code": "validation_error",
+        "request_id": "req_LtM1l9fy2JVTSCxXxFM-fw",
+        "errors": [
+          {
+            "loc": [
+              "body",
+              "row",
+              "role_counts"
+            ],
+            "msg": "Field required",
+            "type": "missing"
+          }
+        ],
+        "error_count": 1
+      }
+    }
   }
 ]
