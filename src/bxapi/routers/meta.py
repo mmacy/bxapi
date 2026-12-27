@@ -25,13 +25,12 @@ class Health(ApiModel):
 class Storage(ApiModel):
     """Stored document byte usage and quota for your client application.
 
-    Counts the stored JSON bytes of your client's ability rolls, characters, adventures, sessions,
-    saves, and 24-hour idempotency replay responses.
+    Counts the stored JSON bytes of your client's ability rolls, characters, adventures, settings,
+    sessions, saves, campaigns, and 24-hour idempotency replay responses.
     """
 
     used_bytes: int
-    """Bytes currently stored for your client. Deleting sessions, saves, adventures, or characters
-    reduces this count."""
+    """Bytes currently stored for your client. Deleting a stored document frees its bytes."""
     max_bytes: int | None
     """Maximum bytes the server stores for one client (`BXAPI_MAX_CLIENT_BYTES`, 1,073,741,824 by
     default), or `null` when storage quotas are disabled. When `used_bytes` reaches `max_bytes`,
@@ -46,8 +45,10 @@ class Meta(ApiModel):
     engine_version: str
     """Installed osrlib rules engine version string, such as `"2.9.0"`."""
     schema_version: int
-    """Highest document schema version this server supports. A newer schema version gets 409
-    `version_unsupported` when the server loads the document."""
+    """Highest document schema version this server supports. You get 409 `version_unsupported` when you send
+    a newer document or use a stored adventure, character, or setting with a newer schema version.
+    Validation and placement checks report the code with 200 and `valid: false`. Restoring or replaying
+    a newer stored save, or loading a newer stored session, gets 500 `session_unreadable`."""
     auth_enabled: bool
     """Whether the server requires a bearer API key under `/v1`."""
     client: str
@@ -84,8 +85,20 @@ def get_meta(request: Request, principal: CurrentPrincipal) -> Meta:
 
     Call this operation at application startup. A 200 response confirms that your bearer token is
     valid, and `role` indicates whether your key can call referee-only operations (`"referee"`) or
-    player operations (`"player"`). Before you upload or import an osrlib document, compare its
-    `schema_version` with the server's. A higher value gets 409 `version_unsupported`.
+    player operations (`"player"`). Before you send an osrlib document, compare its `schema_version`
+    with the server's. For a newer schema version, the response depends on the operation.
+
+    - **409 `version_unsupported`.** This applies when you upload an adventure or setting, import a character,
+      save, or campaign, or supply a party document or party state. It also applies when you use stored content
+      to read or rename a character, parse or review an adventure, generate a party, start a session or campaign,
+      add a session member, add a campaign adventure, or choose a map on promotion. Use a compatible document
+      or ask the operator to upgrade the server.
+    - **200 with `valid: false`.** Adventure validation, setting validation, and placement checks report
+      `version_unsupported` in `code`. Check `valid` before you use the document or placement.
+    - **500 `session_unreadable`.** `POST /v1/saves/{save_id}/restore` and `POST /v1/saves/{save_id}/replay`
+      return this code when the server can't load a stored save. Requests that load a stored session can
+      fail the same way. For a stored campaign, the code is `campaign_unreadable`. Report the resource id
+      and `request_id` to the operator.
 
     Keep `max_party_size` to limit how many characters a player picks for a new session, and to turn off
     `offer_retainer` and other ways to add a member while a session's party is full.

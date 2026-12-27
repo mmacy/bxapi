@@ -148,10 +148,12 @@ request for one gets the same 404 `not_found` as an id that doesn't exist.
   default 100) per `visibility` instead.
 - **Documents.** A *document* is osrlib's JSON envelope for an adventure, a character, a party, the
   state of a party between games, a setting, a campaign, or a save. It is an object with `kind`,
-  `schema_version`, `engine_version`, and `payload`. You can omit `engine_version` on a setting. A schema
-  version newer than the `schema_version` in `GET /v1/meta` gets 409 `version_unsupported` when you
-  upload or use the document. Adventure and setting validation and placement checks report the
-  same code with `valid: false` and status 200.
+  `schema_version`, `engine_version`, and `payload`. You can omit `engine_version` on a setting.
+  Compare the document's `schema_version` with the value in `GET /v1/meta`. If you send a newer document
+  or use a stored adventure, character, or setting with a newer schema version, you get 409 `version_unsupported`.
+  Validation and placement checks report that code with `valid: false` and status 200. A newer schema version
+  in a stored session or save gets 500 `session_unreadable` when you load the session or restore or replay the
+  save. For a stored campaign, you get 500 `campaign_unreadable`.
 - **Seeds.** osrlib draws every random number from one integer, the *seed* (0 to 2^53 - 1). The
   stateless operations under `/v1/dice` and `/v1/generate` accept an optional `seed` from any
   caller and return the seed they used. Sending the same request with the same seed returns the

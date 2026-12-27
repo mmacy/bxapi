@@ -48,9 +48,9 @@ class Role(StrEnum):
     - `referee`: everything `player` may do, plus the referee view, referee events, referee
       commands, chosen seeds, character and save imports, and full adventure and save documents.
 
-    A role restricts visibility and actions inside a game, not data ownership. Every key for a
-    client application can read and modify all of that client's characters, adventures, sessions,
-    and saves, regardless of role.
+    Keys for the same client share its data. The role determines which operations you can call and
+    what you can see. For example, either role can play the client's sessions, but only a referee
+    can list its stored settings.
     """
 
     PLAYER = "player"
@@ -68,14 +68,11 @@ class ApiKey(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
 
     client: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
-    """The name of the client application. bxapi has no user accounts: a key identifies an
-    application, not a person. Every character, adventure, session, and save belongs to the
-    client that created it, and no other client can read it. Everyone who has one of a client's
-    keys shares all of that client's data, whatever the key's role. Two keys with the same
-    client name share it too, so you can replace a key without losing anything. An application
-    with many users either gives each user only the ids of that user's resources, which are
-    random and can't be guessed, or sends the users' requests to bxapi through a server that the
-    application runs."""
+    """The client application this key identifies. Each stored ability roll, character, adventure, setting,
+    session, save, and campaign belongs to the client that created it. Keys with the same client name share
+    access within their roles, so you can rotate a key without losing data. Anyone with a player key can
+    list, play, rename, and delete the client's sessions. To isolate users, check ownership and filter lists
+    in your backend."""
     key: SecretStr
     """The secret the client sends as a bearer token: at least 16 printable ASCII characters,
     with no spaces."""
@@ -150,10 +147,9 @@ class Settings(BaseSettings):
     the server drops the session that was used longest ago and loads it from the database the
     next time a request needs it."""
     max_client_bytes: int = Field(default=1024**3, ge=0)
-    """The most bytes of documents the server stores for one client: its characters, adventures,
-    sessions, and saves, and the responses it stores for idempotency keys. A client at the limit
-    gets a 507 for each request that would store more, until it deletes something. 0 turns the
-    limit off."""
+    """Storage limit in bytes per client. The server counts ability rolls, characters, adventures, settings,
+    sessions, saves, campaigns, and responses it stores for idempotency keys. At the limit, requests to store
+    new documents get 507 `storage_full`. Set this to 0 to disable the limit."""
     max_body_bytes: int = Field(default=8 * 1024 * 1024, ge=1024)
     """The ordinary request body limit for documents in bytes (8 MiB by default, minimum 1,024 bytes).
 

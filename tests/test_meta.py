@@ -146,11 +146,15 @@ def test_retry_after_identifies_the_errors_that_send_it(client: TestClient) -> N
             continue
         for method, operation in operations.items():
             responses = operation["responses"]
-            assert "`database_busy`" in responses["503"]["headers"]["Retry-After"]["description"]
-            if method == "post":
-                description = responses["409"]["headers"]["Retry-After"]["description"]
-                assert "`idempotency_key_in_progress`" in description
-                assert ("`replay_busy`" in description) == (operation["operationId"] == "replay_save")
+            for status in ("409", "503"):
+                response = responses.get(status, {})
+                # problem_responses puts each code and its retry advice on one line.
+                expected = set(re.findall(r"^- `(\w+)`: .*Retry-After", response.get("description", ""), re.MULTILINE))
+                if status == "503" or method == "post":
+                    assert expected, (method, path, status)
+                header = response.get("headers", {}).get("Retry-After", {})
+                listed = set(re.findall(r"`(\w+)`", header.get("description", "")))
+                assert listed == expected, (method, path, status)
 
 
 def test_every_path_parameter_has_a_description(client: TestClient) -> None:
