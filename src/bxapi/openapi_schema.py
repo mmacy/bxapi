@@ -170,6 +170,7 @@ request for one gets the same 404 `not_found` as an id that doesn't exist.
 - **Body size.** A body is at most 65,536 bytes. On operations that accept an osrlib
   document, the limit is the server's `BXAPI_MAX_BODY_BYTES` setting instead (8,388,608 bytes by
   default): `POST /v1/adventures`, `POST /v1/adventures/validate`, `POST /v1/characters/import`,
+  `POST /v1/settings`, `POST /v1/settings/validate`, `POST /v1/adventures/{adventure_id}/placement-checks`,
   `POST /v1/saves/import`, `POST /v1/sessions`, `POST /v1/generate/wandering-encounter`,
   `POST /v1/generate/stocked-level`, `POST /v1/campaigns`, `POST /v1/campaigns/import`,
   `POST /v1/sessions/{session_id}/campaign`,

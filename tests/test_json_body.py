@@ -221,6 +221,9 @@ def test_only_the_document_operations_read_a_large_body() -> None:
     assert unlimited == {
         "upload_adventure",
         "validate_adventure",
+        "upload_setting",
+        "validate_setting",
+        "check_placement",
         "import_character",
         "import_save",
         "promote_session",
@@ -240,8 +243,10 @@ def test_the_openapi_document_states_each_operations_limit() -> None:
     }
     assert f"{SMALL_BODY_BYTES:,} bytes" in operations["roll_dice"]["responses"]["413"]["description"]
     assert f"{SMALL_BODY_BYTES:,} bytes" in operations["send_command"]["responses"]["413"]["description"]
-    for name in ("upload_adventure", "import_save", "create_session"):
-        description = operations[name]["responses"]["413"]["description"]
+    for route in _v1_routes():
+        if body_limit(route.endpoint) is not None:
+            continue
+        description = operations[route.name]["responses"]["413"]["description"]
         assert "BXAPI_MAX_BODY_BYTES" in description and f"{SMALL_BODY_BYTES:,}" not in description
     assert "33,554,432" in operations["import_save"]["responses"]["413"]["description"]
     assert f"{MAX_JSON_DEPTH} levels" in operations["roll_dice"]["responses"]["400"]["description"]
