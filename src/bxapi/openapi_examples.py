@@ -29,6 +29,7 @@ from importlib import resources
 from typing import Any
 
 from fastapi.routing import APIRoute
+from osrlib.core.validation import Rejection
 from osrlib.versioning import SCHEMA_VERSION
 
 from bxapi.auth import misdirected_request, unauthorized
@@ -44,6 +45,7 @@ from bxapi.errors import (
     content_too_large,
     database_busy,
     internal_error,
+    invalid,
     replay_busy,
     replay_too_long,
     replay_unavailable,
@@ -363,6 +365,26 @@ def shared_problems() -> tuple[SharedProblem, ...]:
                 f"document schema_version {SCHEMA_VERSION + 1} is newer than the supported {SCHEMA_VERSION}",
             ),
             "add_campaign_adventure",
+        ),
+        shared(
+            "promote_newer_map",
+            "Choose a map with a newer schema version",
+            "The stored setting or adventure uses a schema version the server can't read.",
+            ApiError(
+                409, "version_unsupported", f"document schema_version 999 is newer than the supported {SCHEMA_VERSION}"
+            ),
+            "promote_session",
+        ),
+        shared(
+            "promote_invalid_party",
+            "Promote a session with invalid party data",
+            "A referee sees osrlib's reason when the stored party can't start a campaign.",
+            invalid(
+                "party_invalid",
+                "the marching day began after the current round",
+                rejections=[Rejection(code="session.start.party_invalid")],
+            ),
+            "promote_session",
         ),
         shared(
             "storage_full",

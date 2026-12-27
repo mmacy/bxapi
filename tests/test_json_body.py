@@ -223,6 +223,8 @@ def test_only_the_document_operations_read_a_large_body() -> None:
         "validate_adventure",
         "import_character",
         "import_save",
+        "promote_session",
+        "import_campaign",
         "create_session",
         "generate_stocked_level",
         "roll_wandering_encounter",

@@ -35331,5 +35331,1621 @@
         "id": "cmp_V8_orR1AISBCQU81Cv56_w"
       }
     }
+  },
+  {
+    "name": "party_in_play",
+    "operation": "get_party_state",
+    "summary": "Export a party before the session ends",
+    "role": "referee",
+    "request": {
+      "method": "GET",
+      "path": "/v1/sessions/{create_session.id}/party-state"
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/sessions/ses_6ZjdrQ8CnTqe7yukBNUdUQ/party-state",
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "The session is still in play. End it before you export its party. To promote it, end it in town.",
+        "code": "hand_off_refused",
+        "request_id": "req_3b2ubT1KtA9TImytUNFwlw",
+        "rejections": [
+          {
+            "code": "session.hand_off.still_playing",
+            "params": {
+              "mode": "town"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "promote_in_play",
+    "operation": "promote_session",
+    "summary": "Promote a session still in play",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{create_session.id}/campaign",
+      "body": {
+        "name": "The Salt Road"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_6ZjdrQ8CnTqe7yukBNUdUQ/campaign",
+      "body": {
+        "name": "The Salt Road"
+      },
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "The session is still in play. End it before you export its party. To promote it, end it in town.",
+        "code": "hand_off_refused",
+        "request_id": "req_erJqJ74jUQC-sVNUl7T__w",
+        "rejections": [
+          {
+            "code": "session.hand_off.still_playing",
+            "params": {
+              "mode": "town"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "leave_in_town",
+    "operation": "send_command",
+    "summary": "Leave the adventure in town",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{create_session.id}/commands",
+      "body": {
+        "command_type": "leave_adventure"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_6ZjdrQ8CnTqe7yukBNUdUQ/commands",
+      "body": {
+        "command_type": "leave_adventure"
+      },
+      "status": 200,
+      "response": {
+        "accepted": true,
+        "rejections": [],
+        "events": [
+          {
+            "code": "session.adventure.left",
+            "visibility": "player",
+            "event_type": "adventure_left"
+          }
+        ],
+        "messages": [
+          "The party leaves the adventure behind."
+        ],
+        "mode": "left",
+        "ended": true,
+        "revision": 6
+      }
+    }
+  },
+  {
+    "name": "party_state",
+    "operation": "get_party_state",
+    "summary": "Export the party after it leaves in town",
+    "role": "referee",
+    "request": {
+      "method": "GET",
+      "path": "/v1/sessions/{create_session.id}/party-state"
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/sessions/ses_6ZjdrQ8CnTqe7yukBNUdUQ/party-state",
+      "status": 200,
+      "response": {
+        "kind": "party_state",
+        "schema_version": 6,
+        "engine_version": "3.2.0",
+        "payload": {
+          "party": {
+            "members": [
+              {
+                "id": "character-0001",
+                "name": "Aldric",
+                "class_id": "fighter",
+                "custom_class": null,
+                "race": "human",
+                "level": 1,
+                "xp": 0,
+                "scores": {
+                  "str": 9,
+                  "int": 9,
+                  "wis": 12,
+                  "dex": 15,
+                  "con": 12,
+                  "cha": 5
+                },
+                "alignment": "lawful",
+                "extra_languages": [],
+                "max_hp": 8,
+                "current_hp": 8,
+                "nonregen_damage": 0,
+                "inventory": {
+                  "items": [
+                    {
+                      "instance_type": "item",
+                      "template": {
+                        "item_type": "gear",
+                        "id": "torch",
+                        "name": "Torches (6)",
+                        "display_name": "torch",
+                        "display_name_plural": "torches",
+                        "cost_gp": 1,
+                        "lot_size": 6,
+                        "capacity_coins": null,
+                        "combat": {
+                          "damage": "1d4",
+                          "qualities": [
+                            "melee"
+                          ],
+                          "missile_ranges": null
+                        },
+                        "params": {
+                          "brightness": "flame",
+                          "burn_turns": 6,
+                          "light_radius_feet": 30
+                        },
+                        "overrides_applied": [
+                          "display_name",
+                          "display_name_plural"
+                        ]
+                      },
+                      "quantity": 12
+                    }
+                  ],
+                  "purse": {
+                    "pp": 0,
+                    "gp": 78,
+                    "ep": 0,
+                    "sp": 0,
+                    "cp": 0
+                  },
+                  "valuables": [],
+                  "worn_armour": {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "armour",
+                      "id": "leather",
+                      "name": "Leather",
+                      "display_name": "suit of leather armour",
+                      "display_name_plural": "suits of leather armour",
+                      "cost_gp": 20,
+                      "weight_coins": 200,
+                      "ac": 7,
+                      "ac_ascending": 12,
+                      "ac_bonus": null,
+                      "category": "light",
+                      "overrides_applied": [
+                        "display_name",
+                        "display_name_plural"
+                      ]
+                    },
+                    "quantity": 1
+                  },
+                  "shield": null,
+                  "wielded": [
+                    {
+                      "instance_type": "item",
+                      "template": {
+                        "item_type": "weapon",
+                        "id": "sword",
+                        "name": "Sword",
+                        "display_name": "sword",
+                        "display_name_plural": "swords",
+                        "cost_gp": 10,
+                        "weight_coins": 60,
+                        "damage": "1d8",
+                        "qualities": [
+                          "melee"
+                        ],
+                        "missile_ranges": null,
+                        "material": "standard",
+                        "overrides_applied": []
+                      },
+                      "quantity": 1
+                    }
+                  ],
+                  "rings": []
+                },
+                "carrying_treasure": false,
+                "conditions": [],
+                "stat_modifiers": [],
+                "spell_book": [],
+                "memorized_spells": []
+              }
+            ],
+            "columns": null
+          },
+          "clock": {
+            "rounds": 240
+          },
+          "start_hour": 8,
+          "allocator": {
+            "counters": {
+              "character": 1
+            }
+          },
+          "ledger": {
+            "effects": []
+          },
+          "player_effect_ids": {},
+          "death_records": {},
+          "deprivation": {},
+          "reputation": {},
+          "turns_since_rest": 0,
+          "sleep_count": 0,
+          "last_prepared_sleep": {},
+          "provisions_day": 0,
+          "expedition": null,
+          "fallen": [],
+          "needed": {
+            "the-barrow-of-the-forgotten-king": [
+              "@the-barrow-of-the-forgotten-king/jade-idol"
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "player_party_state",
+    "operation": "get_party_state",
+    "summary": "Request the party document with a player key",
+    "request": {
+      "method": "GET",
+      "path": "/v1/sessions/{create_session.id}/party-state"
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/sessions/ses_6ZjdrQ8CnTqe7yukBNUdUQ/party-state",
+      "status": 403,
+      "response": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "This request needs an API key with the referee role.",
+        "code": "referee_required",
+        "request_id": "req_ad7MlscmaYHM52qwnQF24A"
+      }
+    }
+  },
+  {
+    "name": "missing_party_state",
+    "operation": "get_party_state",
+    "summary": "Export the party of a deleted session",
+    "role": "referee",
+    "request": {
+      "method": "GET",
+      "path": "/v1/sessions/{restore.id}/party-state"
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/sessions/ses_S-RBKxDCx7JvJdsi5MpZtg/party-state",
+      "status": 404,
+      "response": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "No session has the id 'ses_S-RBKxDCx7JvJdsi5MpZtg'.",
+        "code": "not_found",
+        "request_id": "req_qa3033tsWcw_fcRN7tgurg",
+        "resource": "session",
+        "id": "ses_S-RBKxDCx7JvJdsi5MpZtg"
+      }
+    }
+  },
+  {
+    "name": "promote_with_rules",
+    "operation": "promote_session",
+    "summary": "Choose the campaign rules with a player key",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{create_session.id}/campaign",
+      "body": {
+        "name": "The Salt Road",
+        "ruleset": {
+          "combat_mode": "tactical"
+        }
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_6ZjdrQ8CnTqe7yukBNUdUQ/campaign",
+      "body": {
+        "name": "The Salt Road",
+        "ruleset": {
+          "combat_mode": "tactical"
+        }
+      },
+      "status": 403,
+      "response": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "This request needs an API key with the referee role.",
+        "code": "referee_required",
+        "request_id": "req_dEsGDAK6Ot3w-19eLWnMjg"
+      }
+    }
+  },
+  {
+    "name": "promote_without_map",
+    "operation": "promote_session",
+    "summary": "Choose an adventure with no map",
+    "role": "referee",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{create_session.id}/campaign",
+      "body": {
+        "name": "The Salt Road",
+        "map_adventure_id": "builtin-barrow"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_6ZjdrQ8CnTqe7yukBNUdUQ/campaign",
+      "body": {
+        "name": "The Salt Road",
+        "map_adventure_id": "builtin-barrow"
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "The adventure has no map. Name an adventure that includes a setting.",
+        "code": "content_invalid",
+        "request_id": "req_3ffEG8MKvD9vlLDf3aW_ag"
+      }
+    }
+  },
+  {
+    "name": "promote_deleted_session",
+    "operation": "promote_session",
+    "summary": "Promote a deleted session",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{restore.id}/campaign",
+      "body": {
+        "name": "The Salt Road"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_S-RBKxDCx7JvJdsi5MpZtg/campaign",
+      "body": {
+        "name": "The Salt Road"
+      },
+      "status": 404,
+      "response": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "No session has the id 'ses_S-RBKxDCx7JvJdsi5MpZtg'.",
+        "code": "not_found",
+        "request_id": "req_UMsh0RJn4oKE_ekwQMZ6IQ",
+        "resource": "session",
+        "id": "ses_S-RBKxDCx7JvJdsi5MpZtg"
+      }
+    }
+  },
+  {
+    "name": "promote_session",
+    "operation": "promote_session",
+    "summary": "Start a campaign with the party that left in town",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{create_session.id}/campaign",
+      "body": {
+        "name": "The Salt Road"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_6ZjdrQ8CnTqe7yukBNUdUQ/campaign",
+      "body": {
+        "name": "The Salt Road"
+      },
+      "status": 201,
+      "response": {
+        "id": "cmp_G_aGWUJ8B0uPRyqX_jogHg",
+        "document_id": "cmp_G_aGWUJ8B0uPRyqX_jogHg",
+        "name": "The Salt Road",
+        "revision": 0,
+        "ruleset": {
+          "hp_reroll_at_first_level": false,
+          "max_hp_at_first_level": false,
+          "ability_score_method": "3d6",
+          "encumbrance": "basic",
+          "variable_weapon_damage": true,
+          "individual_initiative": false,
+          "thac0_arithmetic": false,
+          "weapon_reload": false,
+          "hd5_counts_as_magical": false,
+          "magic_item_death_save": true,
+          "xp_award_timing": "on_return",
+          "deprivation_penalties": false,
+          "aoe_friendly_fire": true,
+          "formation_width_limit": true,
+          "failed_trap_removal_springs": true,
+          "back_stab_engaged_foe": true,
+          "back_stab_needs_both_skills": true,
+          "combat_mode": "abstract",
+          "tactical_side_turns": "phases",
+          "readying_takes_action": true,
+          "retainer_xp_pct": 50,
+          "retainer_peril_checks": true,
+          "companion_control": "referee",
+          "referee": "present",
+          "retainer_adventure_checks": true,
+          "forced_doors_stay_unstuck": false
+        },
+        "setting": null,
+        "open_run": null,
+        "last_run": null,
+        "run_count": 0,
+        "over": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "promote_again",
+    "operation": "promote_session",
+    "summary": "Promote the same session twice",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{create_session.id}/campaign",
+      "body": {
+        "name": "The Salt Road"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_6ZjdrQ8CnTqe7yukBNUdUQ/campaign",
+      "body": {
+        "name": "The Salt Road"
+      },
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "The session belongs to the campaign cmp_G_aGWUJ8B0uPRyqX_jogHg, so it can't join or start another. Use that campaign.",
+        "code": "session_in_campaign",
+        "request_id": "req_d-eJ6-QYuzZafRPq9IyOrA",
+        "campaign_id": "cmp_G_aGWUJ8B0uPRyqX_jogHg"
+      }
+    }
+  },
+  {
+    "name": "campaign_document",
+    "operation": "get_campaign_document",
+    "summary": "Export the new campaign",
+    "role": "referee",
+    "request": {
+      "method": "GET",
+      "path": "/v1/campaigns/{promote_session.id}/document"
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/campaigns/cmp_G_aGWUJ8B0uPRyqX_jogHg/document",
+      "status": 200,
+      "response": {
+        "kind": "campaign",
+        "schema_version": 6,
+        "engine_version": "3.2.0",
+        "payload": {
+          "id": "cmp_G_aGWUJ8B0uPRyqX_jogHg",
+          "name": "The Salt Road",
+          "ruleset": {
+            "hp_reroll_at_first_level": false,
+            "max_hp_at_first_level": false,
+            "ability_score_method": "3d6",
+            "encumbrance": "basic",
+            "variable_weapon_damage": true,
+            "individual_initiative": false,
+            "thac0_arithmetic": false,
+            "weapon_reload": false,
+            "hd5_counts_as_magical": false,
+            "magic_item_death_save": true,
+            "xp_award_timing": "on_return",
+            "deprivation_penalties": false,
+            "aoe_friendly_fire": true,
+            "formation_width_limit": true,
+            "failed_trap_removal_springs": true,
+            "back_stab_engaged_foe": true,
+            "back_stab_needs_both_skills": true,
+            "combat_mode": "abstract",
+            "tactical_side_turns": "phases",
+            "readying_takes_action": true,
+            "retainer_xp_pct": 50,
+            "retainer_peril_checks": true,
+            "companion_control": "referee",
+            "referee": "present",
+            "retainer_adventure_checks": true,
+            "forced_doors_stay_unstuck": false
+          },
+          "party_state": {
+            "party": {
+              "members": [
+                {
+                  "id": "character-0001",
+                  "name": "Aldric",
+                  "class_id": "fighter",
+                  "custom_class": null,
+                  "race": "human",
+                  "level": 1,
+                  "xp": 0,
+                  "scores": {
+                    "str": 9,
+                    "int": 9,
+                    "wis": 12,
+                    "dex": 15,
+                    "con": 12,
+                    "cha": 5
+                  },
+                  "alignment": "lawful",
+                  "extra_languages": [],
+                  "max_hp": 8,
+                  "current_hp": 8,
+                  "nonregen_damage": 0,
+                  "inventory": {
+                    "items": [
+                      {
+                        "instance_type": "item",
+                        "template": {
+                          "item_type": "gear",
+                          "id": "torch",
+                          "name": "Torches (6)",
+                          "display_name": "torch",
+                          "display_name_plural": "torches",
+                          "cost_gp": 1,
+                          "lot_size": 6,
+                          "capacity_coins": null,
+                          "combat": {
+                            "damage": "1d4",
+                            "qualities": [
+                              "melee"
+                            ],
+                            "missile_ranges": null
+                          },
+                          "params": {
+                            "brightness": "flame",
+                            "burn_turns": 6,
+                            "light_radius_feet": 30
+                          },
+                          "overrides_applied": [
+                            "display_name",
+                            "display_name_plural"
+                          ]
+                        },
+                        "quantity": 12
+                      }
+                    ],
+                    "purse": {
+                      "pp": 0,
+                      "gp": 78,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [],
+                    "worn_armour": {
+                      "instance_type": "item",
+                      "template": {
+                        "item_type": "armour",
+                        "id": "leather",
+                        "name": "Leather",
+                        "display_name": "suit of leather armour",
+                        "display_name_plural": "suits of leather armour",
+                        "cost_gp": 20,
+                        "weight_coins": 200,
+                        "ac": 7,
+                        "ac_ascending": 12,
+                        "ac_bonus": null,
+                        "category": "light",
+                        "overrides_applied": [
+                          "display_name",
+                          "display_name_plural"
+                        ]
+                      },
+                      "quantity": 1
+                    },
+                    "shield": null,
+                    "wielded": [
+                      {
+                        "instance_type": "item",
+                        "template": {
+                          "item_type": "weapon",
+                          "id": "sword",
+                          "name": "Sword",
+                          "display_name": "sword",
+                          "display_name_plural": "swords",
+                          "cost_gp": 10,
+                          "weight_coins": 60,
+                          "damage": "1d8",
+                          "qualities": [
+                            "melee"
+                          ],
+                          "missile_ranges": null,
+                          "material": "standard",
+                          "overrides_applied": []
+                        },
+                        "quantity": 1
+                      }
+                    ],
+                    "rings": []
+                  },
+                  "carrying_treasure": false,
+                  "conditions": [],
+                  "stat_modifiers": [],
+                  "spell_book": [],
+                  "memorized_spells": []
+                }
+              ],
+              "columns": null
+            },
+            "clock": {
+              "rounds": 240
+            },
+            "start_hour": 8,
+            "allocator": {
+              "counters": {
+                "character": 1
+              }
+            },
+            "ledger": {
+              "effects": []
+            },
+            "player_effect_ids": {},
+            "death_records": {},
+            "deprivation": {},
+            "reputation": {},
+            "turns_since_rest": 0,
+            "sleep_count": 0,
+            "last_prepared_sleep": {},
+            "provisions_day": 0,
+            "expedition": null,
+            "fallen": [],
+            "needed": {
+              "the-barrow-of-the-forgotten-king": [
+                "@the-barrow-of-the-forgotten-king/jade-idol"
+              ]
+            }
+          },
+          "from_party_state": true,
+          "setting_state": {
+            "towns": {}
+          },
+          "adventures": [],
+          "runs": []
+        }
+      }
+    }
+  },
+  {
+    "name": "player_campaign_document",
+    "operation": "get_campaign_document",
+    "summary": "Request the campaign document with a player key",
+    "request": {
+      "method": "GET",
+      "path": "/v1/campaigns/{promote_session.id}/document"
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/campaigns/cmp_G_aGWUJ8B0uPRyqX_jogHg/document",
+      "status": 403,
+      "response": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "This request needs an API key with the referee role.",
+        "code": "referee_required",
+        "request_id": "req_0u3dnIUjiOmkVphUfqO_Jw"
+      }
+    }
+  },
+  {
+    "name": "missing_campaign_document",
+    "operation": "get_campaign_document",
+    "summary": "Export an unknown campaign",
+    "role": "referee",
+    "request": {
+      "method": "GET",
+      "path": "/v1/campaigns/cmp_Zk3uY0mWq1x8Jr5cTt2aLw/document"
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/campaigns/cmp_Zk3uY0mWq1x8Jr5cTt2aLw/document",
+      "status": 404,
+      "response": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "No campaign has the id 'cmp_Zk3uY0mWq1x8Jr5cTt2aLw'.",
+        "code": "not_found",
+        "request_id": "req_-zY0Z5xsi4qd0slagOm-Sw",
+        "resource": "campaign",
+        "id": "cmp_Zk3uY0mWq1x8Jr5cTt2aLw"
+      }
+    }
+  },
+  {
+    "name": "import_campaign",
+    "operation": "import_campaign",
+    "summary": "Import the exported campaign as a new campaign",
+    "role": "referee",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/import",
+      "body": "{campaign_document}"
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/import",
+      "body": {
+        "kind": "campaign",
+        "schema_version": 6,
+        "engine_version": "3.2.0",
+        "payload": {
+          "id": "cmp_G_aGWUJ8B0uPRyqX_jogHg",
+          "name": "The Salt Road",
+          "ruleset": {
+            "hp_reroll_at_first_level": false,
+            "max_hp_at_first_level": false,
+            "ability_score_method": "3d6",
+            "encumbrance": "basic",
+            "variable_weapon_damage": true,
+            "individual_initiative": false,
+            "thac0_arithmetic": false,
+            "weapon_reload": false,
+            "hd5_counts_as_magical": false,
+            "magic_item_death_save": true,
+            "xp_award_timing": "on_return",
+            "deprivation_penalties": false,
+            "aoe_friendly_fire": true,
+            "formation_width_limit": true,
+            "failed_trap_removal_springs": true,
+            "back_stab_engaged_foe": true,
+            "back_stab_needs_both_skills": true,
+            "combat_mode": "abstract",
+            "tactical_side_turns": "phases",
+            "readying_takes_action": true,
+            "retainer_xp_pct": 50,
+            "retainer_peril_checks": true,
+            "companion_control": "referee",
+            "referee": "present",
+            "retainer_adventure_checks": true,
+            "forced_doors_stay_unstuck": false
+          },
+          "party_state": {
+            "party": {
+              "members": [
+                {
+                  "id": "character-0001",
+                  "name": "Aldric",
+                  "class_id": "fighter",
+                  "custom_class": null,
+                  "race": "human",
+                  "level": 1,
+                  "xp": 0,
+                  "scores": {
+                    "str": 9,
+                    "int": 9,
+                    "wis": 12,
+                    "dex": 15,
+                    "con": 12,
+                    "cha": 5
+                  },
+                  "alignment": "lawful",
+                  "extra_languages": [],
+                  "max_hp": 8,
+                  "current_hp": 8,
+                  "nonregen_damage": 0,
+                  "inventory": {
+                    "items": [
+                      {
+                        "instance_type": "item",
+                        "template": {
+                          "item_type": "gear",
+                          "id": "torch",
+                          "name": "Torches (6)",
+                          "display_name": "torch",
+                          "display_name_plural": "torches",
+                          "cost_gp": 1,
+                          "lot_size": 6,
+                          "capacity_coins": null,
+                          "combat": {
+                            "damage": "1d4",
+                            "qualities": [
+                              "melee"
+                            ],
+                            "missile_ranges": null
+                          },
+                          "params": {
+                            "brightness": "flame",
+                            "burn_turns": 6,
+                            "light_radius_feet": 30
+                          },
+                          "overrides_applied": [
+                            "display_name",
+                            "display_name_plural"
+                          ]
+                        },
+                        "quantity": 12
+                      }
+                    ],
+                    "purse": {
+                      "pp": 0,
+                      "gp": 78,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [],
+                    "worn_armour": {
+                      "instance_type": "item",
+                      "template": {
+                        "item_type": "armour",
+                        "id": "leather",
+                        "name": "Leather",
+                        "display_name": "suit of leather armour",
+                        "display_name_plural": "suits of leather armour",
+                        "cost_gp": 20,
+                        "weight_coins": 200,
+                        "ac": 7,
+                        "ac_ascending": 12,
+                        "ac_bonus": null,
+                        "category": "light",
+                        "overrides_applied": [
+                          "display_name",
+                          "display_name_plural"
+                        ]
+                      },
+                      "quantity": 1
+                    },
+                    "shield": null,
+                    "wielded": [
+                      {
+                        "instance_type": "item",
+                        "template": {
+                          "item_type": "weapon",
+                          "id": "sword",
+                          "name": "Sword",
+                          "display_name": "sword",
+                          "display_name_plural": "swords",
+                          "cost_gp": 10,
+                          "weight_coins": 60,
+                          "damage": "1d8",
+                          "qualities": [
+                            "melee"
+                          ],
+                          "missile_ranges": null,
+                          "material": "standard",
+                          "overrides_applied": []
+                        },
+                        "quantity": 1
+                      }
+                    ],
+                    "rings": []
+                  },
+                  "carrying_treasure": false,
+                  "conditions": [],
+                  "stat_modifiers": [],
+                  "spell_book": [],
+                  "memorized_spells": []
+                }
+              ],
+              "columns": null
+            },
+            "clock": {
+              "rounds": 240
+            },
+            "start_hour": 8,
+            "allocator": {
+              "counters": {
+                "character": 1
+              }
+            },
+            "ledger": {
+              "effects": []
+            },
+            "player_effect_ids": {},
+            "death_records": {},
+            "deprivation": {},
+            "reputation": {},
+            "turns_since_rest": 0,
+            "sleep_count": 0,
+            "last_prepared_sleep": {},
+            "provisions_day": 0,
+            "expedition": null,
+            "fallen": [],
+            "needed": {
+              "the-barrow-of-the-forgotten-king": [
+                "@the-barrow-of-the-forgotten-king/jade-idol"
+              ]
+            }
+          },
+          "from_party_state": true,
+          "setting_state": {
+            "towns": {}
+          },
+          "adventures": [],
+          "runs": []
+        }
+      },
+      "status": 201,
+      "response": {
+        "id": "cmp_p48cQ21tNeT0KVqaMzHlcA",
+        "document_id": "cmp_G_aGWUJ8B0uPRyqX_jogHg",
+        "name": "The Salt Road",
+        "revision": 0,
+        "ruleset": {
+          "hp_reroll_at_first_level": false,
+          "max_hp_at_first_level": false,
+          "ability_score_method": "3d6",
+          "encumbrance": "basic",
+          "variable_weapon_damage": true,
+          "individual_initiative": false,
+          "thac0_arithmetic": false,
+          "weapon_reload": false,
+          "hd5_counts_as_magical": false,
+          "magic_item_death_save": true,
+          "xp_award_timing": "on_return",
+          "deprivation_penalties": false,
+          "aoe_friendly_fire": true,
+          "formation_width_limit": true,
+          "failed_trap_removal_springs": true,
+          "back_stab_engaged_foe": true,
+          "back_stab_needs_both_skills": true,
+          "combat_mode": "abstract",
+          "tactical_side_turns": "phases",
+          "readying_takes_action": true,
+          "retainer_xp_pct": 50,
+          "retainer_peril_checks": true,
+          "companion_control": "referee",
+          "referee": "present",
+          "retainer_adventure_checks": true,
+          "forced_doors_stay_unstuck": false
+        },
+        "setting": null,
+        "open_run": null,
+        "last_run": null,
+        "run_count": 0,
+        "over": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "player_campaign_import",
+    "operation": "import_campaign",
+    "summary": "Try to import a campaign with a player key",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/import",
+      "body": "{campaign_document}"
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/import",
+      "body": {
+        "kind": "campaign",
+        "schema_version": 6,
+        "engine_version": "3.2.0",
+        "payload": {
+          "id": "cmp_G_aGWUJ8B0uPRyqX_jogHg",
+          "name": "The Salt Road",
+          "ruleset": {
+            "hp_reroll_at_first_level": false,
+            "max_hp_at_first_level": false,
+            "ability_score_method": "3d6",
+            "encumbrance": "basic",
+            "variable_weapon_damage": true,
+            "individual_initiative": false,
+            "thac0_arithmetic": false,
+            "weapon_reload": false,
+            "hd5_counts_as_magical": false,
+            "magic_item_death_save": true,
+            "xp_award_timing": "on_return",
+            "deprivation_penalties": false,
+            "aoe_friendly_fire": true,
+            "formation_width_limit": true,
+            "failed_trap_removal_springs": true,
+            "back_stab_engaged_foe": true,
+            "back_stab_needs_both_skills": true,
+            "combat_mode": "abstract",
+            "tactical_side_turns": "phases",
+            "readying_takes_action": true,
+            "retainer_xp_pct": 50,
+            "retainer_peril_checks": true,
+            "companion_control": "referee",
+            "referee": "present",
+            "retainer_adventure_checks": true,
+            "forced_doors_stay_unstuck": false
+          },
+          "party_state": {
+            "party": {
+              "members": [
+                {
+                  "id": "character-0001",
+                  "name": "Aldric",
+                  "class_id": "fighter",
+                  "custom_class": null,
+                  "race": "human",
+                  "level": 1,
+                  "xp": 0,
+                  "scores": {
+                    "str": 9,
+                    "int": 9,
+                    "wis": 12,
+                    "dex": 15,
+                    "con": 12,
+                    "cha": 5
+                  },
+                  "alignment": "lawful",
+                  "extra_languages": [],
+                  "max_hp": 8,
+                  "current_hp": 8,
+                  "nonregen_damage": 0,
+                  "inventory": {
+                    "items": [
+                      {
+                        "instance_type": "item",
+                        "template": {
+                          "item_type": "gear",
+                          "id": "torch",
+                          "name": "Torches (6)",
+                          "display_name": "torch",
+                          "display_name_plural": "torches",
+                          "cost_gp": 1,
+                          "lot_size": 6,
+                          "capacity_coins": null,
+                          "combat": {
+                            "damage": "1d4",
+                            "qualities": [
+                              "melee"
+                            ],
+                            "missile_ranges": null
+                          },
+                          "params": {
+                            "brightness": "flame",
+                            "burn_turns": 6,
+                            "light_radius_feet": 30
+                          },
+                          "overrides_applied": [
+                            "display_name",
+                            "display_name_plural"
+                          ]
+                        },
+                        "quantity": 12
+                      }
+                    ],
+                    "purse": {
+                      "pp": 0,
+                      "gp": 78,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [],
+                    "worn_armour": {
+                      "instance_type": "item",
+                      "template": {
+                        "item_type": "armour",
+                        "id": "leather",
+                        "name": "Leather",
+                        "display_name": "suit of leather armour",
+                        "display_name_plural": "suits of leather armour",
+                        "cost_gp": 20,
+                        "weight_coins": 200,
+                        "ac": 7,
+                        "ac_ascending": 12,
+                        "ac_bonus": null,
+                        "category": "light",
+                        "overrides_applied": [
+                          "display_name",
+                          "display_name_plural"
+                        ]
+                      },
+                      "quantity": 1
+                    },
+                    "shield": null,
+                    "wielded": [
+                      {
+                        "instance_type": "item",
+                        "template": {
+                          "item_type": "weapon",
+                          "id": "sword",
+                          "name": "Sword",
+                          "display_name": "sword",
+                          "display_name_plural": "swords",
+                          "cost_gp": 10,
+                          "weight_coins": 60,
+                          "damage": "1d8",
+                          "qualities": [
+                            "melee"
+                          ],
+                          "missile_ranges": null,
+                          "material": "standard",
+                          "overrides_applied": []
+                        },
+                        "quantity": 1
+                      }
+                    ],
+                    "rings": []
+                  },
+                  "carrying_treasure": false,
+                  "conditions": [],
+                  "stat_modifiers": [],
+                  "spell_book": [],
+                  "memorized_spells": []
+                }
+              ],
+              "columns": null
+            },
+            "clock": {
+              "rounds": 240
+            },
+            "start_hour": 8,
+            "allocator": {
+              "counters": {
+                "character": 1
+              }
+            },
+            "ledger": {
+              "effects": []
+            },
+            "player_effect_ids": {},
+            "death_records": {},
+            "deprivation": {},
+            "reputation": {},
+            "turns_since_rest": 0,
+            "sleep_count": 0,
+            "last_prepared_sleep": {},
+            "provisions_day": 0,
+            "expedition": null,
+            "fallen": [],
+            "needed": {
+              "the-barrow-of-the-forgotten-king": [
+                "@the-barrow-of-the-forgotten-king/jade-idol"
+              ]
+            }
+          },
+          "from_party_state": true,
+          "setting_state": {
+            "towns": {}
+          },
+          "adventures": [],
+          "runs": []
+        }
+      },
+      "status": 403,
+      "response": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "This request needs an API key with the referee role.",
+        "code": "referee_required",
+        "request_id": "req_2O1jH8kqCW3BgMVWCxeY3Q"
+      }
+    }
+  },
+  {
+    "name": "import_party_as_campaign",
+    "operation": "import_campaign",
+    "summary": "Send a party state in place of a campaign",
+    "role": "referee",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/import",
+      "body": "{party_state}"
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/import",
+      "body": {
+        "kind": "party_state",
+        "schema_version": 6,
+        "engine_version": "3.2.0",
+        "payload": {
+          "party": {
+            "members": [
+              {
+                "id": "character-0001",
+                "name": "Aldric",
+                "class_id": "fighter",
+                "custom_class": null,
+                "race": "human",
+                "level": 1,
+                "xp": 0,
+                "scores": {
+                  "str": 9,
+                  "int": 9,
+                  "wis": 12,
+                  "dex": 15,
+                  "con": 12,
+                  "cha": 5
+                },
+                "alignment": "lawful",
+                "extra_languages": [],
+                "max_hp": 8,
+                "current_hp": 8,
+                "nonregen_damage": 0,
+                "inventory": {
+                  "items": [
+                    {
+                      "instance_type": "item",
+                      "template": {
+                        "item_type": "gear",
+                        "id": "torch",
+                        "name": "Torches (6)",
+                        "display_name": "torch",
+                        "display_name_plural": "torches",
+                        "cost_gp": 1,
+                        "lot_size": 6,
+                        "capacity_coins": null,
+                        "combat": {
+                          "damage": "1d4",
+                          "qualities": [
+                            "melee"
+                          ],
+                          "missile_ranges": null
+                        },
+                        "params": {
+                          "brightness": "flame",
+                          "burn_turns": 6,
+                          "light_radius_feet": 30
+                        },
+                        "overrides_applied": [
+                          "display_name",
+                          "display_name_plural"
+                        ]
+                      },
+                      "quantity": 12
+                    }
+                  ],
+                  "purse": {
+                    "pp": 0,
+                    "gp": 78,
+                    "ep": 0,
+                    "sp": 0,
+                    "cp": 0
+                  },
+                  "valuables": [],
+                  "worn_armour": {
+                    "instance_type": "item",
+                    "template": {
+                      "item_type": "armour",
+                      "id": "leather",
+                      "name": "Leather",
+                      "display_name": "suit of leather armour",
+                      "display_name_plural": "suits of leather armour",
+                      "cost_gp": 20,
+                      "weight_coins": 200,
+                      "ac": 7,
+                      "ac_ascending": 12,
+                      "ac_bonus": null,
+                      "category": "light",
+                      "overrides_applied": [
+                        "display_name",
+                        "display_name_plural"
+                      ]
+                    },
+                    "quantity": 1
+                  },
+                  "shield": null,
+                  "wielded": [
+                    {
+                      "instance_type": "item",
+                      "template": {
+                        "item_type": "weapon",
+                        "id": "sword",
+                        "name": "Sword",
+                        "display_name": "sword",
+                        "display_name_plural": "swords",
+                        "cost_gp": 10,
+                        "weight_coins": 60,
+                        "damage": "1d8",
+                        "qualities": [
+                          "melee"
+                        ],
+                        "missile_ranges": null,
+                        "material": "standard",
+                        "overrides_applied": []
+                      },
+                      "quantity": 1
+                    }
+                  ],
+                  "rings": []
+                },
+                "carrying_treasure": false,
+                "conditions": [],
+                "stat_modifiers": [],
+                "spell_book": [],
+                "memorized_spells": []
+              }
+            ],
+            "columns": null
+          },
+          "clock": {
+            "rounds": 240
+          },
+          "start_hour": 8,
+          "allocator": {
+            "counters": {
+              "character": 1
+            }
+          },
+          "ledger": {
+            "effects": []
+          },
+          "player_effect_ids": {},
+          "death_records": {},
+          "deprivation": {},
+          "reputation": {},
+          "turns_since_rest": 0,
+          "sleep_count": 0,
+          "last_prepared_sleep": {},
+          "provisions_day": 0,
+          "expedition": null,
+          "fallen": [],
+          "needed": {
+            "the-barrow-of-the-forgotten-king": [
+              "@the-barrow-of-the-forgotten-king/jade-idol"
+            ]
+          }
+        }
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "expected a 'campaign' document, got kind 'party_state'",
+        "code": "content_invalid",
+        "request_id": "req_kP91dKsAVoFEI44L2h3Rgw"
+      }
+    }
+  },
+  {
+    "name": "import_newer_campaign",
+    "operation": "import_campaign",
+    "summary": "Import a campaign with a newer schema",
+    "role": "referee",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/import",
+      "body": {
+        "kind": "campaign",
+        "schema_version": 999,
+        "engine_version": "{campaign_document.engine_version}",
+        "payload": "{campaign_document.payload}"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/import",
+      "body": {
+        "kind": "campaign",
+        "schema_version": 999,
+        "engine_version": "3.2.0",
+        "payload": {
+          "id": "cmp_G_aGWUJ8B0uPRyqX_jogHg",
+          "name": "The Salt Road",
+          "ruleset": {
+            "hp_reroll_at_first_level": false,
+            "max_hp_at_first_level": false,
+            "ability_score_method": "3d6",
+            "encumbrance": "basic",
+            "variable_weapon_damage": true,
+            "individual_initiative": false,
+            "thac0_arithmetic": false,
+            "weapon_reload": false,
+            "hd5_counts_as_magical": false,
+            "magic_item_death_save": true,
+            "xp_award_timing": "on_return",
+            "deprivation_penalties": false,
+            "aoe_friendly_fire": true,
+            "formation_width_limit": true,
+            "failed_trap_removal_springs": true,
+            "back_stab_engaged_foe": true,
+            "back_stab_needs_both_skills": true,
+            "combat_mode": "abstract",
+            "tactical_side_turns": "phases",
+            "readying_takes_action": true,
+            "retainer_xp_pct": 50,
+            "retainer_peril_checks": true,
+            "companion_control": "referee",
+            "referee": "present",
+            "retainer_adventure_checks": true,
+            "forced_doors_stay_unstuck": false
+          },
+          "party_state": {
+            "party": {
+              "members": [
+                {
+                  "id": "character-0001",
+                  "name": "Aldric",
+                  "class_id": "fighter",
+                  "custom_class": null,
+                  "race": "human",
+                  "level": 1,
+                  "xp": 0,
+                  "scores": {
+                    "str": 9,
+                    "int": 9,
+                    "wis": 12,
+                    "dex": 15,
+                    "con": 12,
+                    "cha": 5
+                  },
+                  "alignment": "lawful",
+                  "extra_languages": [],
+                  "max_hp": 8,
+                  "current_hp": 8,
+                  "nonregen_damage": 0,
+                  "inventory": {
+                    "items": [
+                      {
+                        "instance_type": "item",
+                        "template": {
+                          "item_type": "gear",
+                          "id": "torch",
+                          "name": "Torches (6)",
+                          "display_name": "torch",
+                          "display_name_plural": "torches",
+                          "cost_gp": 1,
+                          "lot_size": 6,
+                          "capacity_coins": null,
+                          "combat": {
+                            "damage": "1d4",
+                            "qualities": [
+                              "melee"
+                            ],
+                            "missile_ranges": null
+                          },
+                          "params": {
+                            "brightness": "flame",
+                            "burn_turns": 6,
+                            "light_radius_feet": 30
+                          },
+                          "overrides_applied": [
+                            "display_name",
+                            "display_name_plural"
+                          ]
+                        },
+                        "quantity": 12
+                      }
+                    ],
+                    "purse": {
+                      "pp": 0,
+                      "gp": 78,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
+                    },
+                    "valuables": [],
+                    "worn_armour": {
+                      "instance_type": "item",
+                      "template": {
+                        "item_type": "armour",
+                        "id": "leather",
+                        "name": "Leather",
+                        "display_name": "suit of leather armour",
+                        "display_name_plural": "suits of leather armour",
+                        "cost_gp": 20,
+                        "weight_coins": 200,
+                        "ac": 7,
+                        "ac_ascending": 12,
+                        "ac_bonus": null,
+                        "category": "light",
+                        "overrides_applied": [
+                          "display_name",
+                          "display_name_plural"
+                        ]
+                      },
+                      "quantity": 1
+                    },
+                    "shield": null,
+                    "wielded": [
+                      {
+                        "instance_type": "item",
+                        "template": {
+                          "item_type": "weapon",
+                          "id": "sword",
+                          "name": "Sword",
+                          "display_name": "sword",
+                          "display_name_plural": "swords",
+                          "cost_gp": 10,
+                          "weight_coins": 60,
+                          "damage": "1d8",
+                          "qualities": [
+                            "melee"
+                          ],
+                          "missile_ranges": null,
+                          "material": "standard",
+                          "overrides_applied": []
+                        },
+                        "quantity": 1
+                      }
+                    ],
+                    "rings": []
+                  },
+                  "carrying_treasure": false,
+                  "conditions": [],
+                  "stat_modifiers": [],
+                  "spell_book": [],
+                  "memorized_spells": []
+                }
+              ],
+              "columns": null
+            },
+            "clock": {
+              "rounds": 240
+            },
+            "start_hour": 8,
+            "allocator": {
+              "counters": {
+                "character": 1
+              }
+            },
+            "ledger": {
+              "effects": []
+            },
+            "player_effect_ids": {},
+            "death_records": {},
+            "deprivation": {},
+            "reputation": {},
+            "turns_since_rest": 0,
+            "sleep_count": 0,
+            "last_prepared_sleep": {},
+            "provisions_day": 0,
+            "expedition": null,
+            "fallen": [],
+            "needed": {
+              "the-barrow-of-the-forgotten-king": [
+                "@the-barrow-of-the-forgotten-king/jade-idol"
+              ]
+            }
+          },
+          "from_party_state": true,
+          "setting_state": {
+            "towns": {}
+          },
+          "adventures": [],
+          "runs": []
+        }
+      },
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "document schema_version 999 is newer than the supported 6",
+        "code": "version_unsupported",
+        "request_id": "req_v2U_aVjdHZyPYVrflyDBag"
+      }
+    }
   }
 ]
