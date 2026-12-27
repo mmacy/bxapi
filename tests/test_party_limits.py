@@ -111,16 +111,25 @@ def test_only_the_referee_gets_the_stored_adventures_validation_errors(referee: 
 
 
 @pytest.mark.parametrize("turns", [2, "invalid"])
-def test_start_logs_the_adventure_id_and_the_whole_refusal(
-    referee: TestClient, player: TestClient, caplog: pytest.LogCaptureFixture, turns: int | str
+@pytest.mark.parametrize("over_limit", [False, True])
+def test_start_logs_the_adventure_id_and_counts_omitted_characters(
+    referee: TestClient, player: TestClient, caplog: pytest.LogCaptureFixture, turns: int | str, over_limit: bool
 ) -> None:
     document = a_document()
-    document["payload"]["town"]["travel_turns"] = {f"dungeon-{i:02}": turns for i in range(40)}
+    count = 2200 if over_limit else 40
+    document["payload"]["town"]["travel_turns"] = {f"dungeon-{i:02}-café": turns for i in range(count)}
     with pytest.raises((ContentValidationError, ValidationError)) as caught:
         adventure = Adventure.model_validate(document["payload"])
         validate_adventure(adventure, load_monsters(), load_equipment())
     message = str(caught.value)
-    assert len(message) > MAX_DETAIL_LENGTH and "dungeon-39" in message
+    assert len(message) > MAX_DETAIL_LENGTH and f"dungeon-{count - 1}" in message
+    if over_limit:
+        omitted = len(message) - 100_000
+        assert omitted > 0
+        expected = f"{message[:100_000]}... [characters omitted: {omitted}]"
+    else:
+        assert len(message) <= 100_000
+        expected = message
 
     row = database(referee).insert_adventure("game", name="Old", info={}, document=document)
     body = {"adventure_id": row.id, "character_ids": store_characters(referee)}
@@ -128,7 +137,8 @@ def test_start_logs_the_adventure_id_and_the_whole_refusal(
         caplog.clear()
         response = client.post("/v1/sessions", json=body)
         detail = problem(response, 422, "content_invalid")["detail"]
-        assert any(row.id in line and message in line for line in caplog.messages)
+        [logged] = [line for line in caplog.messages if row.id in line]
+        assert logged.endswith(expected)
         if client is player:
             assert "dungeon-" not in response.text
         else:

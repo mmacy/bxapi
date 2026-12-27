@@ -173,6 +173,8 @@ _MAX_TEXT_SHOWN = 128
 
 _MAX_TAG_SHOWN = 64
 
+_MAX_LOGGED_CONTENT_CHARS = 100_000
+
 _BUSY_CODES = frozenset({sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED})
 
 _log = logging.getLogger("bxapi")
@@ -742,8 +744,9 @@ def player_rejections(rejections: Sequence[Rejection]) -> list[Rejection]:
 
 
 def stored_content_error(error: ContentValidationError, *, referee: bool, code: str = "content_invalid") -> ApiError:
-    """Log osrlib's full message and build a 422 for invalid stored content.
+    """Log up to 100,000 characters of osrlib's message and build a 422 for invalid stored content.
 
+    For longer messages, the log ends with the number of characters omitted.
     Use `error.add_note` to identify the stored resource in the log. The response omits the notes.
 
     Args:
@@ -759,7 +762,11 @@ def stored_content_error(error: ContentValidationError, *, referee: bool, code: 
     cause = error.__cause__
     original = cause if isinstance(error, PayloadValidationError) or isinstance(cause, ContentValidationError) else None
     context = ", ".join((code, *getattr(error, "__notes__", ())))
-    _log.warning("osrlib refused stored content (%s): %s", context, original or error)
+    message = str(original or error)
+    omitted = len(message) - _MAX_LOGGED_CONTENT_CHARS
+    if omitted > 0:
+        message = f"{message[:_MAX_LOGGED_CONTENT_CHARS]}... [characters omitted: {omitted}]"
+    _log.warning("osrlib refused stored content (%s): %s", context, message)
     if referee:
         return _content_error(error, code)
     detail = "The server can't use the stored content. Ask the referee to check it."
