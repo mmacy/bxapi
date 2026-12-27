@@ -176,9 +176,10 @@ request for one gets the same 404 `not_found` as an id that doesn't exist.
   `unsupported_media_type`. The server refuses undecodable bytes, integers with more than 4,300
   digits, `NaN`, `Infinity`, numbers too large for a 64-bit float, strings with half of a UTF-16
   surrogate pair, or arrays and objects nested more than 100 levels deep, with 400 `bad_request`.
-- **Body size.** The limit is the smaller of 65,536 bytes and `BXAPI_MAX_BODY_BYTES` unless the operation
-  takes a document. The following operations allow `BXAPI_MAX_BODY_BYTES` (8,388,608 bytes by default).
-  They include `POST /v1/adventures`, `POST /v1/adventures/validate`, `POST /v1/characters/import`,
+- **Body size.** For operations that don't take a document, send at most 65,536 bytes or
+  `BXAPI_MAX_BODY_BYTES`, whichever is smaller. The document limit is `BXAPI_MAX_BODY_BYTES`
+  (8,388,608 bytes by default). It applies to `POST /v1/adventures`, `POST /v1/adventures/validate`,
+  `POST /v1/characters/import`,
   `POST /v1/settings`, `POST /v1/settings/validate`, `POST /v1/adventures/{adventure_id}/placement-checks`,
   `POST /v1/saves/import`, `POST /v1/sessions`, `POST /v1/generate/wandering-encounter`,
   `POST /v1/generate/stocked-level`, `POST /v1/campaigns`, `POST /v1/campaigns/import`,
