@@ -212,10 +212,10 @@ def _guided_hall(*, joins_on_entry: bool) -> Adventure:
     return HALL.model_copy(update={"characters": guides, "triggers": (trigger,) if joins_on_entry else ()})
 
 
-def _start_full(referee: TestClient, adventure: Adventure) -> str:
-    """Start a session of as many first-level fighters as the server allows, under the referee's control."""
+def _start_full(referee: TestClient, adventure: Adventure, *, members: int = MAX_PARTY_SIZE) -> str:
+    """Start a session of first-level fighters, as many as the server allows, under the referee's control."""
     uploaded = ok(referee.post("/v1/adventures", json=adventure_document(adventure)), 201)
-    crowd = party_to_document([character_at(f"Fighter {number}", "fighter", 1) for number in range(MAX_PARTY_SIZE)])
+    crowd = party_to_document([character_at(f"Fighter {number}", "fighter", 1) for number in range(members)])
     return start(referee, adventure_id=uploaded["id"], party_document=crowd)["id"]
 
 
@@ -244,6 +244,28 @@ def test_a_full_party_refuses_every_command_that_adds_a_member(referee: TestClie
     _refuse_for_size(referee, session_id, {"command_type": "hold_until_encounter_ends", "command": join})
     leave = {"command_type": "leave_party", "character_ref": "tam"}
     assert send(referee, session_id, {"command_type": "hold_until_encounter_ends", "command": leave})["accepted"]
+
+
+def _held(ref: str) -> dict[str, Any]:
+    """Return a command that holds the join of a companion until the encounter ends."""
+    return {
+        "command_type": "hold_until_encounter_ends",
+        "command": {"command_type": "join_party", "character_ref": ref},
+    }
+
+
+def test_a_held_join_takes_a_place_in_the_party(referee: TestClient) -> None:
+    session_id = _start_full(referee, _guided_hall(joins_on_entry=False), members=MAX_PARTY_SIZE - 1)
+    send(referee, session_id, ENTER_HALL)
+    assert send(referee, session_id, goblins(60, stance="friendly"))["mode"] == "encounter"
+    assert send(referee, session_id, _held("mirel"))["accepted"]
+    _refuse_for_size(referee, session_id, _held("tam"))
+    # The same companion takes one place, however often the referee holds the join.
+    assert ok(referee.post(f"/v1/sessions/{session_id}/commands/preview", json=_held("mirel")))["rejections"] == []
+    ended = send(referee, session_id, {"command_type": "part_ways"})
+    assert ended["accepted"] and ended["mode"] == "exploring"
+    party = ok(referee.get(f"/v1/sessions/{session_id}/view"))["marching_order"]
+    assert len(party) == MAX_PARTY_SIZE
 
 
 def test_a_full_party_refuses_a_character_who_stayed_in_town(referee: TestClient) -> None:

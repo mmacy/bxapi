@@ -699,8 +699,10 @@ def create_character(request: Request, principal: CurrentPrincipal, body: Charac
                 "`max_party_size` that `GET /v1/meta` returns. Send a lower `count`. An adventure whose "
                 "`party.min_size` is above 20 needs a `count`.",
                 "`content_invalid`: The server's osrlib refuses the stored adventure or a character in "
-                "`character_ids`, which an older osrlib version accepted. `detail` has osrlib's reason. Upload a fixed "
-                "adventure via `POST /v1/adventures`, or leave the character out.",
+                "`character_ids`, which an older osrlib version accepted. `detail` has osrlib's reason. For a "
+                "`player` key, it says only that osrlib refuses the stored adventure, because the reason can name "
+                "parts of the adventure that the players haven't seen. Upload a fixed adventure via "
+                "`POST /v1/adventures`, or leave the character out.",
             ],
         }
     ),
@@ -745,7 +747,7 @@ def generate_party(
     if len(body.character_ids) + (body.count or 0) > MAX_PARTY_SIZE:
         raise party_too_large()
     db, client = _db(request), principal.client
-    adventure = None if body.adventure_id is None else find_adventure(db, client, body.adventure_id)
+    adventure = None if body.adventure_id is None else find_adventure(db, principal, body.adventure_id)
     members = [find_character(db, client, character_id) for character_id in body.character_ids]
     generated = party_generation.generate_party(
         body.count,

@@ -41,23 +41,30 @@ def stored(settings: Settings, table: str, row_id: str) -> dict[str, Any]:
 
 
 def test_the_file_has_documents_of_the_old_schema(keyed_settings: Settings) -> None:
-    for table, name in (("sessions", "session"), ("saves", "save"), ("adventures", "adventure")):
-        document = stored(keyed_settings, table, IDS[name])
-        assert document["schema_version"] == OLD_SCHEMA < SCHEMA_VERSION, name
-    assert stored(keyed_settings, "characters", IDS["character"])["engine_version"] == "2.38.0"
+    assert OLD_SCHEMA < SCHEMA_VERSION
+    rows = {"characters": ["character"]} | {
+        f"{kind}s": [kind, f"reserved_{kind}"] for kind in ("adventure", "session", "save")
+    }
+    for table, names in rows.items():
+        # An upload is stored as sent, and these came from the built-in barrow, which osrlib 2.24.0 wrote.
+        engine = "2.24.0" if table == "adventures" else "2.38.0"
+        for name in names:
+            document = stored(keyed_settings, table, IDS[name])
+            assert (document["schema_version"], document["engine_version"]) == (OLD_SCHEMA, engine), name
 
 
 def test_an_old_session_reads_unchanged_and_plays_on(
     player: TestClient, referee: TestClient, keyed_settings: Settings
 ) -> None:
     session_id = IDS["session"]
+    before = stored(keyed_settings, "sessions", session_id)
     assert ok(player.get(f"/v1/sessions/{session_id}"))["schema_version"] == OLD_SCHEMA
     view = ok(player.get(f"/v1/sessions/{session_id}/view"))
     assert view["mode"] == "exploring" and [member["name"] for member in view["party"]] == ["Hild"]
     ok(referee.get(f"/v1/sessions/{session_id}/referee-view"))
     assert ok(player.get(f"/v1/sessions/{session_id}/events"))["events"]
     # Reading writes nothing. The next accepted command stores the session in the new schema.
-    assert stored(keyed_settings, "sessions", session_id)["schema_version"] == OLD_SCHEMA
+    assert stored(keyed_settings, "sessions", session_id) == before
     assert send(player, session_id, {"command_type": "move_party", "direction": "west"})["accepted"]
     assert stored(keyed_settings, "sessions", session_id)["schema_version"] == SCHEMA_VERSION
     assert ok(player.get(f"/v1/sessions/{session_id}"))["schema_version"] == SCHEMA_VERSION
@@ -124,11 +131,24 @@ def test_an_old_game_with_a_reserved_id_plays_on_and_its_saves_restore_and_impor
             assert send(player, restored, {"command_type": "rest", "kind": "turn"})["accepted"]
 
 
-def test_an_adventure_with_a_reserved_id_is_refused(referee: TestClient) -> None:
+def test_an_adventure_with_a_reserved_id_is_refused_and_only_a_referee_learns_the_id(
+    player: TestClient, referee: TestClient
+) -> None:
     adventure_id = IDS["reserved_adventure"]
-    problem(referee.get(f"/v1/adventures/{adventure_id}/parsed"), 422, "content_invalid")
-    body = {"adventure_id": adventure_id, "character_ids": [IDS["character"]]}
-    problem(referee.post("/v1/sessions", json=body), 422, "content_invalid")
+    refused = problem(referee.get(f"/v1/adventures/{adventure_id}/parsed"), 422, "content_invalid")
+    assert "@mines/shrine" in refused["detail"]
+    party = {"adventure_id": adventure_id, "character_ids": [IDS["character"]]}
+    requests: list[tuple[str, str, dict[str, Any] | None]] = [
+        ("POST", "/v1/sessions", party),
+        ("POST", "/v1/characters/generate-party", party),
+        ("GET", f"/v1/adventures/{adventure_id}/review", None),
+    ]
+    for method, path, body in requests:
+        assert "@mines/shrine" in problem(referee.request(method, path, json=body), 422, "content_invalid")["detail"]
+        shown = player.request(method, path, json=body)
+        detail = problem(shown, 422, "content_invalid")["detail"]
+        assert detail == "The server's osrlib refuses the stored document of this adventure."
+        assert "shrine" not in shown.text and not {"errors", "rejections"} & set(shown.json())
     document = ok(referee.get(f"/v1/adventures/{adventure_id}/document"))
     refused = problem(referee.post("/v1/adventures", json=document), 422, "content_invalid")
     assert "@mines/shrine" in refused["detail"]

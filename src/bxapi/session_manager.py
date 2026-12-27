@@ -31,6 +31,7 @@ a copy of what the database has:
 """
 
 import logging
+import re
 import secrets
 import threading
 from collections import OrderedDict
@@ -40,7 +41,7 @@ from dataclasses import dataclass
 
 from osrlib.core.ruleset import Ruleset
 from osrlib.core.validation import Rejection
-from osrlib.crawl.adventure import Adventure
+from osrlib.crawl.adventure import Adventure, validate_adventure
 from osrlib.crawl.commands import (
     AddMember,
     CarryOn,
@@ -57,7 +58,8 @@ from osrlib.crawl.interpreter import Interpreter
 from osrlib.crawl.party import Party
 from osrlib.crawl.session import GameSession
 from osrlib.crawl.views import PlayerView, build_player_view
-from osrlib.errors import OsrlibError, StartRefused
+from osrlib.data import load_equipment, load_monsters
+from osrlib.errors import ContentValidationError, OsrlibError, StartRefused
 from osrlib.persistence import load_game, save_game
 
 from bxapi.db import Database, SessionRow, utc_now
@@ -76,6 +78,7 @@ __all__ = [
     "party_too_large",
     "session_busy",
     "session_unreadable",
+    "validate_loaded_adventure",
 ]
 
 LOCK_TIMEOUT_SECONDS = 5.0
@@ -93,6 +96,12 @@ in the save document, so a very large party makes each command slow for the serv
 
 _PARTY_REFUSALS = frozenset({"session.start.party_invalid", "session.start.party_fallen"})
 """The codes of osrlib's refusals of a new game that are about the party."""
+
+_RESERVED_SLASH = re.compile(r"(?<=@)([a-z0-9][a-z0-9_-]{0,39})/")
+"""The key and the slash of an id of the form `@<key>/<id>`, which osrlib 3.0 reserved."""
+
+_SLASH_STAND_INS = "~^|"
+"""The characters that can stand in for the slash of a reserved id while the server checks the rest of an adventure."""
 
 _log = logging.getLogger("bxapi")
 
@@ -245,12 +254,57 @@ def largest_party(game: GameSession) -> int:
     return MAX_PARTY_SIZE + len(game.joined_characters)
 
 
-def load_stored_save(save_id: str, document: Mapping[str, object]) -> GameSession:
-    """Load a stored save document to restore it.
+def validate_loaded_adventure(game: GameSession) -> None:
+    """Run osrlib's checks on the adventure in a loaded save, the checks `GameSession.new` runs on a new game.
 
-    osrlib's `load_game` checks everything in the save that play depends on, so the server adds no check of its own. A
-    save whose adventure breaks a rule for authors that play tolerates, such as an id of the form `@<key>/<id>` that
-    osrlib 3.0 reserved, loads and plays on, as the session it came from does.
+    osrlib's `load_game` makes only some of the checks of `validate_adventure`. Without the others, a save can load
+    and then fail during play, or show the players a hidden objective.
+
+    One difference from a new game is allowed. osrlib 3.0 reserved ids of the form `@<key>/<id>`, and it still plays
+    an older game whose adventure has one. When osrlib refuses the adventure, the server gives those ids another form
+    in a copy, everywhere in the adventure, and checks the copy. The adventure passes only if the copy has no problem.
+
+    Args:
+        game: A session from `load_game`.
+
+    Raises:
+        osrlib.errors.ContentValidationError: If the adventure has any problem other than a reserved id, such as a
+            reference to a monster, an item, an area, or a quest that doesn't exist, or a treasure type letter
+            outside `A` to `V`. A save stored under an earlier osrlib can fail a check that the installed
+            osrlib added.
+    """
+    try:
+        validate_adventure(game.adventure, load_monsters(), load_equipment())
+    except ContentValidationError:
+        unreserved = _without_reserved_ids(game.adventure)
+        if unreserved is None:
+            raise
+        try:
+            validate_adventure(unreserved, load_monsters(), load_equipment())
+        except ContentValidationError:
+            pass
+        else:
+            return
+        # osrlib's reasons for the adventure in the save, and not for the copy.
+        raise
+
+
+def _without_reserved_ids(adventure: Adventure) -> Adventure | None:
+    """Return a copy in which no id has the reserved form, or `None` if the adventure has none or can't be copied.
+
+    The copy has another character in place of each reserved id's slash, one that the adventure doesn't have anywhere.
+    So equal ids stay equal, different ids stay different, and every id keeps its length and its `@`, and every other
+    check of osrlib's has the same result for the copy.
+    """
+    text = adventure.model_dump_json()
+    stand_in = next((character for character in _SLASH_STAND_INS if character not in text), None)
+    if stand_in is None or _RESERVED_SLASH.search(text) is None:
+        return None
+    return Adventure.model_validate_json(_RESERVED_SLASH.sub(rf"\1{stand_in}", text))
+
+
+def load_stored_save(save_id: str, document: Mapping[str, object]) -> GameSession:
+    """Load a stored save document to restore it, and check its adventure.
 
     Args:
         save_id: The save's id, for the log.
@@ -261,13 +315,15 @@ def load_stored_save(save_id: str, document: Mapping[str, object]) -> GameSessio
 
     Raises:
         ApiError: With status 500 and the code `session_unreadable`, if the installed osrlib can't load the
-            document. The response contains nothing from osrlib's message, and the
+            document or refuses its adventure. The response contains nothing from osrlib's message, and the
             server logs the message with the save's id.
     """
     try:
-        return load_game(document)
+        game = load_game(document)
+        validate_loaded_adventure(game)
     except OsrlibError as error:
         raise _unreadable("save", save_id, error) from error
+    return game
 
 
 class SessionManager:
@@ -715,14 +771,27 @@ class SessionManager:
 def _require_room_in_party(game: GameSession, command: Command) -> None:
     """Refuse a command that would give the party more members than the server allows.
 
-    A `CarryOn` replaces the whole party, so the number of characters it names is the size of the new one.
+    A `CarryOn` replaces the whole party, so the number of characters it names is the size of the new one. A join that
+    the referee has held until the encounter ends already has a place, because the server can't refuse it when it runs.
+    A held departure frees no place until it happens.
     """
     if isinstance(command, HoldUntilEncounterEnds):
         command = command.command
     if isinstance(command, CarryOn) and len(command.character_ids) > MAX_PARTY_SIZE:
         raise party_too_large()
-    adds_member = isinstance(command, AddMember | EnrolRecruit | JoinParty | OfferRetainer | Rejoin)
-    if adds_member and len(game.party.members) >= MAX_PARTY_SIZE:
+    if not isinstance(command, AddMember | EnrolRecruit | JoinParty | OfferRetainer | Rejoin):
+        return
+    joining = {
+        held.character_ref
+        for held in game.held_commands
+        if isinstance(held, JoinParty) and held.character_ref not in game.joined_characters
+    }
+    if isinstance(command, JoinParty):
+        joining.add(command.character_ref)
+        added = len(joining)
+    else:
+        added = len(joining) + 1
+    if len(game.party.members) + added > MAX_PARTY_SIZE:
         raise party_full()
 
 

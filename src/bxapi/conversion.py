@@ -21,6 +21,7 @@ from pydantic import ValidationError
 from bxapi.adventures import parse_adventure
 from bxapi.db import JsonObject, convert_previous_layout
 from bxapi.routers.adventures import preview_adventure
+from bxapi.session_manager import validate_loaded_adventure
 
 __all__ = ["Conversion", "RefusedDocument", "convert_database"]
 
@@ -108,10 +109,14 @@ class _Reader:
         self.refused.append(RefusedDocument(kind=kind, id=row_id, reason=_reason(error)))
 
     def session_ruleset(self, session_id: str, document: JsonObject) -> JsonObject:
+        ruleset = None
         try:
-            ruleset = load_game(document).ruleset
+            game = load_game(document)
+            ruleset = game.ruleset
+            validate_loaded_adventure(game)
         except Exception as error:
             self._refuse("session", session_id, error)
+        if ruleset is None:
             ruleset = _stored_ruleset(document)
         return ruleset.model_dump(mode="json")
 
@@ -133,7 +138,7 @@ class _Reader:
 
     def see_save(self, save_id: str, document: JsonObject) -> None:
         try:
-            load_game(document)
+            validate_loaded_adventure(load_game(document))
         except Exception as error:
             self._refuse("save", save_id, error)
 

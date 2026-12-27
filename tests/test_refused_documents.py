@@ -18,6 +18,7 @@ sends one such document to a route and checks that the client gets 422 `content_
 that a client can't write, 500 `session_unreadable` or 422 `content_invalid` as `docs/spec.md` describes.
 """
 
+import copy
 import json
 import sqlite3
 from collections.abc import Callable
@@ -26,15 +27,19 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from osrlib.core.character import party_to_document
+from osrlib.core.tables import MonsterEncounterEntry
+from osrlib.crawl.adventure import CharacterSpec
 from osrlib.crawl.commands import SetFlag
+from osrlib.crawl.dungeon import WanderingRow, WanderingTable
+from osrlib.crawl.region import ZoneSpec
 from osrlib.crawl.triggers import FlagSetPattern, TriggerSpec
 from osrlib.data import load_classes, load_equipment, load_spells
-from osrlib.persistence import save_game
+from osrlib.persistence import load_game, save_game
 
 from bxapi.adventures import builtin_adventures
 from bxapi.settings import Settings
 
-from .support.adventures import BARROW_ID, barrow_document
+from .support.adventures import BARROW_ID, MARSH, barrow_document
 from .support.characters import FIGHTER, roll_characters, two_list_caster
 from .support.documents import Change, ability_param, add_effect, add_monster, monster_field
 from .support.sessions import EAST, ENTER, TO_BATTLE, Oracle, entered, in_the_barrow, ok, problem, save, send
@@ -189,11 +194,6 @@ ADVENTURE_CASES = pytest.mark.parametrize(
     ("change", "reason"), ADVENTURES_OSRLIB_REFUSES.values(), ids=ADVENTURES_OSRLIB_REFUSES.keys()
 )
 
-TOLERATED_IN_PLAY = "unguarded cache outside a keyed area"
-"""The case whose adventure an upload refuses and a save may have, because play doesn't depend on it."""
-
-ADVENTURES_PLAY_FAILS_ON = {name: case for name, case in ADVENTURES_OSRLIB_REFUSES.items() if name != TOLERATED_IN_PLAY}
-
 
 @ADVENTURE_CASES
 def test_an_adventure_osrlib_refuses_is_content_invalid(player: TestClient, change: Change, reason: str) -> None:
@@ -207,7 +207,7 @@ def test_an_adventure_osrlib_refuses_is_content_invalid(player: TestClient, chan
     assert ok(player.get("/v1/adventures"))["total"] == len(builtin_adventures())
 
 
-@pytest.mark.parametrize(("change", "reason"), ADVENTURES_PLAY_FAILS_ON.values(), ids=ADVENTURES_PLAY_FAILS_ON.keys())
+@ADVENTURE_CASES
 def test_a_save_whose_adventure_osrlib_refuses_is_content_invalid(
     referee: TestClient, change: Change, reason: str
 ) -> None:
@@ -218,13 +218,97 @@ def test_a_save_whose_adventure_osrlib_refuses_is_content_invalid(
     assert ok(referee.get("/v1/saves"))["total"] == 0
 
 
-def test_a_save_loads_when_its_adventure_breaks_a_rule_that_play_tolerates(
+def monster_that_no_catalog_has(payload: dict[str, Any]) -> None:
+    """Add a zone where every day on the road meets a monster that doesn't exist."""
+    row = WanderingRow(
+        roll=1, roll_max=20, name="?", entry=MonsterEncounterEntry(monster_ids=("missing",)), count_fixed=1
+    )
+    table = WanderingTable(id="bog", label="Bog", min_level=1, dice="1d20", rows=(row,))
+    zone = ZoneSpec(id="bog", hexes=("0404", "0504", "0603"), chance_in_six=6, table=table)
+    payload["setting"]["region"]["zones"] = [zone.model_dump(mode="json")]
+
+
+def hidden_objective_of_a_second_quest(payload: dict[str, Any]) -> None:
+    """Add a quest with the id of the first one, whose progress would show the players a hidden objective."""
+    quest = copy.deepcopy(payload["quests"][0])
+    quest["activation"] = {"pattern": {"pattern_type": "flag_set", "key": "never"}}
+    quest["objectives"][0] |= {"hidden": True, "name": "The hidden agent is Alice"}
+    payload["quests"].append(quest)
+
+
+def reserve_the_shrine(payload: dict[str, Any]) -> None:
+    """Give the shrine an id of the form that osrlib 3.0 reserved, wherever the adventure has the id."""
+    payload |= json.loads(json.dumps(payload).replace('"shrine"', '"@mines/shrine"'))
+
+
+def reserved_id_and_unguarded_cache(payload: dict[str, Any]) -> None:
+    reserve_the_shrine(payload)
+    unguarded_cache_outside_a_keyed_area(payload)
+
+
+def reserved_id_and_long_name(payload: dict[str, Any]) -> None:
+    reserve_the_shrine(payload)
+    long_trigger_name(payload)
+
+
+def character_with_a_reserved_id(payload: dict[str, Any]) -> None:
+    """Add a character whose id is reserved and also starts with the `@` of a party selector."""
+    payload["characters"] = [CharacterSpec(id="@mines/bob", name="Bob", class_id="fighter").model_dump(mode="json")]
+
+
+def in_the_marsh() -> dict[str, Any]:
+    return save_game(Oracle(roll_characters(), adventure=MARSH).game)
+
+
+SAVES_ONLY_VALIDATION_REFUSES: dict[str, tuple[Callable[[], dict[str, Any]], Change, str]] = {
+    "unknown monster in a zone of the map": (in_the_marsh, monster_that_no_catalog_has, "missing"),
+    "two quests with one id": (in_the_barrow, hidden_objective_of_a_second_quest, "not unique"),
+    "reserved id and an unguarded cache": (in_the_barrow, reserved_id_and_unguarded_cache, "guarded"),
+    "character with a reserved id": (in_the_barrow, character_with_a_reserved_id, "party selector"),
+}
+"""Saves that osrlib's `load_game` loads although `validate_adventure` refuses their adventure, each with its change to
+the adventure and a part of osrlib's reason."""
+
+
+@pytest.mark.parametrize(
+    ("saved", "change", "reason"),
+    SAVES_ONLY_VALIDATION_REFUSES.values(),
+    ids=SAVES_ONLY_VALIDATION_REFUSES.keys(),
+)
+def test_a_save_that_loads_is_refused_when_its_adventure_is_not_valid(
+    referee: TestClient, keyed_settings: Settings, saved: Callable[[], dict[str, Any]], change: Change, reason: str
+) -> None:
+    created = save(referee, entered(referee))
+    document = saved()
+    change(document["payload"]["adventure"])
+    load_game(document)
+    refused = problem(referee.post("/v1/saves/import", json=document), 422, "content_invalid")
+    assert reason in refused["detail"]
+    with sqlite3.connect(keyed_settings.database) as connection:
+        connection.execute("UPDATE saves SET document = ? WHERE id = ?", (json.dumps(document), created["id"]))
+    unreadable = problem(referee.post(f"/v1/saves/{created['id']}/restore"), 500, "session_unreadable")
+    assert reason not in unreadable["detail"]
+    assert ok(referee.get("/v1/saves"))["total"] == ok(referee.get("/v1/sessions"))["total"] == 1
+
+
+def test_a_reserved_id_does_not_excuse_an_adventure_over_osrlibs_limits(referee: TestClient) -> None:
+    document = in_the_barrow()
+    reserved_id_and_long_name(document["payload"]["adventure"])
+    refused = problem(referee.post("/v1/saves/import", json=document), 422, "content_invalid")
+    assert "200" in refused["detail"]
+
+
+def test_a_save_may_have_an_adventure_whose_only_problem_is_a_reserved_id(
     player: TestClient, referee: TestClient
 ) -> None:
-    # An upload of this adventure is refused. osrlib loads a save that has it, and the game plays on.
+    # An upload of this adventure is refused, and osrlib plays an older game of it.
     document = in_the_barrow()
-    unguarded_cache_outside_a_keyed_area(document["payload"]["adventure"])
+    reserve_the_shrine(document["payload"]["adventure"])
+    # The character that the server uses first in place of the slash is already in the adventure.
+    document["payload"]["adventure"]["description"] = "About 100 ~ 200 years old, by @mines/shrine."
     imported = ok(referee.post("/v1/saves/import", json=document), 201)["id"]
+    kept = ok(referee.get(f"/v1/saves/{imported}/document"))["payload"]["adventure"]
+    assert "@mines/shrine" in [area["id"] for area in kept["dungeons"][0]["levels"][0]["areas"]]
     restored = ok(player.post(f"/v1/saves/{imported}/restore"), 201)["id"]
     assert send(player, restored, {"command_type": "rest", "kind": "turn"})["accepted"]
 

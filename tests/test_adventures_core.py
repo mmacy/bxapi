@@ -28,9 +28,13 @@ from bxapi.adventures import (
     unknown_fields,
 )
 from bxapi.app import create_app
+from bxapi.auth import Principal
 from bxapi.db import Database
 from bxapi.errors import ApiError
-from bxapi.settings import Settings
+from bxapi.settings import Role, Settings
+
+GAME = Principal(client="game", role=Role.PLAYER)
+OTHER = Principal(client="other", role=Role.PLAYER)
 
 
 def _barrow_document() -> dict:
@@ -191,12 +195,12 @@ def test_find_adventure_reads_builtins_and_the_clients_adventures() -> None:
     db = Database(":memory:")
     barrow = builtin_adventures()["builtin-barrow"].adventure
     stored = db.insert_adventure("game", name=barrow.name, info={}, document=_barrow_document())
-    assert find_adventure(db, "game", "builtin-barrow") is barrow
-    assert find_adventure(db, "other", "builtin-barrow") is barrow
-    assert find_adventure(db, "game", stored.id) == barrow
-    for client, adventure_id in [("other", stored.id), ("game", "adv_missing"), ("game", "builtin-missing")]:
+    assert find_adventure(db, GAME, "builtin-barrow") is barrow
+    assert find_adventure(db, OTHER, "builtin-barrow") is barrow
+    assert find_adventure(db, GAME, stored.id) == barrow
+    for principal, adventure_id in [(OTHER, stored.id), (GAME, "adv_missing"), (GAME, "builtin-missing")]:
         with pytest.raises(ApiError) as refused:
-            find_adventure(db, client, adventure_id)
+            find_adventure(db, principal, adventure_id)
         assert (refused.value.status, refused.value.code) == (404, "not_found")
         assert refused.value.extras == {"resource": "adventure", "id": adventure_id}
     db.close()

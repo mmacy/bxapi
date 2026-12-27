@@ -27,7 +27,6 @@ from bxapi.auth import CurrentPrincipal, RefereePrincipal
 from bxapi.db import AdventureRow, Database
 from bxapi.errors import (
     VALIDATION_ERROR,
-    ApiError,
     FieldError,
     PayloadValidationError,
     forbidden,
@@ -118,9 +117,9 @@ class AdventurePreview(ApiModel):
     """Starting town where new sessions of this adventure begin. For an adventure with a map, it's the town of the
     `setting` that the document's `placement` names."""
     dungeons: list[DungeonInfo]
-    """Dungeons in the adventure, in document order. For an adventure with a map, the list has only the dungeons that
-    the party's map shows from the start. It leaves out each one that the party has to find or that a condition hides,
-    so the list can be empty."""
+    """Dungeons in the adventure, in document order. For an adventure with a map, the list leaves out
+    each one that the party has to find or that a condition hides, so it can be empty. A session's player view can
+    show such a dungeon from the start, such as one on the hex where the party starts."""
     size: Literal["small", "medium", "large"]
     """How long the adventure is, from the number of areas in all its dungeons, as osrlib's `measure_adventure`
     measures it: `small` for up to 23 areas, `medium` for 24 to 54, and `large` for 55 or more. Show it to players who
@@ -627,7 +626,7 @@ def get_parsed_adventure(request: Request, principal: RefereePrincipal, adventur
     The server parses the stored document on each request, as `POST /v1/sessions` does, so the response follows the
     server's osrlib and not the version that the document's `engine_version` names.
     """
-    return find_adventure(_db(request), principal.client, adventure_id)
+    return find_adventure(_db(request), principal, adventure_id)
 
 
 @router.get(
@@ -670,14 +669,7 @@ def review_adventure(
     adventure of 75 areas. osrlib limits its search, which can take about two seconds in the worst case. An adventure
     that reaches the limit before osrlib can tell whether it can be finished has 1 in `not_checked`.
     """
-    try:
-        adventure = find_adventure(_db(request), principal.client, adventure_id)
-    except ContentValidationError as error:
-        if principal.is_referee:
-            raise
-        raise ApiError(
-            422, "content_invalid", "The server's osrlib refuses the stored document of this adventure."
-        ) from error
+    adventure = find_adventure(_db(request), principal, adventure_id)
     review = run_review(adventure, options)
     return AdventureReview(
         referee=review.referee,

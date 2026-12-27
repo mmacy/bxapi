@@ -15,7 +15,7 @@ from osrlib.persistence import save_game
 
 from bxapi.adventures import adventure_document
 
-from .support.adventures import BARROW
+from .support.adventures import BARROW, MARSH
 from .support.characters import roll_characters
 from .support.sessions import ok, problem, send, start, state
 
@@ -141,3 +141,30 @@ def test_a_session_serves_a_spell_the_party_brought_from_another_adventure(
         spell = ok(player.get(f"/v1/sessions/{session_id}/rules/spells/{name}"))
         assert (spell["id"], spell["name"]) == (brought, GLIMMER.name)
     problem(player.get(f"/v1/sessions/{session_id}/rules/spells/@nowhere/{GLIMMER.id}"), 404, "not_found")
+
+
+def test_a_session_serves_a_spell_that_only_its_map_or_town_defines(player: TestClient, referee: TestClient) -> None:
+    # osrlib finds the definition of a carried spell in the state of the map and the towns that are in play.
+    flare = bundled_spell("magic_missile", "@mines/flare", "Flare").model_dump(mode="json")
+    [ash, *_] = roll_characters()
+    ash.spell_book = ("@mines/flare",)
+    region = {"charted": [], "sites": {}}
+    blocks = [
+        (MARSH, ("regions", "marsh")),
+        (MARSH, ("towns", "marsh:alder")),
+        (BARROW, ("towns", "the-barrow-of-the-forgotten-king")),
+    ]
+    for adventure, (kind, key) in blocks:
+        document = save_game(GameSession.new(Party(members=[ash.model_copy(deep=True)]), adventure, seed=1))
+        setting_state = document["payload"]["setting_state"]
+        if kind == "towns":
+            assert list(setting_state["towns"]) == [key]
+        # A spell of a place that isn't in play stays out of reach.
+        setting_state.setdefault("regions", {})["elsewhere"] = region | {"spells": [flare | {"id": "@far/flare"}]}
+        setting_state[kind].setdefault(key, dict(region))["spells"] = [flare]
+        imported = ok(referee.post("/v1/saves/import", json=document), 201)
+        session_id = ok(player.post(f"/v1/saves/{imported['id']}/restore"), 201)["id"]
+        assert "@mines/flare" in ok(player.get(f"/v1/sessions/{session_id}/view"))["spell_names"]
+        path = f"/v1/sessions/{session_id}/rules/spells"
+        assert ok(player.get(f"{path}/@mines/flare")) == flare
+        problem(player.get(f"{path}/@far/flare"), 404, "not_found")
