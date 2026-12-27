@@ -1,0 +1,147 @@
+Changes to the API since v0.25.1 that oasdiff reports as errors and that this release makes on purpose.
+
+scripts/check-api-compatibility.sh reads this file only while v0.25.1 is the latest release. Each line that
+starts with a method and a path accepts one change, in oasdiff's words, and any other breaking change still fails.
+
+bxapi returns osrlib's models unchanged, and osrlib 3.0 through 3.2 change the models that responses contain:
+
+- An adventure can have a map. That adds the modes `traveling`, `returning`, and `left`, the `wilderness` location,
+  the events and the trigger pattern of overland travel, four findings of the review, and a third command that an
+  encounter can hold. An adventure with a map can have no dungeons, so `dungeons` is no longer required.
+- A grant of an item, coins, or a valuable can go to the pile where the party stands, so `character_id` can be null,
+  and a held `place_party` names no character, so the `character_ref` of a `command_held` event can be null.
+- A monster met outdoors has longer ranges than one in a dungeon, so `monsters` in the referee view has two forms.
+- A ruleset has the option `winning_town`.
+
+bxapi removes and renames nothing.
+
+GET /v1/adventures/{adventure_id}/parsed added `#/components/schemas/HexEnteredPattern` to the `quests/items/activation/anyOf[subschema #1: TriggerClause]/pattern` response property `oneOf` list for the response status `200` (shared schema: `TriggerClause`, also at `quests/items/failure/anyOf[subschema #1: TriggerClause]/pattern`, `quests/items/objectives/items/reveal_when/anyOf[subschema #1: TriggerClause]/pattern` and 1 more)
+GET /v1/adventures/{adventure_id}/parsed added `#/components/schemas/HexEnteredPattern` to the `triggers/items/when` response property `oneOf` list for the response status `200`
+GET /v1/adventures/{adventure_id}/parsed added the new `wilderness` enum value to the `quests/items/rewards/items/oneOf[subschema #8: PlaceParty]/location/kind` response property for the response status `200` (shared schema: `PlaceParty`, also at `triggers/items/consequences/items/oneOf[subschema #8: PlaceParty]/location/kind`)
+GET /v1/adventures/{adventure_id}/parsed response property `quests/items/rewards/items/oneOf[subschema #19: GrantValuable]/character_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200` (shared schema: `GrantValuable`, also at `triggers/items/consequences/items/oneOf[subschema #19: GrantValuable]/character_id`)
+GET /v1/adventures/{adventure_id}/parsed response property `quests/items/rewards/items/oneOf[subschema #1: GrantItem]/character_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200` (shared schema: `GrantItem`, also at `triggers/items/consequences/items/oneOf[subschema #1: GrantItem]/character_id`)
+GET /v1/adventures/{adventure_id}/parsed response property `quests/items/rewards/items/oneOf[subschema #2: GrantCoins]/character_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200` (shared schema: `GrantCoins`, also at `triggers/items/consequences/items/oneOf[subschema #2: GrantCoins]/character_id`)
+GET /v1/adventures/{adventure_id}/parsed the `dungeons` response property's minItems was unset from `1` for the response status `200`
+GET /v1/adventures/{adventure_id}/parsed the response property `dungeons` became optional for the status `200`
+GET /v1/adventures/{adventure_id}/parsed the response property `quests/items/rewards/items/oneOf[subschema #19: GrantValuable]/character_id` became nullable for the status `200` (shared schema: `GrantValuable`, also at `triggers/items/consequences/items/oneOf[subschema #19: GrantValuable]/character_id`)
+GET /v1/adventures/{adventure_id}/parsed the response property `quests/items/rewards/items/oneOf[subschema #19: GrantValuable]/character_id` became optional for the status `200` (shared schema: `GrantValuable`, also at `triggers/items/consequences/items/oneOf[subschema #19: GrantValuable]`)
+GET /v1/adventures/{adventure_id}/parsed the response property `quests/items/rewards/items/oneOf[subschema #1: GrantItem]/character_id` became nullable for the status `200` (shared schema: `GrantItem`, also at `triggers/items/consequences/items/oneOf[subschema #1: GrantItem]/character_id`)
+GET /v1/adventures/{adventure_id}/parsed the response property `quests/items/rewards/items/oneOf[subschema #1: GrantItem]/character_id` became optional for the status `200` (shared schema: `GrantItem`, also at `triggers/items/consequences/items/oneOf[subschema #1: GrantItem]`)
+GET /v1/adventures/{adventure_id}/parsed the response property `quests/items/rewards/items/oneOf[subschema #2: GrantCoins]/character_id` became nullable for the status `200` (shared schema: `GrantCoins`, also at `triggers/items/consequences/items/oneOf[subschema #2: GrantCoins]/character_id`)
+GET /v1/adventures/{adventure_id}/parsed the response property `quests/items/rewards/items/oneOf[subschema #2: GrantCoins]/character_id` became optional for the status `200` (shared schema: `GrantCoins`, also at `triggers/items/consequences/items/oneOf[subschema #2: GrantCoins]`)
+GET /v1/adventures/{adventure_id}/review added the new `review.dungeon.cut_off` enum value to the `findings/items/finding/code` response property for the response status `200`
+GET /v1/adventures/{adventure_id}/review added the new `review.dungeon.hard_to_find` enum value to the `findings/items/finding/code` response property for the response status `200`
+GET /v1/adventures/{adventure_id}/review added the new `review.dungeon.not_placed` enum value to the `findings/items/finding/code` response property for the response status `200`
+GET /v1/adventures/{adventure_id}/review added the new `review.quest.no_way_home` enum value to the `findings/items/finding/code` response property for the response status `200`
+GET /v1/rules/commands added the new `left` enum value to the `items/items/allowed_modes/items` response property for the response status `200`
+GET /v1/rules/commands added the new `returning` enum value to the `items/items/allowed_modes/items` response property for the response status `200`
+GET /v1/rules/commands added the new `traveling` enum value to the `items/items/allowed_modes/items` response property for the response status `200`
+GET /v1/rules/commands/{command_type} added the new `left` enum value to the `allowed_modes/items` response property for the response status `200`
+GET /v1/rules/commands/{command_type} added the new `returning` enum value to the `allowed_modes/items` response property for the response status `200`
+GET /v1/rules/commands/{command_type} added the new `traveling` enum value to the `allowed_modes/items` response property for the response status `200`
+GET /v1/saves added the new `left` enum value to the `items/items/mode` response property for the response status `200`
+GET /v1/saves added the new `returning` enum value to the `items/items/mode` response property for the response status `200`
+GET /v1/saves added the new `traveling` enum value to the `items/items/mode` response property for the response status `200`
+GET /v1/saves/{save_id} added the new `left` enum value to the `mode` response property for the response status `200`
+GET /v1/saves/{save_id} added the new `returning` enum value to the `mode` response property for the response status `200`
+GET /v1/saves/{save_id} added the new `traveling` enum value to the `mode` response property for the response status `200`
+GET /v1/sessions added the new `left` enum value to the `items/items/mode` response property for the response status `200`
+GET /v1/sessions added the new `returning` enum value to the `items/items/mode` response property for the response status `200`
+GET /v1/sessions added the new `traveling` enum value to the `items/items/mode` response property for the response status `200`
+GET /v1/sessions added the optional property `items/items/ruleset/winning_town` to the response with the `200` status
+GET /v1/sessions/{session_id} added the new `left` enum value to the `mode` response property for the response status `200`
+GET /v1/sessions/{session_id} added the new `returning` enum value to the `mode` response property for the response status `200`
+GET /v1/sessions/{session_id} added the new `traveling` enum value to the `mode` response property for the response status `200`
+GET /v1/sessions/{session_id} added the optional property `ruleset/winning_town` to the response with the `200` status
+GET /v1/sessions/{session_id}/commands added the new `left` enum value to the `mode` response property for the response status `200`
+GET /v1/sessions/{session_id}/commands added the new `returning` enum value to the `mode` response property for the response status `200`
+GET /v1/sessions/{session_id}/commands added the new `traveling` enum value to the `mode` response property for the response status `200`
+GET /v1/sessions/{session_id}/events added `#/components/schemas/EvasionRolledEvent, #/components/schemas/FlightEvent, #/components/schemas/FlightRolledEvent, #/components/schemas/AdventureLeftEvent, #/components/schemas/AdventureResumedEvent, #/components/schemas/HexEnteredEvent, #/components/schemas/HexReachedEvent, #/components/schemas/CourseRolledEvent, #/components/schemas/EncounterCheckEvent, #/components/schemas/BearingsFoundEvent, #/components/schemas/ForagingEvent, #/components/schemas/MarchEndedEvent, #/components/schemas/RestOwedEvent` to the `events/items/anyOf[subschema #1]` response property `oneOf` list for the response status `200`
+GET /v1/sessions/{session_id}/events response property `events/items/anyOf[subschema #1]/oneOf[subschema #141: CommandHeldEvent -> subschema #144: CommandHeldEvent]/character_ref` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+GET /v1/sessions/{session_id}/events the response property `events/items/anyOf[subschema #1]/oneOf[subschema #141: CommandHeldEvent -> subschema #144: CommandHeldEvent]/character_ref` became nullable for the status `200`
+GET /v1/sessions/{session_id}/events the response property `events/items/anyOf[subschema #1]/oneOf[subschema #141: CommandHeldEvent -> subschema #144: CommandHeldEvent]/character_ref` became optional for the status `200`
+GET /v1/sessions/{session_id}/referee-view added `#/components/schemas/HexEnteredPattern` to the `adventure/quests/items/activation/anyOf[subschema #1: TriggerClause]/pattern` response property `oneOf` list for the response status `200` (shared schema: `TriggerClause`, also at `adventure/quests/items/failure/anyOf[subschema #1: TriggerClause]/pattern`, `adventure/quests/items/objectives/items/reveal_when/anyOf[subschema #1: TriggerClause]/pattern` and 1 more)
+GET /v1/sessions/{session_id}/referee-view added `#/components/schemas/HexEnteredPattern` to the `adventure/triggers/items/when` response property `oneOf` list for the response status `200`
+GET /v1/sessions/{session_id}/referee-view added `#/components/schemas/MonsterInstance, #/components/schemas/_OutdoorMonster` to the `monsters/items` response property `anyOf` list for the response status `200`
+GET /v1/sessions/{session_id}/referee-view added `#/components/schemas/PlaceParty` to the `held_commands/items` response property `oneOf` list for the response status `200`
+GET /v1/sessions/{session_id}/referee-view added the new `left` enum value to the `mode` response property for the response status `200`
+GET /v1/sessions/{session_id}/referee-view added the new `returning` enum value to the `mode` response property for the response status `200`
+GET /v1/sessions/{session_id}/referee-view added the new `traveling` enum value to the `mode` response property for the response status `200`
+GET /v1/sessions/{session_id}/referee-view added the new `wilderness` enum value to the `adventure/quests/items/rewards/items/oneOf[subschema #8: PlaceParty]/location/kind` response property for the response status `200` (shared schema: `PartyLocation`, also at `adventure/triggers/items/consequences/items/oneOf[subschema #8: PlaceParty]/location/kind`, `dungeon_state/location/kind`)
+GET /v1/sessions/{session_id}/referee-view added the optional property `ruleset/winning_town` to the response with the `200` status
+GET /v1/sessions/{session_id}/referee-view removed the required property `monsters/items/current_hp` from the response with the `200` status
+GET /v1/sessions/{session_id}/referee-view removed the required property `monsters/items/id` from the response with the `200` status
+GET /v1/sessions/{session_id}/referee-view removed the required property `monsters/items/max_hp` from the response with the `200` status
+GET /v1/sessions/{session_id}/referee-view removed the required property `monsters/items/template` from the response with the `200` status
+GET /v1/sessions/{session_id}/referee-view response property `adventure/quests/items/rewards/items/oneOf[subschema #19: GrantValuable]/character_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200` (shared schema: `GrantValuable`, also at `adventure/triggers/items/consequences/items/oneOf[subschema #19: GrantValuable]/character_id`)
+GET /v1/sessions/{session_id}/referee-view response property `adventure/quests/items/rewards/items/oneOf[subschema #1: GrantItem]/character_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200` (shared schema: `GrantItem`, also at `adventure/triggers/items/consequences/items/oneOf[subschema #1: GrantItem]/character_id`)
+GET /v1/sessions/{session_id}/referee-view response property `adventure/quests/items/rewards/items/oneOf[subschema #2: GrantCoins]/character_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200` (shared schema: `GrantCoins`, also at `adventure/triggers/items/consequences/items/oneOf[subschema #2: GrantCoins]/character_id`)
+GET /v1/sessions/{session_id}/referee-view the `adventure/dungeons` response property's minItems was unset from `1` for the response status `200`
+GET /v1/sessions/{session_id}/referee-view the `monsters/items` response's property `type` changed from `object` to `any` for status `200`
+GET /v1/sessions/{session_id}/referee-view the response property `adventure/dungeons` became optional for the status `200`
+GET /v1/sessions/{session_id}/referee-view the response property `adventure/quests/items/rewards/items/oneOf[subschema #19: GrantValuable]/character_id` became nullable for the status `200` (shared schema: `GrantValuable`, also at `adventure/triggers/items/consequences/items/oneOf[subschema #19: GrantValuable]/character_id`)
+GET /v1/sessions/{session_id}/referee-view the response property `adventure/quests/items/rewards/items/oneOf[subschema #19: GrantValuable]/character_id` became optional for the status `200` (shared schema: `GrantValuable`, also at `adventure/triggers/items/consequences/items/oneOf[subschema #19: GrantValuable]`)
+GET /v1/sessions/{session_id}/referee-view the response property `adventure/quests/items/rewards/items/oneOf[subschema #1: GrantItem]/character_id` became nullable for the status `200` (shared schema: `GrantItem`, also at `adventure/triggers/items/consequences/items/oneOf[subschema #1: GrantItem]/character_id`)
+GET /v1/sessions/{session_id}/referee-view the response property `adventure/quests/items/rewards/items/oneOf[subschema #1: GrantItem]/character_id` became optional for the status `200` (shared schema: `GrantItem`, also at `adventure/triggers/items/consequences/items/oneOf[subschema #1: GrantItem]`)
+GET /v1/sessions/{session_id}/referee-view the response property `adventure/quests/items/rewards/items/oneOf[subschema #2: GrantCoins]/character_id` became nullable for the status `200` (shared schema: `GrantCoins`, also at `adventure/triggers/items/consequences/items/oneOf[subschema #2: GrantCoins]/character_id`)
+GET /v1/sessions/{session_id}/referee-view the response property `adventure/quests/items/rewards/items/oneOf[subschema #2: GrantCoins]/character_id` became optional for the status `200` (shared schema: `GrantCoins`, also at `adventure/triggers/items/consequences/items/oneOf[subschema #2: GrantCoins]`)
+GET /v1/sessions/{session_id}/view added the new `wilderness` enum value to the `location/kind` response property for the response status `200`
+PATCH /v1/saves/{save_id} added the new `left` enum value to the `mode` response property for the response status `200`
+PATCH /v1/saves/{save_id} added the new `returning` enum value to the `mode` response property for the response status `200`
+PATCH /v1/saves/{save_id} added the new `traveling` enum value to the `mode` response property for the response status `200`
+PATCH /v1/sessions/{session_id} added the new `left` enum value to the `mode` response property for the response status `200`
+PATCH /v1/sessions/{session_id} added the new `returning` enum value to the `mode` response property for the response status `200`
+PATCH /v1/sessions/{session_id} added the new `traveling` enum value to the `mode` response property for the response status `200`
+PATCH /v1/sessions/{session_id} added the optional property `ruleset/winning_town` to the response with the `200` status
+POST /v1/adventures added the new `review.dungeon.cut_off` enum value to the `review/findings/items/finding/code` response property for the response status `201`
+POST /v1/adventures added the new `review.dungeon.hard_to_find` enum value to the `review/findings/items/finding/code` response property for the response status `201`
+POST /v1/adventures added the new `review.dungeon.not_placed` enum value to the `review/findings/items/finding/code` response property for the response status `201`
+POST /v1/adventures added the new `review.quest.no_way_home` enum value to the `review/findings/items/finding/code` response property for the response status `201`
+POST /v1/adventures/validate added the new `review.dungeon.cut_off` enum value to the `anyOf[subschema #1: ValidAdventure]/review/findings/items/finding/code` response property for the response status `200`
+POST /v1/adventures/validate added the new `review.dungeon.hard_to_find` enum value to the `anyOf[subschema #1: ValidAdventure]/review/findings/items/finding/code` response property for the response status `200`
+POST /v1/adventures/validate added the new `review.dungeon.not_placed` enum value to the `anyOf[subschema #1: ValidAdventure]/review/findings/items/finding/code` response property for the response status `200`
+POST /v1/adventures/validate added the new `review.quest.no_way_home` enum value to the `anyOf[subschema #1: ValidAdventure]/review/findings/items/finding/code` response property for the response status `200`
+POST /v1/generate/adventure added `#/components/schemas/HexEnteredPattern` to the `document/payload/quests/items/activation/anyOf[subschema #1: TriggerClause]/pattern` response property `oneOf` list for the response status `200` (shared schema: `TriggerClause`, also at `document/payload/quests/items/failure/anyOf[subschema #1: TriggerClause]/pattern`, `document/payload/quests/items/objectives/items/reveal_when/anyOf[subschema #1: TriggerClause]/pattern` and 1 more)
+POST /v1/generate/adventure added `#/components/schemas/HexEnteredPattern` to the `document/payload/triggers/items/when` response property `oneOf` list for the response status `200`
+POST /v1/generate/adventure added the new `wilderness` enum value to the `document/payload/quests/items/rewards/items/oneOf[subschema #8: PlaceParty]/location/kind` response property for the response status `200` (shared schema: `PlaceParty`, also at `document/payload/triggers/items/consequences/items/oneOf[subschema #8: PlaceParty]/location/kind`)
+POST /v1/generate/adventure response property `document/payload/quests/items/rewards/items/oneOf[subschema #19: GrantValuable]/character_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200` (shared schema: `GrantValuable`, also at `document/payload/triggers/items/consequences/items/oneOf[subschema #19: GrantValuable]/character_id`)
+POST /v1/generate/adventure response property `document/payload/quests/items/rewards/items/oneOf[subschema #1: GrantItem]/character_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200` (shared schema: `GrantItem`, also at `document/payload/triggers/items/consequences/items/oneOf[subschema #1: GrantItem]/character_id`)
+POST /v1/generate/adventure response property `document/payload/quests/items/rewards/items/oneOf[subschema #2: GrantCoins]/character_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200` (shared schema: `GrantCoins`, also at `document/payload/triggers/items/consequences/items/oneOf[subschema #2: GrantCoins]/character_id`)
+POST /v1/generate/adventure the `document/payload/dungeons` response property's minItems was unset from `1` for the response status `200`
+POST /v1/generate/adventure the response property `document/payload/dungeons` became optional for the status `200`
+POST /v1/generate/adventure the response property `document/payload/quests/items/rewards/items/oneOf[subschema #19: GrantValuable]/character_id` became nullable for the status `200` (shared schema: `GrantValuable`, also at `document/payload/triggers/items/consequences/items/oneOf[subschema #19: GrantValuable]/character_id`)
+POST /v1/generate/adventure the response property `document/payload/quests/items/rewards/items/oneOf[subschema #19: GrantValuable]/character_id` became optional for the status `200` (shared schema: `GrantValuable`, also at `document/payload/triggers/items/consequences/items/oneOf[subschema #19: GrantValuable]`)
+POST /v1/generate/adventure the response property `document/payload/quests/items/rewards/items/oneOf[subschema #1: GrantItem]/character_id` became nullable for the status `200` (shared schema: `GrantItem`, also at `document/payload/triggers/items/consequences/items/oneOf[subschema #1: GrantItem]/character_id`)
+POST /v1/generate/adventure the response property `document/payload/quests/items/rewards/items/oneOf[subschema #1: GrantItem]/character_id` became optional for the status `200` (shared schema: `GrantItem`, also at `document/payload/triggers/items/consequences/items/oneOf[subschema #1: GrantItem]`)
+POST /v1/generate/adventure the response property `document/payload/quests/items/rewards/items/oneOf[subschema #2: GrantCoins]/character_id` became nullable for the status `200` (shared schema: `GrantCoins`, also at `document/payload/triggers/items/consequences/items/oneOf[subschema #2: GrantCoins]/character_id`)
+POST /v1/generate/adventure the response property `document/payload/quests/items/rewards/items/oneOf[subschema #2: GrantCoins]/character_id` became optional for the status `200` (shared schema: `GrantCoins`, also at `document/payload/triggers/items/consequences/items/oneOf[subschema #2: GrantCoins]`)
+POST /v1/saves/import added the new `left` enum value to the `mode` response property for the response status `201`
+POST /v1/saves/import added the new `returning` enum value to the `mode` response property for the response status `201`
+POST /v1/saves/import added the new `traveling` enum value to the `mode` response property for the response status `201`
+POST /v1/saves/{save_id}/restore added the new `left` enum value to the `mode` response property for the response status `201`
+POST /v1/saves/{save_id}/restore added the new `returning` enum value to the `mode` response property for the response status `201`
+POST /v1/saves/{save_id}/restore added the new `traveling` enum value to the `mode` response property for the response status `201`
+POST /v1/saves/{save_id}/restore added the optional property `ruleset/winning_town` to the response with the `201` status
+POST /v1/sessions added the new `left` enum value to the `mode` response property for the response status `201`
+POST /v1/sessions added the new `returning` enum value to the `mode` response property for the response status `201`
+POST /v1/sessions added the new `traveling` enum value to the `mode` response property for the response status `201`
+POST /v1/sessions added the optional property `ruleset/winning_town` to the response with the `201` status
+POST /v1/sessions/{session_id}/commands added `#/components/schemas/EvasionRolledEvent, #/components/schemas/FlightEvent, #/components/schemas/FlightRolledEvent, #/components/schemas/AdventureLeftEvent, #/components/schemas/AdventureResumedEvent, #/components/schemas/HexEnteredEvent, #/components/schemas/HexReachedEvent, #/components/schemas/CourseRolledEvent, #/components/schemas/EncounterCheckEvent, #/components/schemas/BearingsFoundEvent, #/components/schemas/ForagingEvent, #/components/schemas/MarchEndedEvent, #/components/schemas/RestOwedEvent` to the `events/items` response property `oneOf` list for the response status `200`
+POST /v1/sessions/{session_id}/commands added the new `left` enum value to the `mode` response property for the response status `200`
+POST /v1/sessions/{session_id}/commands added the new `returning` enum value to the `mode` response property for the response status `200`
+POST /v1/sessions/{session_id}/commands added the new `traveling` enum value to the `mode` response property for the response status `200`
+POST /v1/sessions/{session_id}/commands added the new `wilderness` enum value to the `view/location/kind` response property for the response status `200`
+POST /v1/sessions/{session_id}/commands response property `events/items/oneOf[subschema #141: CommandHeldEvent -> subschema #144: CommandHeldEvent]/character_ref` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+POST /v1/sessions/{session_id}/commands the response property `events/items/oneOf[subschema #141: CommandHeldEvent -> subschema #144: CommandHeldEvent]/character_ref` became nullable for the status `200`
+POST /v1/sessions/{session_id}/commands the response property `events/items/oneOf[subschema #141: CommandHeldEvent -> subschema #144: CommandHeldEvent]/character_ref` became optional for the status `200`
+POST /v1/sessions/{session_id}/members added `#/components/schemas/EvasionRolledEvent, #/components/schemas/FlightEvent, #/components/schemas/FlightRolledEvent, #/components/schemas/AdventureLeftEvent, #/components/schemas/AdventureResumedEvent, #/components/schemas/HexEnteredEvent, #/components/schemas/HexReachedEvent, #/components/schemas/CourseRolledEvent, #/components/schemas/EncounterCheckEvent, #/components/schemas/BearingsFoundEvent, #/components/schemas/ForagingEvent, #/components/schemas/MarchEndedEvent, #/components/schemas/RestOwedEvent` to the `events/items` response property `oneOf` list for the response status `200`
+POST /v1/sessions/{session_id}/members added the new `left` enum value to the `mode` response property for the response status `200`
+POST /v1/sessions/{session_id}/members added the new `returning` enum value to the `mode` response property for the response status `200`
+POST /v1/sessions/{session_id}/members added the new `traveling` enum value to the `mode` response property for the response status `200`
+POST /v1/sessions/{session_id}/members added the new `wilderness` enum value to the `view/location/kind` response property for the response status `200`
+POST /v1/sessions/{session_id}/members response property `events/items/oneOf[subschema #141: CommandHeldEvent -> subschema #144: CommandHeldEvent]/character_ref` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+POST /v1/sessions/{session_id}/members the response property `events/items/oneOf[subschema #141: CommandHeldEvent -> subschema #144: CommandHeldEvent]/character_ref` became nullable for the status `200`
+POST /v1/sessions/{session_id}/members the response property `events/items/oneOf[subschema #141: CommandHeldEvent -> subschema #144: CommandHeldEvent]/character_ref` became optional for the status `200`
+POST /v1/sessions/{session_id}/saves added the new `left` enum value to the `mode` response property for the response status `201`
+POST /v1/sessions/{session_id}/saves added the new `returning` enum value to the `mode` response property for the response status `201`
+POST /v1/sessions/{session_id}/saves added the new `traveling` enum value to the `mode` response property for the response status `201`

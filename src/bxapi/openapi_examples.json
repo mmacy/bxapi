@@ -30,8 +30,8 @@
       "status": 200,
       "response": {
         "api_version": "0.25.1",
-        "engine_version": "2.38.0",
-        "schema_version": 5,
+        "engine_version": "3.2.0",
+        "schema_version": 6,
         "auth_enabled": true,
         "client": "my-game",
         "role": "player",
@@ -2075,7 +2075,8 @@
             "town_service": null,
             "allowed_modes": [
               "exploring",
-              "town"
+              "town",
+              "traveling"
             ],
             "summary": "Set the party's marching order."
           },
@@ -2090,7 +2091,8 @@
             "allowed_modes": [
               "encounter",
               "exploring",
-              "town"
+              "town",
+              "traveling"
             ],
             "summary": "Hand items and coins from one party member to another."
           },
@@ -2104,7 +2106,8 @@
             "town_service": null,
             "allowed_modes": [
               "exploring",
-              "town"
+              "town",
+              "traveling"
             ],
             "summary": "Light a torch or a lantern, or set fire to a dropped flask of oil (one round)."
           },
@@ -2118,12 +2121,13 @@
             "town_service": null,
             "allowed_modes": [
               "exploring",
-              "town"
+              "town",
+              "traveling"
             ],
             "summary": "Put out every torch and lantern one member has burning (takes no game time)."
           }
         ],
-        "total": 29,
+        "total": 33,
         "limit": 4,
         "offset": 0
       }
@@ -2165,7 +2169,7 @@
               "type": "string"
             }
           },
-          "description": "Move the party one cell, turning to face the way it goes.\n\nThe party must already be in a dungeon. A new session starts in town, and\n`EnterDungeon` places the party at the entrance\nand switches the session to `exploring`. A step onto a cell the party hasn't explored\nuses 10 feet of the party's movement, and a step onto an explored cell uses a third of\nthat. Each time the movement adds up to the party's exploration rate, one turn passes on\nthe game clock.\n\nA passage is a `TransitionSpec` whose `kind` is\n`\"passage\"`, standing on one side of a cell. A move toward that side crosses the passage\ninstead of stopping at the wall there. The party arrives at the passage's destination,\nfacing its `to_facing`, and the move costs what a step onto that destination cell costs.\n\nModes:\n\n`exploring`\n\nRejections:\n\n- `session.command.wrong_mode` - the session is not exploring a dungeon.\n- `exploration.move.cannot_move` - the party cannot move: no member is living, with the `reason` param\n  `\"no_living_member\"`, it is overloaded, with the `reason` param `\"overloaded\"`, a living member who isn't\n  petrified is unable to walk, every living member is petrified, or every living member who isn't petrified\n  is confused, with the `reason` param `\"confused\"`. A petrified member doesn't stop the party, which brings\n  the statue along as it brings a dead member's body.\n- `exploration.move.blocked` - a wall, a closed door, an undiscovered secret\n  door, or the edge of the map is on that side, and no passage stands there, or only a hidden\n  passage that the party hasn't found.\n- `exploration.transition.gate_refused` - the move would cross a passage\n  whose authored condition (`GateSpec`) the\n  party doesn't meet. The rejection includes the gate's authored refusal text.\n  Like every refusal, it costs no movement, no time, and no toll.\n\nEvents:\n\n`PartyMovedEvent` with the new position\nand facing. Arriving in the new cell can set off more, each with a\nseparate event. A `LocationEnteredEvent`\nfollows when the party crosses into a new area, level, or dungeon. A\n`DoorEvent` follows for each unwedged door the party\nopened that swings shut behind it. The area's treasure roll arrives as a\n`HoardGeneratedEvent`. A room\ntrap's spring check produces a\n`DetectionRolledEvent` and a\n`TrapEvent`, and a trap that springs\nresolves at once.\n\nA pool of burning oil or a *web* on the cell affects the party as it arrives\n(`DamageDealtEvent`,\n`HitPointsReportedEvent`,\n`DeathEvent`,\n`EffectAttachedEvent`,\n`ConditionGainedEvent`). Monsters keyed to\nthe area in the adventure (a keyed encounter) meet the party the first time it enters,\nwith `SurpriseRolledEvent`s,\n`EncounterStartedEvent`,\n`ReactionRolledEvent`, and\n`StanceChangedEvent`. When their reaction is\nto attack, battle opens at once\n(`BattleStartedEvent`).\n\nA move through a passage reports the crossing before the step, as\n`UseStairs` does. An\n`ItemConsumedEvent` comes first when\nthe passage's gate takes an item as a toll. A `LocationEnteredEvent` follows when the\nlevel or dungeon changes, with `via` set to `\"passage\"` and `transition_ref`\nset to the passage's cell. Then come the `DoorEvent`s for the doors that swing shut\non the level the party left, the `PartyMovedEvent` for the landing cell, and the\nlanding cell's events.\n\nWhen the step's movement completes a turn on the game clock, the events of that turn\nfollow:\n`EffectExpiredEvent` with a\n`LightEvent` for a light burning out,\n`FatigueEvent` when the fatigue penalty starts or ends,\n`ProvisionsEvent` and\n`WagePaidEvent` on a day boundary,\nand `WanderingCheckEvent` when a\nwandering-monster check is due.",
+          "description": "Move the party one cell, turning to face the way it goes.\n\nThe party must already be in a dungeon. Use\n`EnterDungeon` to start at the entrance\nand switch to `exploring`. A step onto a cell the party hasn't explored\nuses 10 feet of the party's movement, and a step onto an explored cell uses a third of\nthat. Each time the movement adds up to the party's exploration rate, one turn passes on\nthe game clock.\n\nA passage is a `TransitionSpec` whose `kind` is\n`\"passage\"`, standing on one side of a cell. A move toward that side crosses the passage\ninstead of stopping at the wall there. The party arrives at the passage's destination,\nfacing its `to_facing`, and the move costs what a step onto that destination cell costs.\n\nModes:\n\n`exploring`\n\nRejections:\n\n- `session.command.wrong_mode` - the session is not exploring a dungeon.\n- `exploration.move.cannot_move` - the party cannot move: no member is living, with the `reason` param\n  `\"no_living_member\"`, it is overloaded, with the `reason` param `\"overloaded\"`, a living member who isn't\n  petrified is unable to walk, every living member is petrified, or every living member who isn't petrified\n  is confused, with the `reason` param `\"confused\"`. A petrified member doesn't stop the party, which brings\n  the statue along as it brings a dead member's body.\n- `exploration.move.blocked` - a wall, a closed door, an undiscovered secret\n  door, or the edge of the map is on that side, and no passage stands there, or only a hidden\n  passage that the party hasn't found.\n- `exploration.transition.gate_refused` - the move would cross a passage\n  whose authored condition (`GateSpec`) the\n  party doesn't meet. The rejection includes the gate's authored refusal text.\n  Like every refusal, it costs no movement, no time, and no toll.\n\nEvents:\n\n`PartyMovedEvent` with the new position\nand facing. Arriving in the new cell can set off more, each with a\nseparate event. A `LocationEnteredEvent`\nfollows when the party crosses into a new area, level, or dungeon. A\n`DoorEvent` follows for each unwedged door the party\nopened that swings shut behind it. The area's treasure roll arrives as a\n`HoardGeneratedEvent`. A room\ntrap's spring check produces a\n`DetectionRolledEvent` and a\n`TrapEvent`, and a trap that springs\nresolves at once.\n\nA pool of burning oil or a *web* on the cell affects the party as it arrives\n(`DamageDealtEvent`,\n`HitPointsReportedEvent`,\n`DeathEvent`,\n`EffectAttachedEvent`,\n`ConditionGainedEvent`). Monsters keyed to\nthe area in the adventure (a keyed encounter) meet the party the first time it enters,\nwith `SurpriseRolledEvent`s,\n`EncounterStartedEvent`,\n`ReactionRolledEvent`, and\n`StanceChangedEvent`. When their reaction is\nto attack, battle opens at once\n(`BattleStartedEvent`).\n\nA move through a passage reports the crossing before the step, as\n`UseStairs` does. An\n`ItemConsumedEvent` comes first when\nthe passage's gate takes an item as a toll. A `LocationEnteredEvent` follows when the\nlevel or dungeon changes, with `via` set to `\"passage\"` and `transition_ref`\nset to the passage's cell. Then come the `DoorEvent`s for the doors that swing shut\non the level the party left, the `PartyMovedEvent` for the landing cell, and the\nlanding cell's events.\n\nWhen the step's movement completes a turn on the game clock, the events of that turn\nfollow:\n`EffectExpiredEvent` with a\n`LightEvent` for a light burning out,\n`FatigueEvent` when the fatigue penalty starts or ends,\n`ProvisionsEvent` and\n`WagePaidEvent` on a day boundary,\nand `WanderingCheckEvent` when a\nwandering-monster check is due.",
           "properties": {
             "command_type": {
               "const": "move_party",
@@ -5199,8 +5203,8 @@
         "seed": 4127730658136791,
         "document": {
           "kind": "adventure",
-          "schema_version": 5,
-          "engine_version": "2.38.0",
+          "schema_version": 6,
+          "engine_version": "3.2.0",
           "payload": {
             "name": "The Sunken Vault",
             "description": "",
@@ -7683,8 +7687,8 @@
       "path": "/v1/characters/import",
       "body": {
         "kind": "character",
-        "schema_version": 5,
-        "engine_version": "2.38.0",
+        "schema_version": 6,
+        "engine_version": "3.2.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -11228,6 +11232,7 @@
             "rewards": [],
             "completion": "all",
             "concludes_adventure": true,
+            "wins_on": "completion",
             "narrative": null
           }
         ],
@@ -11374,8 +11379,8 @@
           "turns": 0,
           "days": 0
         },
-        "schema_version": 5,
-        "engine_version": "2.38.0",
+        "schema_version": 6,
+        "engine_version": "3.2.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -11436,8 +11441,8 @@
               "turns": 0,
               "days": 0
             },
-            "schema_version": 5,
-            "engine_version": "2.38.0",
+            "schema_version": 6,
+            "engine_version": "3.2.0",
             "ruleset": {
               "hp_reroll_at_first_level": false,
               "max_hp_at_first_level": false,
@@ -11501,8 +11506,8 @@
           "turns": 0,
           "days": 0
         },
-        "schema_version": 5,
-        "engine_version": "2.38.0",
+        "schema_version": 6,
+        "engine_version": "3.2.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -11567,8 +11572,8 @@
           "turns": 0,
           "days": 0
         },
-        "schema_version": 5,
-        "engine_version": "2.38.0",
+        "schema_version": 6,
+        "engine_version": "3.2.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -11732,6 +11737,22 @@
           },
           {
             "command_type": "enrol_recruit",
+            "kind": "play"
+          },
+          {
+            "command_type": "end_expedition",
+            "kind": "play"
+          },
+          {
+            "command_type": "leave_adventure",
+            "kind": "play"
+          },
+          {
+            "command_type": "rejoin",
+            "kind": "play"
+          },
+          {
+            "command_type": "set_out",
             "kind": "play"
           }
         ]
@@ -12141,6 +12162,7 @@
           }
         ],
         "companions": [],
+        "away": [],
         "marching_order": [
           "character-0001"
         ],
@@ -12204,6 +12226,7 @@
             "can_be_interrupted": true
           }
         ],
+        "travel": null,
         "daytime": true,
         "mode": "exploring",
         "explored": [
@@ -12311,6 +12334,8 @@
             "description": ""
           }
         ],
+        "expedition_open": true,
+        "party_fallen": false,
         "can_travel_to_town": false,
         "door_targets": [],
         "features_here": [],
@@ -12556,6 +12581,7 @@
           ],
           "columns": null
         },
+        "away": [],
         "adventure": {
           "name": "The Barrow of the Forgotten King",
           "description": "A plundered barrow outside town, and the idol the temple wants back.",
@@ -13178,6 +13204,7 @@
               ],
               "completion": "all",
               "concludes_adventure": true,
+              "wins_on": "completion",
               "narrative": {
                 "refusal": "",
                 "success": "",
@@ -13575,125 +13602,237 @@
       "status": 200,
       "response": {
         "kind": "save",
-        "schema_version": 5,
-        "engine_version": "2.38.0",
+        "schema_version": 6,
+        "engine_version": "3.2.0",
         "payload": {
-          "master_seed": 4127730658136791,
-          "ruleset": {
-            "hp_reroll_at_first_level": false,
-            "max_hp_at_first_level": false,
-            "ability_score_method": "3d6",
-            "encumbrance": "basic",
-            "variable_weapon_damage": true,
-            "individual_initiative": false,
-            "thac0_arithmetic": false,
-            "weapon_reload": false,
-            "hd5_counts_as_magical": false,
-            "magic_item_death_save": true,
-            "xp_award_timing": "on_return",
-            "deprivation_penalties": false,
-            "aoe_friendly_fire": true,
-            "formation_width_limit": true,
-            "failed_trap_removal_springs": true,
-            "back_stab_engaged_foe": true,
-            "back_stab_needs_both_skills": true,
-            "combat_mode": "abstract",
-            "tactical_side_turns": "phases",
-            "readying_takes_action": true,
-            "retainer_xp_pct": 50,
-            "retainer_peril_checks": true,
-            "companion_control": "referee",
-            "referee": "present",
-            "retainer_adventure_checks": true,
-            "forced_doors_stay_unstuck": false
-          },
-          "party": {
-            "members": [
-              {
-                "id": "character-0001",
-                "name": "Aldric",
-                "class_id": "fighter",
-                "custom_class": null,
-                "race": "human",
-                "level": 1,
-                "xp": 0,
-                "scores": {
-                  "str": 9,
-                  "int": 9,
-                  "wis": 12,
-                  "dex": 15,
-                  "con": 12,
-                  "cha": 5
-                },
-                "alignment": "lawful",
-                "extra_languages": [],
-                "max_hp": 8,
-                "current_hp": 8,
-                "nonregen_damage": 0,
-                "inventory": {
-                  "items": [],
-                  "purse": {
-                    "pp": 0,
-                    "gp": 80,
-                    "ep": 0,
-                    "sp": 0,
-                    "cp": 0
+          "party_state": {
+            "party": {
+              "members": [
+                {
+                  "id": "character-0001",
+                  "name": "Aldric",
+                  "class_id": "fighter",
+                  "custom_class": null,
+                  "race": "human",
+                  "level": 1,
+                  "xp": 0,
+                  "scores": {
+                    "str": 9,
+                    "int": 9,
+                    "wis": 12,
+                    "dex": 15,
+                    "con": 12,
+                    "cha": 5
                   },
-                  "valuables": [],
-                  "worn_armour": {
-                    "instance_type": "item",
-                    "template": {
-                      "item_type": "armour",
-                      "id": "leather",
-                      "name": "Leather",
-                      "display_name": "suit of leather armour",
-                      "display_name_plural": "suits of leather armour",
-                      "cost_gp": 20,
-                      "weight_coins": 200,
-                      "ac": 7,
-                      "ac_ascending": 12,
-                      "ac_bonus": null,
-                      "category": "light",
-                      "overrides_applied": [
-                        "display_name",
-                        "display_name_plural"
-                      ]
+                  "alignment": "lawful",
+                  "extra_languages": [],
+                  "max_hp": 8,
+                  "current_hp": 8,
+                  "nonregen_damage": 0,
+                  "inventory": {
+                    "items": [],
+                    "purse": {
+                      "pp": 0,
+                      "gp": 80,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
                     },
-                    "quantity": 1
-                  },
-                  "shield": null,
-                  "wielded": [
-                    {
+                    "valuables": [],
+                    "worn_armour": {
                       "instance_type": "item",
                       "template": {
-                        "item_type": "weapon",
-                        "id": "sword",
-                        "name": "Sword",
-                        "display_name": "sword",
-                        "display_name_plural": "swords",
-                        "cost_gp": 10,
-                        "weight_coins": 60,
-                        "damage": "1d8",
-                        "qualities": [
-                          "melee"
-                        ],
-                        "missile_ranges": null,
-                        "material": "standard",
-                        "overrides_applied": []
+                        "item_type": "armour",
+                        "id": "leather",
+                        "name": "Leather",
+                        "display_name": "suit of leather armour",
+                        "display_name_plural": "suits of leather armour",
+                        "cost_gp": 20,
+                        "weight_coins": 200,
+                        "ac": 7,
+                        "ac_ascending": 12,
+                        "ac_bonus": null,
+                        "category": "light",
+                        "overrides_applied": [
+                          "display_name",
+                          "display_name_plural"
+                        ]
                       },
                       "quantity": 1
-                    }
+                    },
+                    "shield": null,
+                    "wielded": [
+                      {
+                        "instance_type": "item",
+                        "template": {
+                          "item_type": "weapon",
+                          "id": "sword",
+                          "name": "Sword",
+                          "display_name": "sword",
+                          "display_name_plural": "swords",
+                          "cost_gp": 10,
+                          "weight_coins": 60,
+                          "damage": "1d8",
+                          "qualities": [
+                            "melee"
+                          ],
+                          "missile_ranges": null,
+                          "material": "standard",
+                          "overrides_applied": []
+                        },
+                        "quantity": 1
+                      }
+                    ],
+                    "rings": []
+                  },
+                  "carrying_treasure": false,
+                  "conditions": [],
+                  "stat_modifiers": [],
+                  "spell_book": [],
+                  "memorized_spells": []
+                }
+              ],
+              "columns": null
+            },
+            "clock": {
+              "rounds": 120
+            },
+            "start_hour": 8,
+            "allocator": {
+              "counters": {
+                "character": 1
+              }
+            },
+            "ledger": {
+              "effects": []
+            },
+            "player_effect_ids": {},
+            "death_records": {},
+            "deprivation": {},
+            "reputation": {},
+            "turns_since_rest": 0,
+            "sleep_count": 0,
+            "last_prepared_sleep": {},
+            "provisions_day": 0,
+            "expedition": {
+              "members": [
+                "character-0001"
+              ],
+              "treasure_snapshot_cp": 8000,
+              "treasure_baselines_cp": {
+                "character-0001": 8000
+              },
+              "wages_cp": 0,
+              "defeated_monsters": []
+            },
+            "fallen": [],
+            "needed": {}
+          },
+          "setting_state": {
+            "towns": {
+              "the-barrow-of-the-forgotten-king": {
+                "applicants": [],
+                "ill_will": false,
+                "departed_candidates": [],
+                "recruit": null
+              }
+            }
+          },
+          "adventure_state": {
+            "key": "the-barrow-of-the-forgotten-king",
+            "opened_round": 0,
+            "left_round": null,
+            "concluded_by": null,
+            "concluded_round": null,
+            "won_round": null,
+            "dungeon": {
+              "location": {
+                "kind": "dungeon",
+                "dungeon_id": "barrow",
+                "level_number": 1,
+                "position": [
+                  1,
+                  0
+                ],
+                "facing": "east"
+              },
+              "explored": {
+                "barrow:1": [
+                  [
+                    0,
+                    0
                   ],
-                  "rings": []
-                },
-                "carrying_treasure": false,
-                "conditions": [],
-                "stat_modifiers": [],
-                "spell_book": [],
-                "memorized_spells": []
+                  [
+                    1,
+                    0
+                  ]
+                ]
+              },
+              "seen": {},
+              "doors": {},
+              "sprung_traps": [],
+              "removed_traps": [],
+              "found_traps": [],
+              "trap_doors": {},
+              "unnoticed_traps": [],
+              "reset_traps": [],
+              "trap_beliefs": {},
+              "found_tricks": [],
+              "found_caches": [],
+              "found_transitions": [],
+              "emptied_caches": [],
+              "piles": {},
+              "generated_caches": {},
+              "generated_treasure_areas": [],
+              "generated_lair_hoards": [],
+              "resolved_encounters": [],
+              "keyed_groups": {},
+              "entry_checked_area": null,
+              "entry_found_away": null,
+              "listen_attempts": {},
+              "search_attempts": {},
+              "inspect_attempts": {},
+              "removal_attempts": {},
+              "lock_failures": {}
+            },
+            "monsters": {},
+            "npcs": {},
+            "flags": {},
+            "flag_rounds": {},
+            "fired_triggers": [],
+            "quests": {
+              "the-idol": {
+                "status": "active",
+                "objectives": {
+                  "recover-idol": {
+                    "revealed": true,
+                    "complete": false
+                  },
+                  "return-home": {
+                    "revealed": true,
+                    "complete": false
+                  }
+                }
+              }
+            },
+            "journal": [
+              {
+                "text": "The temple wants the Jade Idol off the barrow king's altar and back on its own.",
+                "rounds": 120,
+                "speaker": "the temple almoner"
               }
             ],
-            "columns": null
+            "joined_characters": {},
+            "alerted_areas": [],
+            "heard_areas": [],
+            "odometer_thirds": 30,
+            "wandering_counter": 0,
+            "noise_since_check": false,
+            "parked_effects": [],
+            "parked_player_effect_ids": {},
+            "listener_state": {
+              "osrlib.interpreter": {}
+            }
           },
           "adventure": {
             "name": "The Barrow of the Forgotten King",
@@ -14317,6 +14456,7 @@
                 ],
                 "completion": "all",
                 "concludes_adventure": true,
+                "wins_on": "completion",
                 "narrative": {
                   "refusal": "",
                   "success": "",
@@ -14335,172 +14475,329 @@
             "dawn_hour": 6,
             "dusk_hour": 18
           },
-          "mode": "exploring",
-          "clock_rounds": 120,
-          "allocator": {
-            "counters": {
-              "character": 1
-            }
-          },
-          "ledger": {
-            "effects": []
-          },
-          "player_effect_ids": {},
-          "dungeon_state": {
-            "location": {
-              "kind": "dungeon",
-              "dungeon_id": "barrow",
-              "level_number": 1,
-              "position": [
-                1,
-                0
-              ],
-              "facing": "east"
+          "run": {
+            "master_seed": 4127730658136791,
+            "ruleset": {
+              "hp_reroll_at_first_level": false,
+              "max_hp_at_first_level": false,
+              "ability_score_method": "3d6",
+              "encumbrance": "basic",
+              "variable_weapon_damage": true,
+              "individual_initiative": false,
+              "thac0_arithmetic": false,
+              "weapon_reload": false,
+              "hd5_counts_as_magical": false,
+              "magic_item_death_save": true,
+              "xp_award_timing": "on_return",
+              "deprivation_penalties": false,
+              "aoe_friendly_fire": true,
+              "formation_width_limit": true,
+              "failed_trap_removal_springs": true,
+              "back_stab_engaged_foe": true,
+              "back_stab_needs_both_skills": true,
+              "combat_mode": "abstract",
+              "tactical_side_turns": "phases",
+              "readying_takes_action": true,
+              "retainer_xp_pct": 50,
+              "retainer_peril_checks": true,
+              "companion_control": "referee",
+              "referee": "present",
+              "retainer_adventure_checks": true,
+              "forced_doors_stay_unstuck": false
             },
-            "explored": {
-              "barrow:1": [
-                [
-                  0,
-                  0
-                ],
-                [
-                  1,
-                  0
-                ]
-              ]
-            },
-            "seen": {},
-            "doors": {},
-            "sprung_traps": [],
-            "removed_traps": [],
-            "found_traps": [],
-            "trap_doors": {},
-            "unnoticed_traps": [],
-            "reset_traps": [],
-            "trap_beliefs": {},
-            "found_tricks": [],
-            "found_caches": [],
-            "found_transitions": [],
-            "emptied_caches": [],
-            "piles": {},
-            "generated_caches": {},
-            "generated_treasure_areas": [],
-            "generated_lair_hoards": [],
-            "resolved_encounters": [],
-            "keyed_groups": {},
-            "entry_checked_area": null,
-            "entry_found_away": null,
-            "listen_attempts": {},
-            "search_attempts": {},
-            "inspect_attempts": {},
-            "removal_attempts": {},
-            "lock_failures": {}
-          },
-          "monsters": [],
-          "npcs": [],
-          "flags": {},
-          "flag_rounds": {},
-          "fired_triggers": [],
-          "journal": [
-            {
-              "text": "The temple wants the Jade Idol off the barrow king's altar and back on its own.",
-              "rounds": 120,
-              "speaker": "the temple almoner"
-            }
-          ],
-          "quests": {
-            "the-idol": {
-              "status": "active",
-              "objectives": {
-                "recover-idol": {
-                  "revealed": true,
-                  "complete": false
-                },
-                "return-home": {
-                  "revealed": true,
-                  "complete": false
-                }
+            "mode": "exploring",
+            "encounter": null,
+            "battle": null,
+            "rng_streams": {
+              "effects": {
+                "state": 147623425399663528788509090899898280633,
+                "inc": 12319089799272244131355521236223853385
               }
-            }
-          },
-          "listener_state": {
-            "osrlib.interpreter": {}
-          },
-          "death_records": {},
-          "defeated_monsters": [],
-          "deprivation": {},
-          "treasure_snapshot_cp": 8000,
-          "exploration": {
-            "odometer_thirds": 30,
-            "turns_since_rest": 0,
-            "wandering_counter": 0,
-            "noise_since_check": false,
-            "sleep_count": 0,
-            "last_prepared_sleep": {},
-            "alerted_areas": [],
-            "heard_areas": [],
-            "provisions_day": 0
-          },
-          "encounter": null,
-          "battle": null,
-          "rng_streams": {
-            "effects": {
-              "state": 147623425399663528788509090899898280633,
-              "inc": 12319089799272244131355521236223853385
-            }
-          },
-          "command_log": [
-            {
-              "command_type": "enter_dungeon",
-              "source": null,
-              "dungeon_id": "barrow"
             },
-            {
-              "command_type": "activate_quest",
-              "source": "quest:the-idol",
-              "quest_id": "the-idol"
+            "command_log": [
+              {
+                "command_type": "enter_dungeon",
+                "source": null,
+                "dungeon_id": "barrow"
+              },
+              {
+                "command_type": "activate_quest",
+                "source": "quest:the-idol",
+                "quest_id": "the-idol"
+              },
+              {
+                "command_type": "move_party",
+                "source": null,
+                "direction": "east"
+              }
+            ],
+            "opening": {
+              "party_state": {
+                "party": {
+                  "members": [
+                    {
+                      "id": "character-0001",
+                      "name": "Aldric",
+                      "class_id": "fighter",
+                      "custom_class": null,
+                      "race": "human",
+                      "level": 1,
+                      "xp": 0,
+                      "scores": {
+                        "str": 9,
+                        "int": 9,
+                        "wis": 12,
+                        "dex": 15,
+                        "con": 12,
+                        "cha": 5
+                      },
+                      "alignment": "lawful",
+                      "extra_languages": [],
+                      "max_hp": 8,
+                      "current_hp": 8,
+                      "nonregen_damage": 0,
+                      "inventory": {
+                        "items": [],
+                        "purse": {
+                          "pp": 0,
+                          "gp": 80,
+                          "ep": 0,
+                          "sp": 0,
+                          "cp": 0
+                        },
+                        "valuables": [],
+                        "worn_armour": {
+                          "instance_type": "item",
+                          "template": {
+                            "item_type": "armour",
+                            "id": "leather",
+                            "name": "Leather",
+                            "display_name": "suit of leather armour",
+                            "display_name_plural": "suits of leather armour",
+                            "cost_gp": 20,
+                            "weight_coins": 200,
+                            "ac": 7,
+                            "ac_ascending": 12,
+                            "ac_bonus": null,
+                            "category": "light",
+                            "overrides_applied": [
+                              "display_name",
+                              "display_name_plural"
+                            ]
+                          },
+                          "quantity": 1
+                        },
+                        "shield": null,
+                        "wielded": [
+                          {
+                            "instance_type": "item",
+                            "template": {
+                              "item_type": "weapon",
+                              "id": "sword",
+                              "name": "Sword",
+                              "display_name": "sword",
+                              "display_name_plural": "swords",
+                              "cost_gp": 10,
+                              "weight_coins": 60,
+                              "damage": "1d8",
+                              "qualities": [
+                                "melee"
+                              ],
+                              "missile_ranges": null,
+                              "material": "standard",
+                              "overrides_applied": []
+                            },
+                            "quantity": 1
+                          }
+                        ],
+                        "rings": []
+                      },
+                      "carrying_treasure": false,
+                      "conditions": [],
+                      "stat_modifiers": [],
+                      "spell_book": [],
+                      "memorized_spells": []
+                    }
+                  ],
+                  "columns": null
+                },
+                "clock": {
+                  "rounds": 0
+                },
+                "start_hour": 8,
+                "allocator": {
+                  "counters": {
+                    "character": 1
+                  }
+                },
+                "ledger": {
+                  "effects": []
+                },
+                "player_effect_ids": {},
+                "death_records": {},
+                "deprivation": {},
+                "reputation": {},
+                "turns_since_rest": 0,
+                "sleep_count": 0,
+                "last_prepared_sleep": {},
+                "provisions_day": 0,
+                "expedition": null,
+                "fallen": [],
+                "needed": {}
+              },
+              "setting_state": {
+                "towns": {
+                  "the-barrow-of-the-forgotten-king": {
+                    "applicants": [],
+                    "ill_will": false,
+                    "departed_candidates": [],
+                    "recruit": null
+                  }
+                }
+              },
+              "adventure_state": {
+                "key": "the-barrow-of-the-forgotten-king",
+                "opened_round": 0,
+                "left_round": null,
+                "concluded_by": null,
+                "concluded_round": null,
+                "won_round": null,
+                "dungeon": {
+                  "location": {
+                    "kind": "town",
+                    "dungeon_id": null,
+                    "level_number": null,
+                    "position": null,
+                    "facing": null
+                  },
+                  "explored": {},
+                  "seen": {},
+                  "doors": {},
+                  "sprung_traps": [],
+                  "removed_traps": [],
+                  "found_traps": [],
+                  "trap_doors": {},
+                  "unnoticed_traps": [],
+                  "reset_traps": [],
+                  "trap_beliefs": {},
+                  "found_tricks": [],
+                  "found_caches": [],
+                  "found_transitions": [],
+                  "emptied_caches": [],
+                  "piles": {},
+                  "generated_caches": {},
+                  "generated_treasure_areas": [],
+                  "generated_lair_hoards": [],
+                  "resolved_encounters": [],
+                  "keyed_groups": {},
+                  "entry_checked_area": null,
+                  "entry_found_away": null,
+                  "listen_attempts": {},
+                  "search_attempts": {},
+                  "inspect_attempts": {},
+                  "removal_attempts": {},
+                  "lock_failures": {}
+                },
+                "monsters": {},
+                "npcs": {},
+                "flags": {},
+                "flag_rounds": {},
+                "fired_triggers": [],
+                "quests": {
+                  "the-idol": {
+                    "status": "inactive",
+                    "objectives": {
+                      "recover-idol": {
+                        "revealed": true,
+                        "complete": false
+                      },
+                      "return-home": {
+                        "revealed": true,
+                        "complete": false
+                      }
+                    }
+                  }
+                },
+                "journal": [],
+                "joined_characters": {},
+                "alerted_areas": [],
+                "heard_areas": [],
+                "odometer_thirds": 0,
+                "wandering_counter": 0,
+                "noise_since_check": false,
+                "parked_effects": [],
+                "parked_player_effect_ids": {},
+                "listener_state": {}
+              },
+              "key": "the-barrow-of-the-forgotten-king",
+              "seed": 4127730658136791,
+              "ruleset": {
+                "hp_reroll_at_first_level": false,
+                "max_hp_at_first_level": false,
+                "ability_score_method": "3d6",
+                "encumbrance": "basic",
+                "variable_weapon_damage": true,
+                "individual_initiative": false,
+                "thac0_arithmetic": false,
+                "weapon_reload": false,
+                "hd5_counts_as_magical": false,
+                "magic_item_death_save": true,
+                "xp_award_timing": "on_return",
+                "deprivation_penalties": false,
+                "aoe_friendly_fire": true,
+                "formation_width_limit": true,
+                "failed_trap_removal_springs": true,
+                "back_stab_engaged_foe": true,
+                "back_stab_needs_both_skills": true,
+                "combat_mode": "abstract",
+                "tactical_side_turns": "phases",
+                "readying_takes_action": true,
+                "retainer_xp_pct": 50,
+                "retainer_peril_checks": true,
+                "companion_control": "referee",
+                "referee": "present",
+                "retainer_adventure_checks": true,
+                "forced_doors_stay_unstuck": false
+              },
+              "adventure_digest": "fd13c31da8ada6b671f6e8df833e4bb7157bc60392b1118ea83633d4a5ab2462",
+              "engine_version": "3.2.0"
             },
-            {
-              "command_type": "move_party",
-              "source": null,
-              "direction": "east"
-            }
-          ],
-          "player_handle_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
-          "event_log": [
-            {
-              "code": "exploration.location.entered",
-              "visibility": "player",
-              "event_type": "location_entered",
-              "location_kind": "dungeon",
-              "location_id": "barrow",
-              "display_name": "The Barrow",
-              "area_name": "",
-              "level_number": 1,
-              "dungeon_id": null,
-              "narrative": null,
-              "via": "entrance",
-              "transition_ref": null
-            },
-            {
-              "code": "session.quest.activated",
-              "visibility": "player",
-              "event_type": "quest_activated",
-              "quest_id": "the-idol",
-              "name": "The Jade Idol",
-              "narrative": "The temple wants the Jade Idol off the barrow king's altar and back on its own.",
-              "speaker": "the temple almoner"
-            },
-            {
-              "code": "exploration.party.moved",
-              "visibility": "player",
-              "event_type": "party_moved",
-              "x": 1,
-              "y": 0,
-              "facing": "east",
-              "narrative": null
-            }
-          ]
+            "player_handle_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "event_log": [
+              {
+                "code": "exploration.location.entered",
+                "visibility": "player",
+                "event_type": "location_entered",
+                "location_kind": "dungeon",
+                "location_id": "barrow",
+                "display_name": "The Barrow",
+                "area_name": "",
+                "level_number": 1,
+                "dungeon_id": null,
+                "narrative": null,
+                "via": "entrance",
+                "transition_ref": null
+              },
+              {
+                "code": "session.quest.activated",
+                "visibility": "player",
+                "event_type": "quest_activated",
+                "quest_id": "the-idol",
+                "name": "The Jade Idol",
+                "narrative": "The temple wants the Jade Idol off the barrow king's altar and back on its own.",
+                "speaker": "the temple almoner"
+              },
+              {
+                "code": "exploration.party.moved",
+                "visibility": "player",
+                "event_type": "party_moved",
+                "x": 1,
+                "y": 0,
+                "facing": "east",
+                "narrative": null
+              }
+            ]
+          }
         }
       }
     }
@@ -14520,125 +14817,237 @@
       "path": "/v1/saves/import",
       "body": {
         "kind": "save",
-        "schema_version": 5,
-        "engine_version": "2.38.0",
+        "schema_version": 6,
+        "engine_version": "3.2.0",
         "payload": {
-          "master_seed": 4127730658136791,
-          "ruleset": {
-            "hp_reroll_at_first_level": false,
-            "max_hp_at_first_level": false,
-            "ability_score_method": "3d6",
-            "encumbrance": "basic",
-            "variable_weapon_damage": true,
-            "individual_initiative": false,
-            "thac0_arithmetic": false,
-            "weapon_reload": false,
-            "hd5_counts_as_magical": false,
-            "magic_item_death_save": true,
-            "xp_award_timing": "on_return",
-            "deprivation_penalties": false,
-            "aoe_friendly_fire": true,
-            "formation_width_limit": true,
-            "failed_trap_removal_springs": true,
-            "back_stab_engaged_foe": true,
-            "back_stab_needs_both_skills": true,
-            "combat_mode": "abstract",
-            "tactical_side_turns": "phases",
-            "readying_takes_action": true,
-            "retainer_xp_pct": 50,
-            "retainer_peril_checks": true,
-            "companion_control": "referee",
-            "referee": "present",
-            "retainer_adventure_checks": true,
-            "forced_doors_stay_unstuck": false
-          },
-          "party": {
-            "members": [
-              {
-                "id": "character-0001",
-                "name": "Aldric",
-                "class_id": "fighter",
-                "custom_class": null,
-                "race": "human",
-                "level": 1,
-                "xp": 0,
-                "scores": {
-                  "str": 9,
-                  "int": 9,
-                  "wis": 12,
-                  "dex": 15,
-                  "con": 12,
-                  "cha": 5
-                },
-                "alignment": "lawful",
-                "extra_languages": [],
-                "max_hp": 8,
-                "current_hp": 8,
-                "nonregen_damage": 0,
-                "inventory": {
-                  "items": [],
-                  "purse": {
-                    "pp": 0,
-                    "gp": 80,
-                    "ep": 0,
-                    "sp": 0,
-                    "cp": 0
+          "party_state": {
+            "party": {
+              "members": [
+                {
+                  "id": "character-0001",
+                  "name": "Aldric",
+                  "class_id": "fighter",
+                  "custom_class": null,
+                  "race": "human",
+                  "level": 1,
+                  "xp": 0,
+                  "scores": {
+                    "str": 9,
+                    "int": 9,
+                    "wis": 12,
+                    "dex": 15,
+                    "con": 12,
+                    "cha": 5
                   },
-                  "valuables": [],
-                  "worn_armour": {
-                    "instance_type": "item",
-                    "template": {
-                      "item_type": "armour",
-                      "id": "leather",
-                      "name": "Leather",
-                      "display_name": "suit of leather armour",
-                      "display_name_plural": "suits of leather armour",
-                      "cost_gp": 20,
-                      "weight_coins": 200,
-                      "ac": 7,
-                      "ac_ascending": 12,
-                      "ac_bonus": null,
-                      "category": "light",
-                      "overrides_applied": [
-                        "display_name",
-                        "display_name_plural"
-                      ]
+                  "alignment": "lawful",
+                  "extra_languages": [],
+                  "max_hp": 8,
+                  "current_hp": 8,
+                  "nonregen_damage": 0,
+                  "inventory": {
+                    "items": [],
+                    "purse": {
+                      "pp": 0,
+                      "gp": 80,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
                     },
-                    "quantity": 1
-                  },
-                  "shield": null,
-                  "wielded": [
-                    {
+                    "valuables": [],
+                    "worn_armour": {
                       "instance_type": "item",
                       "template": {
-                        "item_type": "weapon",
-                        "id": "sword",
-                        "name": "Sword",
-                        "display_name": "sword",
-                        "display_name_plural": "swords",
-                        "cost_gp": 10,
-                        "weight_coins": 60,
-                        "damage": "1d8",
-                        "qualities": [
-                          "melee"
-                        ],
-                        "missile_ranges": null,
-                        "material": "standard",
-                        "overrides_applied": []
+                        "item_type": "armour",
+                        "id": "leather",
+                        "name": "Leather",
+                        "display_name": "suit of leather armour",
+                        "display_name_plural": "suits of leather armour",
+                        "cost_gp": 20,
+                        "weight_coins": 200,
+                        "ac": 7,
+                        "ac_ascending": 12,
+                        "ac_bonus": null,
+                        "category": "light",
+                        "overrides_applied": [
+                          "display_name",
+                          "display_name_plural"
+                        ]
                       },
                       "quantity": 1
-                    }
+                    },
+                    "shield": null,
+                    "wielded": [
+                      {
+                        "instance_type": "item",
+                        "template": {
+                          "item_type": "weapon",
+                          "id": "sword",
+                          "name": "Sword",
+                          "display_name": "sword",
+                          "display_name_plural": "swords",
+                          "cost_gp": 10,
+                          "weight_coins": 60,
+                          "damage": "1d8",
+                          "qualities": [
+                            "melee"
+                          ],
+                          "missile_ranges": null,
+                          "material": "standard",
+                          "overrides_applied": []
+                        },
+                        "quantity": 1
+                      }
+                    ],
+                    "rings": []
+                  },
+                  "carrying_treasure": false,
+                  "conditions": [],
+                  "stat_modifiers": [],
+                  "spell_book": [],
+                  "memorized_spells": []
+                }
+              ],
+              "columns": null
+            },
+            "clock": {
+              "rounds": 120
+            },
+            "start_hour": 8,
+            "allocator": {
+              "counters": {
+                "character": 1
+              }
+            },
+            "ledger": {
+              "effects": []
+            },
+            "player_effect_ids": {},
+            "death_records": {},
+            "deprivation": {},
+            "reputation": {},
+            "turns_since_rest": 0,
+            "sleep_count": 0,
+            "last_prepared_sleep": {},
+            "provisions_day": 0,
+            "expedition": {
+              "members": [
+                "character-0001"
+              ],
+              "treasure_snapshot_cp": 8000,
+              "treasure_baselines_cp": {
+                "character-0001": 8000
+              },
+              "wages_cp": 0,
+              "defeated_monsters": []
+            },
+            "fallen": [],
+            "needed": {}
+          },
+          "setting_state": {
+            "towns": {
+              "the-barrow-of-the-forgotten-king": {
+                "applicants": [],
+                "ill_will": false,
+                "departed_candidates": [],
+                "recruit": null
+              }
+            }
+          },
+          "adventure_state": {
+            "key": "the-barrow-of-the-forgotten-king",
+            "opened_round": 0,
+            "left_round": null,
+            "concluded_by": null,
+            "concluded_round": null,
+            "won_round": null,
+            "dungeon": {
+              "location": {
+                "kind": "dungeon",
+                "dungeon_id": "barrow",
+                "level_number": 1,
+                "position": [
+                  1,
+                  0
+                ],
+                "facing": "east"
+              },
+              "explored": {
+                "barrow:1": [
+                  [
+                    0,
+                    0
                   ],
-                  "rings": []
-                },
-                "carrying_treasure": false,
-                "conditions": [],
-                "stat_modifiers": [],
-                "spell_book": [],
-                "memorized_spells": []
+                  [
+                    1,
+                    0
+                  ]
+                ]
+              },
+              "seen": {},
+              "doors": {},
+              "sprung_traps": [],
+              "removed_traps": [],
+              "found_traps": [],
+              "trap_doors": {},
+              "unnoticed_traps": [],
+              "reset_traps": [],
+              "trap_beliefs": {},
+              "found_tricks": [],
+              "found_caches": [],
+              "found_transitions": [],
+              "emptied_caches": [],
+              "piles": {},
+              "generated_caches": {},
+              "generated_treasure_areas": [],
+              "generated_lair_hoards": [],
+              "resolved_encounters": [],
+              "keyed_groups": {},
+              "entry_checked_area": null,
+              "entry_found_away": null,
+              "listen_attempts": {},
+              "search_attempts": {},
+              "inspect_attempts": {},
+              "removal_attempts": {},
+              "lock_failures": {}
+            },
+            "monsters": {},
+            "npcs": {},
+            "flags": {},
+            "flag_rounds": {},
+            "fired_triggers": [],
+            "quests": {
+              "the-idol": {
+                "status": "active",
+                "objectives": {
+                  "recover-idol": {
+                    "revealed": true,
+                    "complete": false
+                  },
+                  "return-home": {
+                    "revealed": true,
+                    "complete": false
+                  }
+                }
+              }
+            },
+            "journal": [
+              {
+                "text": "The temple wants the Jade Idol off the barrow king's altar and back on its own.",
+                "rounds": 120,
+                "speaker": "the temple almoner"
               }
             ],
-            "columns": null
+            "joined_characters": {},
+            "alerted_areas": [],
+            "heard_areas": [],
+            "odometer_thirds": 30,
+            "wandering_counter": 0,
+            "noise_since_check": false,
+            "parked_effects": [],
+            "parked_player_effect_ids": {},
+            "listener_state": {
+              "osrlib.interpreter": {}
+            }
           },
           "adventure": {
             "name": "The Barrow of the Forgotten King",
@@ -15262,6 +15671,7 @@
                 ],
                 "completion": "all",
                 "concludes_adventure": true,
+                "wins_on": "completion",
                 "narrative": {
                   "refusal": "",
                   "success": "",
@@ -15280,172 +15690,329 @@
             "dawn_hour": 6,
             "dusk_hour": 18
           },
-          "mode": "exploring",
-          "clock_rounds": 120,
-          "allocator": {
-            "counters": {
-              "character": 1
-            }
-          },
-          "ledger": {
-            "effects": []
-          },
-          "player_effect_ids": {},
-          "dungeon_state": {
-            "location": {
-              "kind": "dungeon",
-              "dungeon_id": "barrow",
-              "level_number": 1,
-              "position": [
-                1,
-                0
-              ],
-              "facing": "east"
+          "run": {
+            "master_seed": 4127730658136791,
+            "ruleset": {
+              "hp_reroll_at_first_level": false,
+              "max_hp_at_first_level": false,
+              "ability_score_method": "3d6",
+              "encumbrance": "basic",
+              "variable_weapon_damage": true,
+              "individual_initiative": false,
+              "thac0_arithmetic": false,
+              "weapon_reload": false,
+              "hd5_counts_as_magical": false,
+              "magic_item_death_save": true,
+              "xp_award_timing": "on_return",
+              "deprivation_penalties": false,
+              "aoe_friendly_fire": true,
+              "formation_width_limit": true,
+              "failed_trap_removal_springs": true,
+              "back_stab_engaged_foe": true,
+              "back_stab_needs_both_skills": true,
+              "combat_mode": "abstract",
+              "tactical_side_turns": "phases",
+              "readying_takes_action": true,
+              "retainer_xp_pct": 50,
+              "retainer_peril_checks": true,
+              "companion_control": "referee",
+              "referee": "present",
+              "retainer_adventure_checks": true,
+              "forced_doors_stay_unstuck": false
             },
-            "explored": {
-              "barrow:1": [
-                [
-                  0,
-                  0
-                ],
-                [
-                  1,
-                  0
-                ]
-              ]
-            },
-            "seen": {},
-            "doors": {},
-            "sprung_traps": [],
-            "removed_traps": [],
-            "found_traps": [],
-            "trap_doors": {},
-            "unnoticed_traps": [],
-            "reset_traps": [],
-            "trap_beliefs": {},
-            "found_tricks": [],
-            "found_caches": [],
-            "found_transitions": [],
-            "emptied_caches": [],
-            "piles": {},
-            "generated_caches": {},
-            "generated_treasure_areas": [],
-            "generated_lair_hoards": [],
-            "resolved_encounters": [],
-            "keyed_groups": {},
-            "entry_checked_area": null,
-            "entry_found_away": null,
-            "listen_attempts": {},
-            "search_attempts": {},
-            "inspect_attempts": {},
-            "removal_attempts": {},
-            "lock_failures": {}
-          },
-          "monsters": [],
-          "npcs": [],
-          "flags": {},
-          "flag_rounds": {},
-          "fired_triggers": [],
-          "journal": [
-            {
-              "text": "The temple wants the Jade Idol off the barrow king's altar and back on its own.",
-              "rounds": 120,
-              "speaker": "the temple almoner"
-            }
-          ],
-          "quests": {
-            "the-idol": {
-              "status": "active",
-              "objectives": {
-                "recover-idol": {
-                  "revealed": true,
-                  "complete": false
-                },
-                "return-home": {
-                  "revealed": true,
-                  "complete": false
-                }
+            "mode": "exploring",
+            "encounter": null,
+            "battle": null,
+            "rng_streams": {
+              "effects": {
+                "state": 147623425399663528788509090899898280633,
+                "inc": 12319089799272244131355521236223853385
               }
-            }
-          },
-          "listener_state": {
-            "osrlib.interpreter": {}
-          },
-          "death_records": {},
-          "defeated_monsters": [],
-          "deprivation": {},
-          "treasure_snapshot_cp": 8000,
-          "exploration": {
-            "odometer_thirds": 30,
-            "turns_since_rest": 0,
-            "wandering_counter": 0,
-            "noise_since_check": false,
-            "sleep_count": 0,
-            "last_prepared_sleep": {},
-            "alerted_areas": [],
-            "heard_areas": [],
-            "provisions_day": 0
-          },
-          "encounter": null,
-          "battle": null,
-          "rng_streams": {
-            "effects": {
-              "state": 147623425399663528788509090899898280633,
-              "inc": 12319089799272244131355521236223853385
-            }
-          },
-          "command_log": [
-            {
-              "command_type": "enter_dungeon",
-              "source": null,
-              "dungeon_id": "barrow"
             },
-            {
-              "command_type": "activate_quest",
-              "source": "quest:the-idol",
-              "quest_id": "the-idol"
+            "command_log": [
+              {
+                "command_type": "enter_dungeon",
+                "source": null,
+                "dungeon_id": "barrow"
+              },
+              {
+                "command_type": "activate_quest",
+                "source": "quest:the-idol",
+                "quest_id": "the-idol"
+              },
+              {
+                "command_type": "move_party",
+                "source": null,
+                "direction": "east"
+              }
+            ],
+            "opening": {
+              "party_state": {
+                "party": {
+                  "members": [
+                    {
+                      "id": "character-0001",
+                      "name": "Aldric",
+                      "class_id": "fighter",
+                      "custom_class": null,
+                      "race": "human",
+                      "level": 1,
+                      "xp": 0,
+                      "scores": {
+                        "str": 9,
+                        "int": 9,
+                        "wis": 12,
+                        "dex": 15,
+                        "con": 12,
+                        "cha": 5
+                      },
+                      "alignment": "lawful",
+                      "extra_languages": [],
+                      "max_hp": 8,
+                      "current_hp": 8,
+                      "nonregen_damage": 0,
+                      "inventory": {
+                        "items": [],
+                        "purse": {
+                          "pp": 0,
+                          "gp": 80,
+                          "ep": 0,
+                          "sp": 0,
+                          "cp": 0
+                        },
+                        "valuables": [],
+                        "worn_armour": {
+                          "instance_type": "item",
+                          "template": {
+                            "item_type": "armour",
+                            "id": "leather",
+                            "name": "Leather",
+                            "display_name": "suit of leather armour",
+                            "display_name_plural": "suits of leather armour",
+                            "cost_gp": 20,
+                            "weight_coins": 200,
+                            "ac": 7,
+                            "ac_ascending": 12,
+                            "ac_bonus": null,
+                            "category": "light",
+                            "overrides_applied": [
+                              "display_name",
+                              "display_name_plural"
+                            ]
+                          },
+                          "quantity": 1
+                        },
+                        "shield": null,
+                        "wielded": [
+                          {
+                            "instance_type": "item",
+                            "template": {
+                              "item_type": "weapon",
+                              "id": "sword",
+                              "name": "Sword",
+                              "display_name": "sword",
+                              "display_name_plural": "swords",
+                              "cost_gp": 10,
+                              "weight_coins": 60,
+                              "damage": "1d8",
+                              "qualities": [
+                                "melee"
+                              ],
+                              "missile_ranges": null,
+                              "material": "standard",
+                              "overrides_applied": []
+                            },
+                            "quantity": 1
+                          }
+                        ],
+                        "rings": []
+                      },
+                      "carrying_treasure": false,
+                      "conditions": [],
+                      "stat_modifiers": [],
+                      "spell_book": [],
+                      "memorized_spells": []
+                    }
+                  ],
+                  "columns": null
+                },
+                "clock": {
+                  "rounds": 0
+                },
+                "start_hour": 8,
+                "allocator": {
+                  "counters": {
+                    "character": 1
+                  }
+                },
+                "ledger": {
+                  "effects": []
+                },
+                "player_effect_ids": {},
+                "death_records": {},
+                "deprivation": {},
+                "reputation": {},
+                "turns_since_rest": 0,
+                "sleep_count": 0,
+                "last_prepared_sleep": {},
+                "provisions_day": 0,
+                "expedition": null,
+                "fallen": [],
+                "needed": {}
+              },
+              "setting_state": {
+                "towns": {
+                  "the-barrow-of-the-forgotten-king": {
+                    "applicants": [],
+                    "ill_will": false,
+                    "departed_candidates": [],
+                    "recruit": null
+                  }
+                }
+              },
+              "adventure_state": {
+                "key": "the-barrow-of-the-forgotten-king",
+                "opened_round": 0,
+                "left_round": null,
+                "concluded_by": null,
+                "concluded_round": null,
+                "won_round": null,
+                "dungeon": {
+                  "location": {
+                    "kind": "town",
+                    "dungeon_id": null,
+                    "level_number": null,
+                    "position": null,
+                    "facing": null
+                  },
+                  "explored": {},
+                  "seen": {},
+                  "doors": {},
+                  "sprung_traps": [],
+                  "removed_traps": [],
+                  "found_traps": [],
+                  "trap_doors": {},
+                  "unnoticed_traps": [],
+                  "reset_traps": [],
+                  "trap_beliefs": {},
+                  "found_tricks": [],
+                  "found_caches": [],
+                  "found_transitions": [],
+                  "emptied_caches": [],
+                  "piles": {},
+                  "generated_caches": {},
+                  "generated_treasure_areas": [],
+                  "generated_lair_hoards": [],
+                  "resolved_encounters": [],
+                  "keyed_groups": {},
+                  "entry_checked_area": null,
+                  "entry_found_away": null,
+                  "listen_attempts": {},
+                  "search_attempts": {},
+                  "inspect_attempts": {},
+                  "removal_attempts": {},
+                  "lock_failures": {}
+                },
+                "monsters": {},
+                "npcs": {},
+                "flags": {},
+                "flag_rounds": {},
+                "fired_triggers": [],
+                "quests": {
+                  "the-idol": {
+                    "status": "inactive",
+                    "objectives": {
+                      "recover-idol": {
+                        "revealed": true,
+                        "complete": false
+                      },
+                      "return-home": {
+                        "revealed": true,
+                        "complete": false
+                      }
+                    }
+                  }
+                },
+                "journal": [],
+                "joined_characters": {},
+                "alerted_areas": [],
+                "heard_areas": [],
+                "odometer_thirds": 0,
+                "wandering_counter": 0,
+                "noise_since_check": false,
+                "parked_effects": [],
+                "parked_player_effect_ids": {},
+                "listener_state": {}
+              },
+              "key": "the-barrow-of-the-forgotten-king",
+              "seed": 4127730658136791,
+              "ruleset": {
+                "hp_reroll_at_first_level": false,
+                "max_hp_at_first_level": false,
+                "ability_score_method": "3d6",
+                "encumbrance": "basic",
+                "variable_weapon_damage": true,
+                "individual_initiative": false,
+                "thac0_arithmetic": false,
+                "weapon_reload": false,
+                "hd5_counts_as_magical": false,
+                "magic_item_death_save": true,
+                "xp_award_timing": "on_return",
+                "deprivation_penalties": false,
+                "aoe_friendly_fire": true,
+                "formation_width_limit": true,
+                "failed_trap_removal_springs": true,
+                "back_stab_engaged_foe": true,
+                "back_stab_needs_both_skills": true,
+                "combat_mode": "abstract",
+                "tactical_side_turns": "phases",
+                "readying_takes_action": true,
+                "retainer_xp_pct": 50,
+                "retainer_peril_checks": true,
+                "companion_control": "referee",
+                "referee": "present",
+                "retainer_adventure_checks": true,
+                "forced_doors_stay_unstuck": false
+              },
+              "adventure_digest": "fd13c31da8ada6b671f6e8df833e4bb7157bc60392b1118ea83633d4a5ab2462",
+              "engine_version": "3.2.0"
             },
-            {
-              "command_type": "move_party",
-              "source": null,
-              "direction": "east"
-            }
-          ],
-          "player_handle_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
-          "event_log": [
-            {
-              "code": "exploration.location.entered",
-              "visibility": "player",
-              "event_type": "location_entered",
-              "location_kind": "dungeon",
-              "location_id": "barrow",
-              "display_name": "The Barrow",
-              "area_name": "",
-              "level_number": 1,
-              "dungeon_id": null,
-              "narrative": null,
-              "via": "entrance",
-              "transition_ref": null
-            },
-            {
-              "code": "session.quest.activated",
-              "visibility": "player",
-              "event_type": "quest_activated",
-              "quest_id": "the-idol",
-              "name": "The Jade Idol",
-              "narrative": "The temple wants the Jade Idol off the barrow king's altar and back on its own.",
-              "speaker": "the temple almoner"
-            },
-            {
-              "code": "exploration.party.moved",
-              "visibility": "player",
-              "event_type": "party_moved",
-              "x": 1,
-              "y": 0,
-              "facing": "east",
-              "narrative": null
-            }
-          ]
+            "player_handle_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "event_log": [
+              {
+                "code": "exploration.location.entered",
+                "visibility": "player",
+                "event_type": "location_entered",
+                "location_kind": "dungeon",
+                "location_id": "barrow",
+                "display_name": "The Barrow",
+                "area_name": "",
+                "level_number": 1,
+                "dungeon_id": null,
+                "narrative": null,
+                "via": "entrance",
+                "transition_ref": null
+              },
+              {
+                "code": "session.quest.activated",
+                "visibility": "player",
+                "event_type": "quest_activated",
+                "quest_id": "the-idol",
+                "name": "The Jade Idol",
+                "narrative": "The temple wants the Jade Idol off the barrow king's altar and back on its own.",
+                "speaker": "the temple almoner"
+              },
+              {
+                "code": "exploration.party.moved",
+                "visibility": "player",
+                "event_type": "party_moved",
+                "x": 1,
+                "y": 0,
+                "facing": "east",
+                "narrative": null
+              }
+            ]
+          }
         }
       },
       "status": 201,
@@ -15496,8 +16063,8 @@
           "turns": 2,
           "days": 0
         },
-        "schema_version": 5,
-        "engine_version": "2.38.0",
+        "schema_version": 6,
+        "engine_version": "3.2.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -15932,6 +16499,7 @@
             }
           ],
           "companions": [],
+          "away": [],
           "marching_order": [
             "character-0001"
           ],
@@ -15971,6 +16539,7 @@
           "hour": 8,
           "start_hour": 8,
           "rests": [],
+          "travel": null,
           "daytime": true,
           "mode": "battle",
           "explored": [
@@ -16128,6 +16697,8 @@
               "description": ""
             }
           ],
+          "expedition_open": true,
+          "party_fallen": false,
           "can_travel_to_town": false,
           "door_targets": [],
           "features_here": [],
@@ -16227,9 +16798,12 @@
             ],
             "stance": "hostile",
             "description": "",
+            "party_surprised": false,
+            "monsters_surprised": false,
             "in_battle": true,
             "battle_round": 1,
             "pursuit_gap_feet": null,
+            "flight_days": null,
             "declarers": [
               "character-0001"
             ],
@@ -18337,8 +18911,8 @@
       "path": "/v1/characters/import",
       "body": {
         "kind": "character",
-        "schema_version": 5,
-        "engine_version": "2.38.0",
+        "schema_version": 6,
+        "engine_version": "3.2.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -18454,8 +19028,8 @@
       "path": "/v1/characters/import",
       "body": {
         "kind": "adventure",
-        "schema_version": 5,
-        "engine_version": "2.38.0",
+        "schema_version": 6,
+        "engine_version": "3.2.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -18572,7 +19146,7 @@
       "body": {
         "kind": "character",
         "schema_version": 99,
-        "engine_version": "2.38.0",
+        "engine_version": "3.2.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -18662,7 +19236,7 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "document schema_version 99 is newer than the supported 5",
+        "detail": "document schema_version 99 is newer than the supported 6",
         "code": "version_unsupported",
         "request_id": "req_DfItkJ3xSwiWqTZs79Gfhg"
       }
@@ -19142,7 +19716,7 @@
       "body": {
         "kind": "adventure",
         "schema_version": 99,
-        "engine_version": "2.38.0",
+        "engine_version": "3.2.0",
         "payload": {}
       },
       "status": 409,
@@ -19150,7 +19724,7 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "document schema_version 99 is newer than the supported 5",
+        "detail": "document schema_version 99 is newer than the supported 6",
         "code": "version_unsupported",
         "request_id": "req_JuP1DU0_xKfpKQNHb3PARA"
       }
@@ -19438,8 +20012,8 @@
         "adventure_id": "builtin-barrow",
         "party_document": {
           "kind": "character",
-          "schema_version": 5,
-          "engine_version": "2.38.0",
+          "schema_version": 6,
+          "engine_version": "3.2.0",
           "payload": {
             "id": null,
             "name": "Aldric",
@@ -20008,125 +20582,237 @@
       "path": "/v1/saves/import",
       "body": {
         "kind": "save",
-        "schema_version": 5,
-        "engine_version": "2.38.0",
+        "schema_version": 6,
+        "engine_version": "3.2.0",
         "payload": {
-          "master_seed": 4127730658136791,
-          "ruleset": {
-            "hp_reroll_at_first_level": false,
-            "max_hp_at_first_level": false,
-            "ability_score_method": "3d6",
-            "encumbrance": "basic",
-            "variable_weapon_damage": true,
-            "individual_initiative": false,
-            "thac0_arithmetic": false,
-            "weapon_reload": false,
-            "hd5_counts_as_magical": false,
-            "magic_item_death_save": true,
-            "xp_award_timing": "on_return",
-            "deprivation_penalties": false,
-            "aoe_friendly_fire": true,
-            "formation_width_limit": true,
-            "failed_trap_removal_springs": true,
-            "back_stab_engaged_foe": true,
-            "back_stab_needs_both_skills": true,
-            "combat_mode": "abstract",
-            "tactical_side_turns": "phases",
-            "readying_takes_action": true,
-            "retainer_xp_pct": 50,
-            "retainer_peril_checks": true,
-            "companion_control": "referee",
-            "referee": "present",
-            "retainer_adventure_checks": true,
-            "forced_doors_stay_unstuck": false
-          },
-          "party": {
-            "members": [
-              {
-                "id": "character-0001",
-                "name": "Aldric",
-                "class_id": "fighter",
-                "custom_class": null,
-                "race": "human",
-                "level": 1,
-                "xp": 0,
-                "scores": {
-                  "str": 9,
-                  "int": 9,
-                  "wis": 12,
-                  "dex": 15,
-                  "con": 12,
-                  "cha": 5
-                },
-                "alignment": "lawful",
-                "extra_languages": [],
-                "max_hp": 8,
-                "current_hp": 8,
-                "nonregen_damage": 0,
-                "inventory": {
-                  "items": [],
-                  "purse": {
-                    "pp": 0,
-                    "gp": 80,
-                    "ep": 0,
-                    "sp": 0,
-                    "cp": 0
+          "party_state": {
+            "party": {
+              "members": [
+                {
+                  "id": "character-0001",
+                  "name": "Aldric",
+                  "class_id": "fighter",
+                  "custom_class": null,
+                  "race": "human",
+                  "level": 1,
+                  "xp": 0,
+                  "scores": {
+                    "str": 9,
+                    "int": 9,
+                    "wis": 12,
+                    "dex": 15,
+                    "con": 12,
+                    "cha": 5
                   },
-                  "valuables": [],
-                  "worn_armour": {
-                    "instance_type": "item",
-                    "template": {
-                      "item_type": "armour",
-                      "id": "leather",
-                      "name": "Leather",
-                      "display_name": "suit of leather armour",
-                      "display_name_plural": "suits of leather armour",
-                      "cost_gp": 20,
-                      "weight_coins": 200,
-                      "ac": 7,
-                      "ac_ascending": 12,
-                      "ac_bonus": null,
-                      "category": "light",
-                      "overrides_applied": [
-                        "display_name",
-                        "display_name_plural"
-                      ]
+                  "alignment": "lawful",
+                  "extra_languages": [],
+                  "max_hp": 8,
+                  "current_hp": 8,
+                  "nonregen_damage": 0,
+                  "inventory": {
+                    "items": [],
+                    "purse": {
+                      "pp": 0,
+                      "gp": 80,
+                      "ep": 0,
+                      "sp": 0,
+                      "cp": 0
                     },
-                    "quantity": 1
-                  },
-                  "shield": null,
-                  "wielded": [
-                    {
+                    "valuables": [],
+                    "worn_armour": {
                       "instance_type": "item",
                       "template": {
-                        "item_type": "weapon",
-                        "id": "sword",
-                        "name": "Sword",
-                        "display_name": "sword",
-                        "display_name_plural": "swords",
-                        "cost_gp": 10,
-                        "weight_coins": 60,
-                        "damage": "1d8",
-                        "qualities": [
-                          "melee"
-                        ],
-                        "missile_ranges": null,
-                        "material": "standard",
-                        "overrides_applied": []
+                        "item_type": "armour",
+                        "id": "leather",
+                        "name": "Leather",
+                        "display_name": "suit of leather armour",
+                        "display_name_plural": "suits of leather armour",
+                        "cost_gp": 20,
+                        "weight_coins": 200,
+                        "ac": 7,
+                        "ac_ascending": 12,
+                        "ac_bonus": null,
+                        "category": "light",
+                        "overrides_applied": [
+                          "display_name",
+                          "display_name_plural"
+                        ]
                       },
                       "quantity": 1
-                    }
+                    },
+                    "shield": null,
+                    "wielded": [
+                      {
+                        "instance_type": "item",
+                        "template": {
+                          "item_type": "weapon",
+                          "id": "sword",
+                          "name": "Sword",
+                          "display_name": "sword",
+                          "display_name_plural": "swords",
+                          "cost_gp": 10,
+                          "weight_coins": 60,
+                          "damage": "1d8",
+                          "qualities": [
+                            "melee"
+                          ],
+                          "missile_ranges": null,
+                          "material": "standard",
+                          "overrides_applied": []
+                        },
+                        "quantity": 1
+                      }
+                    ],
+                    "rings": []
+                  },
+                  "carrying_treasure": false,
+                  "conditions": [],
+                  "stat_modifiers": [],
+                  "spell_book": [],
+                  "memorized_spells": []
+                }
+              ],
+              "columns": null
+            },
+            "clock": {
+              "rounds": 120
+            },
+            "start_hour": 8,
+            "allocator": {
+              "counters": {
+                "character": 1
+              }
+            },
+            "ledger": {
+              "effects": []
+            },
+            "player_effect_ids": {},
+            "death_records": {},
+            "deprivation": {},
+            "reputation": {},
+            "turns_since_rest": 0,
+            "sleep_count": 0,
+            "last_prepared_sleep": {},
+            "provisions_day": 0,
+            "expedition": {
+              "members": [
+                "character-0001"
+              ],
+              "treasure_snapshot_cp": 8000,
+              "treasure_baselines_cp": {
+                "character-0001": 8000
+              },
+              "wages_cp": 0,
+              "defeated_monsters": []
+            },
+            "fallen": [],
+            "needed": {}
+          },
+          "setting_state": {
+            "towns": {
+              "the-barrow-of-the-forgotten-king": {
+                "applicants": [],
+                "ill_will": false,
+                "departed_candidates": [],
+                "recruit": null
+              }
+            }
+          },
+          "adventure_state": {
+            "key": "the-barrow-of-the-forgotten-king",
+            "opened_round": 0,
+            "left_round": null,
+            "concluded_by": null,
+            "concluded_round": null,
+            "won_round": null,
+            "dungeon": {
+              "location": {
+                "kind": "dungeon",
+                "dungeon_id": "barrow",
+                "level_number": 1,
+                "position": [
+                  1,
+                  0
+                ],
+                "facing": "east"
+              },
+              "explored": {
+                "barrow:1": [
+                  [
+                    0,
+                    0
                   ],
-                  "rings": []
-                },
-                "carrying_treasure": false,
-                "conditions": [],
-                "stat_modifiers": [],
-                "spell_book": [],
-                "memorized_spells": []
+                  [
+                    1,
+                    0
+                  ]
+                ]
+              },
+              "seen": {},
+              "doors": {},
+              "sprung_traps": [],
+              "removed_traps": [],
+              "found_traps": [],
+              "trap_doors": {},
+              "unnoticed_traps": [],
+              "reset_traps": [],
+              "trap_beliefs": {},
+              "found_tricks": [],
+              "found_caches": [],
+              "found_transitions": [],
+              "emptied_caches": [],
+              "piles": {},
+              "generated_caches": {},
+              "generated_treasure_areas": [],
+              "generated_lair_hoards": [],
+              "resolved_encounters": [],
+              "keyed_groups": {},
+              "entry_checked_area": null,
+              "entry_found_away": null,
+              "listen_attempts": {},
+              "search_attempts": {},
+              "inspect_attempts": {},
+              "removal_attempts": {},
+              "lock_failures": {}
+            },
+            "monsters": {},
+            "npcs": {},
+            "flags": {},
+            "flag_rounds": {},
+            "fired_triggers": [],
+            "quests": {
+              "the-idol": {
+                "status": "active",
+                "objectives": {
+                  "recover-idol": {
+                    "revealed": true,
+                    "complete": false
+                  },
+                  "return-home": {
+                    "revealed": true,
+                    "complete": false
+                  }
+                }
+              }
+            },
+            "journal": [
+              {
+                "text": "The temple wants the Jade Idol off the barrow king's altar and back on its own.",
+                "rounds": 120,
+                "speaker": "the temple almoner"
               }
             ],
-            "columns": null
+            "joined_characters": {},
+            "alerted_areas": [],
+            "heard_areas": [],
+            "odometer_thirds": 30,
+            "wandering_counter": 0,
+            "noise_since_check": false,
+            "parked_effects": [],
+            "parked_player_effect_ids": {},
+            "listener_state": {
+              "osrlib.interpreter": {}
+            }
           },
           "adventure": {
             "name": "The Barrow of the Forgotten King",
@@ -20750,6 +21436,7 @@
                 ],
                 "completion": "all",
                 "concludes_adventure": true,
+                "wins_on": "completion",
                 "narrative": {
                   "refusal": "",
                   "success": "",
@@ -20768,172 +21455,329 @@
             "dawn_hour": 6,
             "dusk_hour": 18
           },
-          "mode": "exploring",
-          "clock_rounds": 120,
-          "allocator": {
-            "counters": {
-              "character": 1
-            }
-          },
-          "ledger": {
-            "effects": []
-          },
-          "player_effect_ids": {},
-          "dungeon_state": {
-            "location": {
-              "kind": "dungeon",
-              "dungeon_id": "barrow",
-              "level_number": 1,
-              "position": [
-                1,
-                0
-              ],
-              "facing": "east"
+          "run": {
+            "master_seed": 4127730658136791,
+            "ruleset": {
+              "hp_reroll_at_first_level": false,
+              "max_hp_at_first_level": false,
+              "ability_score_method": "3d6",
+              "encumbrance": "basic",
+              "variable_weapon_damage": true,
+              "individual_initiative": false,
+              "thac0_arithmetic": false,
+              "weapon_reload": false,
+              "hd5_counts_as_magical": false,
+              "magic_item_death_save": true,
+              "xp_award_timing": "on_return",
+              "deprivation_penalties": false,
+              "aoe_friendly_fire": true,
+              "formation_width_limit": true,
+              "failed_trap_removal_springs": true,
+              "back_stab_engaged_foe": true,
+              "back_stab_needs_both_skills": true,
+              "combat_mode": "abstract",
+              "tactical_side_turns": "phases",
+              "readying_takes_action": true,
+              "retainer_xp_pct": 50,
+              "retainer_peril_checks": true,
+              "companion_control": "referee",
+              "referee": "present",
+              "retainer_adventure_checks": true,
+              "forced_doors_stay_unstuck": false
             },
-            "explored": {
-              "barrow:1": [
-                [
-                  0,
-                  0
-                ],
-                [
-                  1,
-                  0
-                ]
-              ]
-            },
-            "seen": {},
-            "doors": {},
-            "sprung_traps": [],
-            "removed_traps": [],
-            "found_traps": [],
-            "trap_doors": {},
-            "unnoticed_traps": [],
-            "reset_traps": [],
-            "trap_beliefs": {},
-            "found_tricks": [],
-            "found_caches": [],
-            "found_transitions": [],
-            "emptied_caches": [],
-            "piles": {},
-            "generated_caches": {},
-            "generated_treasure_areas": [],
-            "generated_lair_hoards": [],
-            "resolved_encounters": [],
-            "keyed_groups": {},
-            "entry_checked_area": null,
-            "entry_found_away": null,
-            "listen_attempts": {},
-            "search_attempts": {},
-            "inspect_attempts": {},
-            "removal_attempts": {},
-            "lock_failures": {}
-          },
-          "monsters": [],
-          "npcs": [],
-          "flags": {},
-          "flag_rounds": {},
-          "fired_triggers": [],
-          "journal": [
-            {
-              "text": "The temple wants the Jade Idol off the barrow king's altar and back on its own.",
-              "rounds": 120,
-              "speaker": "the temple almoner"
-            }
-          ],
-          "quests": {
-            "the-idol": {
-              "status": "active",
-              "objectives": {
-                "recover-idol": {
-                  "revealed": true,
-                  "complete": false
-                },
-                "return-home": {
-                  "revealed": true,
-                  "complete": false
-                }
+            "mode": "exploring",
+            "encounter": null,
+            "battle": null,
+            "rng_streams": {
+              "effects": {
+                "state": 147623425399663528788509090899898280633,
+                "inc": 12319089799272244131355521236223853385
               }
-            }
-          },
-          "listener_state": {
-            "osrlib.interpreter": {}
-          },
-          "death_records": {},
-          "defeated_monsters": [],
-          "deprivation": {},
-          "treasure_snapshot_cp": 8000,
-          "exploration": {
-            "odometer_thirds": 30,
-            "turns_since_rest": 0,
-            "wandering_counter": 0,
-            "noise_since_check": false,
-            "sleep_count": 0,
-            "last_prepared_sleep": {},
-            "alerted_areas": [],
-            "heard_areas": [],
-            "provisions_day": 0
-          },
-          "encounter": null,
-          "battle": null,
-          "rng_streams": {
-            "effects": {
-              "state": 147623425399663528788509090899898280633,
-              "inc": 12319089799272244131355521236223853385
-            }
-          },
-          "command_log": [
-            {
-              "command_type": "enter_dungeon",
-              "source": null,
-              "dungeon_id": "barrow"
             },
-            {
-              "command_type": "activate_quest",
-              "source": "quest:the-idol",
-              "quest_id": "the-idol"
+            "command_log": [
+              {
+                "command_type": "enter_dungeon",
+                "source": null,
+                "dungeon_id": "barrow"
+              },
+              {
+                "command_type": "activate_quest",
+                "source": "quest:the-idol",
+                "quest_id": "the-idol"
+              },
+              {
+                "command_type": "move_party",
+                "source": null,
+                "direction": "east"
+              }
+            ],
+            "opening": {
+              "party_state": {
+                "party": {
+                  "members": [
+                    {
+                      "id": "character-0001",
+                      "name": "Aldric",
+                      "class_id": "fighter",
+                      "custom_class": null,
+                      "race": "human",
+                      "level": 1,
+                      "xp": 0,
+                      "scores": {
+                        "str": 9,
+                        "int": 9,
+                        "wis": 12,
+                        "dex": 15,
+                        "con": 12,
+                        "cha": 5
+                      },
+                      "alignment": "lawful",
+                      "extra_languages": [],
+                      "max_hp": 8,
+                      "current_hp": 8,
+                      "nonregen_damage": 0,
+                      "inventory": {
+                        "items": [],
+                        "purse": {
+                          "pp": 0,
+                          "gp": 80,
+                          "ep": 0,
+                          "sp": 0,
+                          "cp": 0
+                        },
+                        "valuables": [],
+                        "worn_armour": {
+                          "instance_type": "item",
+                          "template": {
+                            "item_type": "armour",
+                            "id": "leather",
+                            "name": "Leather",
+                            "display_name": "suit of leather armour",
+                            "display_name_plural": "suits of leather armour",
+                            "cost_gp": 20,
+                            "weight_coins": 200,
+                            "ac": 7,
+                            "ac_ascending": 12,
+                            "ac_bonus": null,
+                            "category": "light",
+                            "overrides_applied": [
+                              "display_name",
+                              "display_name_plural"
+                            ]
+                          },
+                          "quantity": 1
+                        },
+                        "shield": null,
+                        "wielded": [
+                          {
+                            "instance_type": "item",
+                            "template": {
+                              "item_type": "weapon",
+                              "id": "sword",
+                              "name": "Sword",
+                              "display_name": "sword",
+                              "display_name_plural": "swords",
+                              "cost_gp": 10,
+                              "weight_coins": 60,
+                              "damage": "1d8",
+                              "qualities": [
+                                "melee"
+                              ],
+                              "missile_ranges": null,
+                              "material": "standard",
+                              "overrides_applied": []
+                            },
+                            "quantity": 1
+                          }
+                        ],
+                        "rings": []
+                      },
+                      "carrying_treasure": false,
+                      "conditions": [],
+                      "stat_modifiers": [],
+                      "spell_book": [],
+                      "memorized_spells": []
+                    }
+                  ],
+                  "columns": null
+                },
+                "clock": {
+                  "rounds": 0
+                },
+                "start_hour": 8,
+                "allocator": {
+                  "counters": {
+                    "character": 1
+                  }
+                },
+                "ledger": {
+                  "effects": []
+                },
+                "player_effect_ids": {},
+                "death_records": {},
+                "deprivation": {},
+                "reputation": {},
+                "turns_since_rest": 0,
+                "sleep_count": 0,
+                "last_prepared_sleep": {},
+                "provisions_day": 0,
+                "expedition": null,
+                "fallen": [],
+                "needed": {}
+              },
+              "setting_state": {
+                "towns": {
+                  "the-barrow-of-the-forgotten-king": {
+                    "applicants": [],
+                    "ill_will": false,
+                    "departed_candidates": [],
+                    "recruit": null
+                  }
+                }
+              },
+              "adventure_state": {
+                "key": "the-barrow-of-the-forgotten-king",
+                "opened_round": 0,
+                "left_round": null,
+                "concluded_by": null,
+                "concluded_round": null,
+                "won_round": null,
+                "dungeon": {
+                  "location": {
+                    "kind": "town",
+                    "dungeon_id": null,
+                    "level_number": null,
+                    "position": null,
+                    "facing": null
+                  },
+                  "explored": {},
+                  "seen": {},
+                  "doors": {},
+                  "sprung_traps": [],
+                  "removed_traps": [],
+                  "found_traps": [],
+                  "trap_doors": {},
+                  "unnoticed_traps": [],
+                  "reset_traps": [],
+                  "trap_beliefs": {},
+                  "found_tricks": [],
+                  "found_caches": [],
+                  "found_transitions": [],
+                  "emptied_caches": [],
+                  "piles": {},
+                  "generated_caches": {},
+                  "generated_treasure_areas": [],
+                  "generated_lair_hoards": [],
+                  "resolved_encounters": [],
+                  "keyed_groups": {},
+                  "entry_checked_area": null,
+                  "entry_found_away": null,
+                  "listen_attempts": {},
+                  "search_attempts": {},
+                  "inspect_attempts": {},
+                  "removal_attempts": {},
+                  "lock_failures": {}
+                },
+                "monsters": {},
+                "npcs": {},
+                "flags": {},
+                "flag_rounds": {},
+                "fired_triggers": [],
+                "quests": {
+                  "the-idol": {
+                    "status": "inactive",
+                    "objectives": {
+                      "recover-idol": {
+                        "revealed": true,
+                        "complete": false
+                      },
+                      "return-home": {
+                        "revealed": true,
+                        "complete": false
+                      }
+                    }
+                  }
+                },
+                "journal": [],
+                "joined_characters": {},
+                "alerted_areas": [],
+                "heard_areas": [],
+                "odometer_thirds": 0,
+                "wandering_counter": 0,
+                "noise_since_check": false,
+                "parked_effects": [],
+                "parked_player_effect_ids": {},
+                "listener_state": {}
+              },
+              "key": "the-barrow-of-the-forgotten-king",
+              "seed": 4127730658136791,
+              "ruleset": {
+                "hp_reroll_at_first_level": false,
+                "max_hp_at_first_level": false,
+                "ability_score_method": "3d6",
+                "encumbrance": "basic",
+                "variable_weapon_damage": true,
+                "individual_initiative": false,
+                "thac0_arithmetic": false,
+                "weapon_reload": false,
+                "hd5_counts_as_magical": false,
+                "magic_item_death_save": true,
+                "xp_award_timing": "on_return",
+                "deprivation_penalties": false,
+                "aoe_friendly_fire": true,
+                "formation_width_limit": true,
+                "failed_trap_removal_springs": true,
+                "back_stab_engaged_foe": true,
+                "back_stab_needs_both_skills": true,
+                "combat_mode": "abstract",
+                "tactical_side_turns": "phases",
+                "readying_takes_action": true,
+                "retainer_xp_pct": 50,
+                "retainer_peril_checks": true,
+                "companion_control": "referee",
+                "referee": "present",
+                "retainer_adventure_checks": true,
+                "forced_doors_stay_unstuck": false
+              },
+              "adventure_digest": "fd13c31da8ada6b671f6e8df833e4bb7157bc60392b1118ea83633d4a5ab2462",
+              "engine_version": "3.2.0"
             },
-            {
-              "command_type": "move_party",
-              "source": null,
-              "direction": "east"
-            }
-          ],
-          "player_handle_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
-          "event_log": [
-            {
-              "code": "exploration.location.entered",
-              "visibility": "player",
-              "event_type": "location_entered",
-              "location_kind": "dungeon",
-              "location_id": "barrow",
-              "display_name": "The Barrow",
-              "area_name": "",
-              "level_number": 1,
-              "dungeon_id": null,
-              "narrative": null,
-              "via": "entrance",
-              "transition_ref": null
-            },
-            {
-              "code": "session.quest.activated",
-              "visibility": "player",
-              "event_type": "quest_activated",
-              "quest_id": "the-idol",
-              "name": "The Jade Idol",
-              "narrative": "The temple wants the Jade Idol off the barrow king's altar and back on its own.",
-              "speaker": "the temple almoner"
-            },
-            {
-              "code": "exploration.party.moved",
-              "visibility": "player",
-              "event_type": "party_moved",
-              "x": 1,
-              "y": 0,
-              "facing": "east",
-              "narrative": null
-            }
-          ]
+            "player_handle_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "event_log": [
+              {
+                "code": "exploration.location.entered",
+                "visibility": "player",
+                "event_type": "location_entered",
+                "location_kind": "dungeon",
+                "location_id": "barrow",
+                "display_name": "The Barrow",
+                "area_name": "",
+                "level_number": 1,
+                "dungeon_id": null,
+                "narrative": null,
+                "via": "entrance",
+                "transition_ref": null
+              },
+              {
+                "code": "session.quest.activated",
+                "visibility": "player",
+                "event_type": "quest_activated",
+                "quest_id": "the-idol",
+                "name": "The Jade Idol",
+                "narrative": "The temple wants the Jade Idol off the barrow king's altar and back on its own.",
+                "speaker": "the temple almoner"
+              },
+              {
+                "code": "exploration.party.moved",
+                "visibility": "player",
+                "event_type": "party_moved",
+                "x": 1,
+                "y": 0,
+                "facing": "east",
+                "narrative": null
+              }
+            ]
+          }
         }
       },
       "status": 403,
@@ -20967,8 +21811,8 @@
       "path": "/v1/saves/import",
       "body": {
         "kind": "character",
-        "schema_version": 5,
-        "engine_version": "2.38.0",
+        "schema_version": 6,
+        "engine_version": "3.2.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -21085,7 +21929,7 @@
       "body": {
         "kind": "save",
         "schema_version": 99,
-        "engine_version": "2.38.0",
+        "engine_version": "3.2.0",
         "payload": {}
       },
       "status": 409,
@@ -21093,7 +21937,7 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "document schema_version 99 is newer than the supported 5",
+        "detail": "document schema_version 99 is newer than the supported 6",
         "code": "version_unsupported",
         "request_id": "req_8Q17NyL9ECy_DZpieTNX2A"
       }
@@ -21493,6 +22337,7 @@
             }
           ],
           "companions": [],
+          "away": [],
           "marching_order": [
             "character-0001"
           ],
@@ -21556,6 +22401,7 @@
               "can_be_interrupted": true
             }
           ],
+          "travel": null,
           "daytime": true,
           "mode": "exploring",
           "explored": [
@@ -21663,6 +22509,8 @@
               "description": ""
             }
           ],
+          "expedition_open": true,
+          "party_fallen": false,
           "can_travel_to_town": true,
           "door_targets": [],
           "features_here": [],
@@ -22043,8 +22891,8 @@
           "turns": 0,
           "days": 0
         },
-        "schema_version": 5,
-        "engine_version": "2.38.0",
+        "schema_version": 6,
+        "engine_version": "3.2.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -23001,6 +23849,7 @@
           }
         ],
         "companions": [],
+        "away": [],
         "marching_order": [
           "character-0001"
         ],
@@ -23061,10 +23910,13 @@
             "can_be_interrupted": false
           }
         ],
+        "travel": null,
         "daytime": true,
         "mode": "town",
         "explored": [],
         "dungeons": [],
+        "expedition_open": false,
+        "party_fallen": false,
         "can_travel_to_town": false,
         "door_targets": [],
         "features_here": [],
@@ -23861,8 +24713,8 @@
       "path": "/v1/characters/import",
       "body": {
         "kind": "character",
-        "schema_version": 5,
-        "engine_version": "2.38.0",
+        "schema_version": 6,
+        "engine_version": "3.2.0",
         "payload": {
           "id": null,
           "name": "Osric",
@@ -24315,8 +25167,8 @@
           "turns": 0,
           "days": 0
         },
-        "schema_version": 5,
-        "engine_version": "2.38.0",
+        "schema_version": 6,
+        "engine_version": "3.2.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -24848,8 +25700,8 @@
           "turns": 0,
           "days": 0
         },
-        "schema_version": 5,
-        "engine_version": "2.38.0",
+        "schema_version": 6,
+        "engine_version": "3.2.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -26227,6 +27079,7 @@
           }
         ],
         "companions": [],
+        "away": [],
         "marching_order": [
           "character-0001",
           "character-0002"
@@ -26276,6 +27129,7 @@
         "hour": 8,
         "start_hour": 8,
         "rests": [],
+        "travel": null,
         "daytime": true,
         "mode": "tactical",
         "explored": [
@@ -26451,6 +27305,8 @@
             "description": ""
           }
         ],
+        "expedition_open": true,
+        "party_fallen": false,
         "can_travel_to_town": false,
         "door_targets": [],
         "features_here": [],
@@ -26640,9 +27496,12 @@
           ],
           "stance": "indifferent",
           "description": "",
+          "party_surprised": false,
+          "monsters_surprised": false,
           "in_battle": true,
           "battle_round": 1,
           "pursuit_gap_feet": null,
+          "flight_days": null,
           "declarers": [],
           "front_rank": [],
           "immobile": [],
