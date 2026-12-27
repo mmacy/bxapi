@@ -354,9 +354,9 @@ def shared_problems() -> tuple[SharedProblem, ...]:
             "update_campaign",
         ),
         shared(
-            "campaign_adventure_from_newer_osrlib",
-            "Add an adventure that a newer osrlib stored",
-            "The response when a server with a newer osrlib stored the adventure.",
+            "campaign_adventure_of_newer_schema_version",
+            "Add an adventure with a newer schema version",
+            "The response when the stored adventure's schema version is newer than the server supports.",
             ApiError(
                 409,
                 "version_unsupported",

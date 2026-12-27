@@ -33252,7 +33252,7 @@
   {
     "name": "campaign_from_newer_party",
     "operation": "create_campaign",
-    "summary": "Create a campaign from a newer osrlib's party document",
+    "summary": "Create a campaign from a party document with a newer schema version",
     "request": {
       "method": "POST",
       "path": "/v1/campaigns",

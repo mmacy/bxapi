@@ -119,7 +119,7 @@ class UpdateCampaignRequest(RequestModel):
     ruleset, so a field you leave out goes back to the standard 1981 B/X rule. To change one option, send the
     `ruleset` from the campaign's info with that option changed. Omit it or send `null` to leave the rules as they
     are."""
-    expected_revision: int | None = Field(default=None, ge=0)
+    expected_revision: int | None = Field(default=None, ge=0, strict=True)
     """The `revision` that you expect the campaign to have. If another request changed the campaign first, the server
     changes nothing and returns 409 `revision_conflict`. Omit to change the campaign whatever its revision is."""
 
@@ -146,7 +146,7 @@ class AddCampaignAdventureRequest(RequestModel):
     also includes the campaign's map. If it includes no map, the adventure has no place yet, and you set one later with
     `PATCH /v1/campaigns/{campaign_id}/adventures/{key}`. A field that osrlib doesn't define is refused, whether the
     placement comes from this request or from the adventure. In a campaign without a map, leave it out."""
-    published: bool = False
+    published: bool = Field(default=False, strict=True)
     """Whether players may see and open the adventure in this campaign. `false` hides it from a player's campaign
     responses, until a referee publishes it or opens a run of it. It hides nothing else: a player can still read the
     stored adventure in `GET /v1/adventures` and start a session of it outside the campaign."""
@@ -162,12 +162,12 @@ class UpdateCampaignAdventureRequest(RequestModel):
     """The adventure's new place on the campaign's map, as osrlib's `AdventurePlacement`. It replaces the whole
     placement, and it can't change after a run of the adventure was opened. A field that osrlib doesn't define is
     refused. Omit it or send `null` to leave the placement as it is."""
-    published: bool | None = None
+    published: bool | None = Field(default=None, strict=True)
     """Whether players may see and open the adventure in this campaign before anyone has opened it. `false` has no
     effect on an adventure that was opened, because the players know of it and can return to it. It hides the adventure
     from a player's campaign responses only: a player can still read the stored adventure in `GET /v1/adventures` and
     start a session of it outside the campaign. Omit it or send `null` to leave it as it is."""
-    expected_revision: int | None = Field(default=None, ge=0)
+    expected_revision: int | None = Field(default=None, ge=0, strict=True)
     """The `revision` that you expect the campaign to have, from `GET /v1/campaigns/{campaign_id}`. If another request
     changed the campaign first, the server changes nothing and returns 409 `revision_conflict`. Omit to change the
     adventure whatever the campaign's revision is."""
@@ -217,9 +217,10 @@ def _party(request: Request, principal: Principal, body: CreateCampaignRequest) 
             ],
             409: [
                 "`version_unsupported`: The `schema_version` of `party_document` or `party_state_document` exceeds the "
-                "`schema_version` that `GET /v1/meta` reports. Use a server that runs a newer osrlib. The code also "
-                "applies to a stored character, setting, or adventure that a server with a newer osrlib stored. Name "
-                "other content, or ask the server's operator to run the newer osrlib again."
+                "`schema_version` that `GET /v1/meta` reports. Use a server that supports that schema version. "
+                "The code also applies to a stored character, setting, or adventure whose schema version is newer than "
+                "the server supports, because a later release of the server stored it. Name other content, or ask the "
+                "server's operator to run the later release again."
             ],
             422: [
                 VALIDATION_ERROR + " Sending no party or more than one, sending both `setting_id` and "
@@ -280,9 +281,9 @@ def create_campaign(request: Request, principal: CurrentPrincipal, body: CreateC
 def list_campaigns(request: Request, principal: CurrentPrincipal, page: PageQuery) -> Page[CampaignInfo]:
     """Return a page of your client's campaigns, ordered newest first.
 
-    Use this list for a campaign menu. `open_run` says whether a game is in progress and which session it's in, and
-    `over` says whether the campaign has ended. To list the sessions of one campaign, pass its `id` as `campaign_id` to
-    `GET /v1/sessions`.
+    Any role may list them, whichever role created them. Use this list for a campaign menu. `open_run` says whether a
+    game is in progress and which session it's in, and `over` says whether the campaign has ended. To list the sessions
+    of one campaign, pass its `id` as `campaign_id` to `GET /v1/sessions`.
     """
     return _campaigns(request).list_campaigns(principal, page)
 
@@ -296,9 +297,10 @@ def list_campaigns(request: Request, principal: CurrentPrincipal, page: PageQuer
 def get_campaign(request: Request, principal: CurrentPrincipal, campaign_id: CampaignId) -> CampaignInfo:
     """Return metadata for one campaign, including its revision, its ruleset, its map, and its open and last runs.
 
-    Call it to find your place again after a lost response: `open_run` has the number, the adventure's key, and the
-    session of the run in progress, and `last_run` has those of the run that ended most recently. Pass `revision` as
-    `expected_revision` to refuse a change that's based on old information.
+    Any role may read it, because it has nothing that the players shouldn't know. Call it to find your place again after
+    a lost response: `open_run` has the number, the adventure's key, and the session of the run in progress, and
+    `last_run` has those of the run that ended most recently. Pass `revision` as `expected_revision` to refuse a change
+    that's based on old information.
 
     To show the party between games, call `GET /v1/campaigns/{campaign_id}/view`. During a run, the party is in the
     run's session, so call `GET /v1/sessions/{session_id}/view` instead.
@@ -363,12 +365,14 @@ def update_campaign(
 def delete_campaign(request: Request, principal: CurrentPrincipal, campaign_id: CampaignId) -> Response:
     """Delete a campaign, even one with an open run, and reclaim its bytes in your client's storage quota.
 
-    The party between games and the progress in each adventure go with the campaign, and you can't undo the delete. To
+    Any role may delete a campaign, so a player can delete one that a referee set up, also while a run is open. The
+    party between games and the progress in each adventure go with the campaign, and you can't undo the delete. To
     keep a copy, a referee exports it first with `GET /v1/campaigns/{campaign_id}/document`.
 
-    The campaign's sessions and saves stay. A session of an open run can still be played, but no campaign gets its party
-    back. Each session and save keeps the deleted campaign's id in `campaign`, so `campaign_id` still finds them in
-    `GET /v1/sessions` and `GET /v1/saves`. Repeating a completed delete returns 404 `not_found`.
+    The campaign's sessions and saves stay. If a run is open, you can still play its session to the end, but
+    you can't close the run, so no campaign gets the party back. Each session and save keeps the deleted campaign's id
+    in `campaign`, so `campaign_id` still finds them in `GET /v1/sessions` and `GET /v1/saves`. Repeating a completed
+    delete returns 404 `not_found`.
     """
     _campaigns(request).delete(principal, campaign_id)
     return Response(status_code=204)
@@ -480,9 +484,9 @@ def list_campaign_adventures(
                 "another campaign: read the party with `GET /v1/sessions/{session_id}/party-state` from the session "
                 "that closed the last run, and send it as `party_state_document` to `POST /v1/campaigns`. For that, "
                 "the party has to be in a town.",
-                "`version_unsupported`: A server with a newer osrlib stored the adventure, so its `schema_version` "
-                "exceeds the `schema_version` that `GET /v1/meta` reports. Add another adventure, or ask the server's "
-                "operator to run the newer osrlib again.",
+                "`version_unsupported`: The stored adventure's `schema_version` exceeds the `schema_version` that "
+                "`GET /v1/meta` reports, because a later release of the server stored it. Add another adventure, or "
+                "ask the server's operator to run the later release again.",
                 CAMPAIGN_BUSY,
             ],
             422: [
@@ -504,8 +508,9 @@ def add_campaign_adventure(
 
     Take `adventure_id` from `POST /v1/adventures` or `GET /v1/adventures`, and send `published: true` to let players
     see the adventure and open it. Otherwise, only a referee sees it until you publish it with
-    `PATCH /v1/campaigns/{campaign_id}/adventures/{key}`. Then open a run of it with
-    `POST /v1/campaigns/{campaign_id}/runs`. You can add an adventure while a run is open.
+    `PATCH /v1/campaigns/{campaign_id}/adventures/{key}` or open a run of it. An opened adventure stays in the players'
+    list, although its `published` is still `false`. Open a run with `POST /v1/campaigns/{campaign_id}/runs`. You can
+    add an adventure while a run is open.
 
     In a campaign with a map, an adventure needs a place on the map before anyone can open it:
 
@@ -524,7 +529,8 @@ def add_campaign_adventure(
 
     A campaign can have 100 adventures. Adding the same adventure under a second key gives it progress of its own. If
     you get no response, send the request again with the same `Idempotency-Key`. Without one, a repeated request that
-    already took effect gets 409 `campaign_conflict` with the `reason` `key_taken`.
+    already took effect gets 409 `campaign_conflict` with the `reason` `key_taken`, or `adventures_full` if it added
+    the hundredth adventure. Check `GET /v1/campaigns/{campaign_id}/adventures` for the key.
     """
     return _campaigns(request).add_adventure(
         principal,

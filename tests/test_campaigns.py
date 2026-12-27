@@ -9,6 +9,7 @@ from unittest import mock
 import pytest
 from fastapi.testclient import TestClient
 from osrlib.core.character import party_to_document
+from osrlib.core.clock import GameClock
 from osrlib.core.events import Visibility
 from osrlib.core.ruleset import Ruleset
 from osrlib.crawl.adventure import Adventure, SettingTown, TownSpec
@@ -19,7 +20,7 @@ from osrlib.crawl.party import Party
 from osrlib.crawl.region import HexDirection
 from osrlib.crawl.session import GameSession
 from osrlib.crawl.states import PartyState
-from osrlib.persistence import load_campaign, save_party_state, save_setting
+from osrlib.persistence import load_campaign, load_party_state, save_party_state, save_setting
 from osrlib.versioning import SCHEMA_VERSION
 
 from bxapi.adventures import adventure_document
@@ -179,6 +180,7 @@ def test_a_player_cannot_identify_a_cursed_sword_in_a_game_with_no_referee(
     on_the_map = upload(
         player, MARSH.model_copy(update={"setting": MARSH.setting.model_copy(update={"towns": (alder,)})})
     )
+    # tests/test_campaign_transfers.py makes the same check of a map for `POST /v1/sessions/{session_id}/campaign`.
     creation = {"name": NAME, "character_ids": store_characters(referee), "map_adventure_id": on_the_map}
     problem(player.post(CAMPAIGNS, json=creation), 403, "referee_required")
     assert everything(player, referee, cursed) == before
@@ -391,15 +393,25 @@ def test_a_campaign_of_missing_or_unusable_content_is_not_created(referee: TestC
         problem(referee.post(CAMPAIGNS, json=newer), 409, "version_unsupported")
         other_kind = {"name": NAME, field: document | {"kind": "save"}}
         problem(referee.post(CAMPAIGNS, json=other_kind), 422, "content_invalid")
-    late = party_state_document(2)
-    late["payload"]["clock"]["rounds"] = 2**63
-    problem(referee.post(CAMPAIGNS, json={"name": NAME, "party_state_document": late}), 422, "content_invalid")
     assert ok(referee.get(CAMPAIGNS))["total"] == 0
 
 
-def test_content_that_a_newer_osrlib_stored_is_an_unsupported_version(
-    referee: TestClient, keyed_settings: Settings
-) -> None:
+def test_a_party_whose_clock_the_database_cannot_store_starts_no_campaign(referee: TestClient) -> None:
+    for rounds, accepted in ((2**63 - 1, True), (2**63, False)):
+        party = played_party()
+        party.clock = GameClock(rounds=rounds)
+        party.provisions_day = party.clock.days
+        # osrlib reads the document, so only the server's own limit refuses it.
+        assert load_party_state(save_party_state(party)).clock.rounds == rounds
+        response = referee.post(CAMPAIGNS, json=body_of(party))
+        if accepted:
+            ok(response, 201)
+        else:
+            assert "clock" in problem(response, 422, "content_invalid")["detail"]
+    assert ok(referee.get(CAMPAIGNS))["total"] == 1
+
+
+def test_stored_content_of_a_newer_schema_version_is_unsupported(referee: TestClient, keyed_settings: Settings) -> None:
     # A database can have such content after its server went back to an older release.
     assert MARSH.setting is not None
     newer = SCHEMA_VERSION + 1
@@ -557,6 +569,26 @@ def test_any_role_renames_a_campaign_and_a_referee_changes_its_rules(player: Tes
     assert info_of(player, campaign) == changed
 
 
+def test_a_value_of_another_json_type_changes_nothing(player: TestClient, referee: TestClient) -> None:
+    campaign = a_campaign(player).id
+    path = f"{CAMPAIGNS}/{campaign}"
+    adding: dict[str, Any] = {"adventure_id": BARROW_ID, "key": "new"}
+
+    def refuse(send: Callable[..., Any], where: str, change: dict[str, Any], field: str, values: list[Any]) -> None:
+        before = everything(player, referee, campaign)
+        for value in values:
+            errors = problem(send(where, json=change | {field: value}), 422, "validation_error")["errors"]
+            assert [error["loc"] for error in errors] == [["body", field]]
+        assert everything(player, referee, campaign) == before
+
+    # Each of the first values equals the current revision to a parser that converts types.
+    refuse(player.patch, path, {"name": "Other"}, "expected_revision", [False, "0", 0.5])
+    refuse(referee.post, f"{path}/adventures", adding, "published", [1, "yes", None])
+    add(referee, campaign, published=False)
+    refuse(referee.patch, f"{path}/adventures/barrow", {"published": True}, "expected_revision", [True, "1", 1.5])
+    refuse(referee.patch, f"{path}/adventures/barrow", {"placement": None}, "published", [1, "yes"])
+
+
 def test_an_open_run_keeps_the_rules_and_not_the_name(player: TestClient, referee: TestClient) -> None:
     campaign = a_campaign(player).id
     add(referee, campaign)
@@ -599,6 +631,7 @@ def test_a_deleted_campaign_leaves_its_sessions_and_saves(player: TestClient, re
     add(referee, campaign)
     session = open_run(player, campaign).session.id
     saved = ok(player.post(f"/v1/sessions/{session}/saves"), 201)["id"]
+    # The run is still open.
     ok(player.delete(f"{CAMPAIGNS}/{campaign}"), 204)
     problem(player.get(f"{CAMPAIGNS}/{campaign}"), 404, "not_found")
     problem(player.delete(f"{CAMPAIGNS}/{campaign}"), 404, "not_found")
@@ -641,8 +674,15 @@ def test_a_player_lists_what_a_referee_published_and_what_was_opened(player: Tes
     assert keys(adventures_of(player, campaign)) == []
     visit(referee, campaign)
     assert adventures_of(player, campaign)["items"] == [added | {"opened": True}]
+    # Opening an adventure that was never published shows it too.
+    ok(referee.post(path, json={"adventure_id": BARROW_ID, "key": "surprise"}), 201)
+    open_run(referee, campaign, "surprise")
+    assert [(entry["key"], entry["published"]) for entry in adventures_of(player, campaign)["items"]] == [
+        ("barrow", False),
+        ("surprise", False),
+    ]
     page = adventures_of(referee, campaign, limit=1, offset=1)
-    assert (keys(page), page["total"]) == (["hidden"], 2)
+    assert (keys(page), page["total"]) == (["hidden"], 3)
     # The stored adventure was never hidden.
     ok(player.get(f"/v1/adventures/{BARROW_ID}"))
 
