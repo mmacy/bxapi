@@ -110,11 +110,13 @@ Don't copy a live database with `cp`, which can miss committed frames still in `
 (umask 077 && sqlite3 /var/lib/bxapi/game.db ".backup /var/backups/bxapi/game-backup.db")
 ```
 
-To restore from a backup, stop all bxapi processes, copy the backup to `BXAPI_DATABASE` with `0600` permissions owned by the service account, and start the server again. bxapi never converts a database file at startup: if a database file's `PRAGMA user_version` doesn't match the installed release's table layout version, startup fails with an error naming the path and versions. To move a file to a release that changed the tables, see [Convert a database file from the release before](#convert-a-database-file-from-the-release-before).
+To restore from a backup, stop all bxapi processes, copy the backup to `BXAPI_DATABASE` with `0600` permissions owned by the service account, and start the server again. bxapi never converts a database file at startup: if a database file's `PRAGMA user_version` doesn't match the installed release's table layout version, startup fails with an error naming the path and versions. To move a file to a release that changed the tables, see [Upgrade a database](#upgrade-a-database).
 
-### Convert a database file from the release before
+### Upgrade a database
 
-A release that changes the database's tables can't open a file from the release before it. The release after bxapi 0.25.1 changed them, so it refuses a file that bxapi 0.25.1 wrote. `bxapi convert-database` writes that file's contents to a new file that the new release opens. Every session, save, character, adventure, and ability roll keeps its id, its client, and its times, so a client that stored the ids needs no change.
+**From bxapi 0.26.0, back up the database and use the same file.** Stop all processes that use it before you upgrade. Both releases use table layout 6, so skip `bxapi convert-database`. The new server reads schema 6 documents and writes schema 7. Once it writes a document, bxapi 0.26.0 can't read that document. To roll back, restore the backup. You'll lose changes since the backup.
+
+**From bxapi 0.25.1, convert the file first.** That release uses table layout 5. `bxapi convert-database` writes the contents to a new file that this release opens. Every session, save, character, adventure, and ability roll keeps its id, its client, and its times, so a client that stored the ids needs no change.
 
 1. Stop every bxapi process that uses the old file. The command reads a consistent copy even if you don't, but the new file then lacks what the old server writes afterward.
 2. Run the command from the new release as the service account, with the old file and a path for the new one. The new file's directory must exist and needs room for a second copy.
@@ -139,7 +141,7 @@ The command prints one line with the number of rows it wrote and exits with stat
 - **A failure:** The command prints the cause, leaves no file at the new path, and exits with status 1. It fails when the old file is missing, isn't a file from bxapi 0.25.1, or when the new path holds something else.
 - **Adventures with a map:** bxapi 0.25.1 ignored the map in an adventure document and listed every dungeon in the adventure's info. The command writes that info again, so players stop seeing the dungeons that the party has to find.
 - **Documents the new osrlib refuses:** Each osrlib release refuses some documents that an older one accepted, such as an adventure whose map isn't valid. The command prints one line for each to standard error, with its id, and converts it with the rest. The server then answers for it as the [API specification](spec.md) describes: 500 `session_unreadable` when a request loads a session or restores a save, and 422 `content_invalid` for a character or an adventure. You can still list, rename, and delete such a session or save. If a refused adventure has a map, its info lists no dungeons. Upload a corrected adventure to replace it.
-- **Older files:** The command converts only the layout of the release before, which bxapi 0.25 wrote. To move a file from bxapi 0.24.0, convert it with bxapi 0.25.1 first, and then convert the result with this release. bxapi has no conversion for a file from bxapi 0.23 or earlier.
+- **Older files:** The command converts only layout 5, which bxapi 0.25 wrote. To move a file from bxapi 0.24.0, convert it with bxapi 0.25.1 first, and then convert the result with this release. bxapi has no conversion for a file from bxapi 0.23 or earlier.
 
 ### Read access logs and trace errors
 

@@ -20,8 +20,8 @@ Walk through a dungeon-crawl session (one game in progress) of `builtin-barrow`,
    ```json
    {
      "api_version": "0.26.0",
-     "engine_version": "3.2.0",
-     "schema_version": 6,
+     "engine_version": "4.0.0",
+     "schema_version": 7,
      "auth_enabled": true,
      "client": "my-game",
      "role": "player",
@@ -138,8 +138,8 @@ The output blocks below format and abbreviate the server's compact JSON with `..
      "ended": false,
      "revision": 0,
      "clock": {"rounds": 0, "turns": 0, "days": 0},
-     "schema_version": 6,
-     "engine_version": "3.2.0",
+     "schema_version": 7,
+     "engine_version": "4.0.0",
      "ruleset": {"encumbrance": "basic", "combat_mode": "abstract", "referee": "present", ...},
      "created_at": "2026-11-21T05:24:33Z",
      "updated_at": "2026-11-21T05:24:33Z"
@@ -244,7 +244,7 @@ The output blocks below format and abbreviate the server's compact JSON with `..
        "daytime": true,
        "explored": [{"dungeon_id": "barrow", "level_number": 1, "cells": [[0, 0], [1, 0], [2, 0]], "edges": {...}}],
        "encounter": {
-         "groups": [{"id": "group-0001", "label": "goblin", "label_plural": "goblins", "family_id": "goblin", "count": 2, "distance_feet": 20, "fled": false, ...}],
+         "groups": [{"id": "group-0001", "label": "goblin", "label_plural": "goblins", "family_id": "goblin", "count": 2, "distance_feet": 20, "approaching": false, "fled": false, ...}],
          "stance": "hostile",
          "in_battle": false,
          "declarers": ["character-0001", "character-0002", "character-0003"],
@@ -354,7 +354,9 @@ The output blocks below format and abbreviate the server's compact JSON with `..
 
 ## Fight a battle on a grid
 
-The battle above is an *abstract battle*, which a session fights when its ruleset's `combat_mode` is `"abstract"`, the default: it needs no map, and one `resolve_battle_round` command plays a whole round. A session whose ruleset has `combat_mode` set to `"tactical"` fights a *tactical battle* instead. It takes place on a *battlefield*, a grid of 5-foot squares, where each party member moves along a path of squares and acts in turn, and the session is in `tactical` mode. Start a second session to fight one. A session plays copies of your stored characters, so the same three can form its party.
+The default `combat_mode` is `"abstract"`. You play a whole round with one `resolve_battle_round` command, without a map. Set `combat_mode` to `"tactical"` to fight the goblins on a *battlefield*, a grid of 5-foot squares where each member moves and acts in turn. In a dungeon you start the fight in `tactical` mode. On a wilderness hex you can start in `battle` and switch to `tactical` at close range, so check `mode` after every command.
+
+Start a second session for the tactical battle. Each session uses copies of your stored characters, so you can use the same three again.
 
 1. Start a session with the `ruleset` and export its `id` as `GRID`:
 
@@ -613,7 +615,7 @@ The battle above is an *abstract battle*, which a session fights when its rulese
    curl -sS -w '\n' "http://127.0.0.1:8640/v1/sessions/$GRID/events?limit=500" -H "Authorization: Bearer $KEY"
    ```
 
-   A battle screen can draw the whole fight from these events. A `battlefield_set` event opens the battle, a `combatant_placed` event gives each combatant's first square, a `tactical_round` event opens and ends each round, a `tactical_turn` event starts and ends each turn, and a `combatant_moved` event has the `path` of each move. With a `player` key you get the players' copy of each event, so a goblin's move lists only the squares where a member could see it.
+   Use the events to animate the fight. Here `battlefield_set` opens the grid, `combatant_placed` gives each visible combatant's first square, a `tactical_round` event opens and ends each round, a `tactical_turn` event starts and ends each turn, and a `combatant_moved` event has the `path` of each move. With a `player` key you get a visible goblin's whole path. An invisible goblin's move goes only to the referee. Refresh `view.encounter.tactical.combatants` when a monster becomes visible or rises in place, because the event doesn't include its square.
 
 A member who casts a spell or reads a scroll that covers an area aims it at a square. [`POST /v1/sessions/{session_id}/tactical-area/preview`](https://mmacy.github.io/bxapi/reference/endpoint/sessions#operation-preview_tactical_area) returns the squares the area would cover and the creatures it would take, the party's own members included, before the player commits.
 

@@ -157,7 +157,7 @@ A *setting* is a hex map with towns. Choose the map when you create the campaign
 Make a map with two towns one hex apart. Either key can check the document with [`POST /v1/settings/validate`](https://mmacy.github.io/bxapi/reference/endpoint/settings#operation-validate_setting). Check `valid` and `unknown_fields` even on a 200 response, then upload it with the referee key.
 
 ```sh
-map='{"kind":"setting","schema_version":6,"payload":{
+map='{"kind":"setting","schema_version":7,"payload":{
   "id":"vale","name":"The Vale","region":{"rows":["PPP","PPP"],"legend":{"P":"clear"}},
   "towns":[{"id":"mill","at":"0202","town":{"name":"Millford"}},
            {"id":"hill","at":"0201","town":{"name":"Hilltop"}}]}}'
@@ -185,7 +185,7 @@ place_adventure builtin-barrow barrow '{"town":"mill","dungeons":{"barrow":{"at"
 place_adventure "$vault" vault '{"town":"hill","dungeons":{"vault":{"at":"0201"}}}'
 ```
 
-Start at Millford. Only a referee can choose a run's seed. Use 1 here to repeat the march, then play with the player key. After each step, check both `mode` and `view.travel.at`. If an encounter interrupts the march, resolve it before you continue.
+Start at Millford. Only a referee can choose a run's seed. Use 1 here to repeat the march, then play with the player key. After each step, check both `mode` and `view.travel.at`. If an encounter interrupts the march, resolve it before you continue. This campaign uses the default abstract combat rules. If you enable tactical combat, check `mode` after every command. A fight on a hex can begin in `tactical` or switch from `battle` to `tactical` when a group willing to fight comes within 120 feet of a living member. Follow the [battle screens in the client guide](client-guide.md#drive-the-ui-from-catalogs-command-schemas-and-views) until travel resumes.
 
 Even with `accepted: true` and `mode: "traveling"`, the party can stray. If `view.travel.at` differs from the intended hex (`0201` for Hilltop), the party may have lost its way. Pick a direction toward Hilltop from `view.travel.moves` with no `rejections` and travel again. Wait until `view.travel.town_id` is `"hill"` before leaving this adventure. In the next run, check that `travel.enter_town_rejections` in the session view is empty before sending `enter_town`.
 

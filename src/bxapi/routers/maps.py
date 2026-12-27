@@ -322,7 +322,9 @@ def check_placement(
     """Use a referee key to check an adventure's home town and dungeon sites on a stored hex map.
 
     Choose an adventure from `GET /v1/adventures` and a map from `GET /v1/settings`. The server checks the pair
-    without changing either document. Set the query parameters `referee` and `combat_mode` to match your ruleset.
+    without changing either document. Set `referee` and `combat_mode` to match your ruleset. With `referee=absent`,
+    `combat_mode=tactical` lets the quest check account for monsters opening gated dungeon doors. Both combat
+    modes use the same checks for sites and routes on the hex map.
 
     Read `valid` on the 200 response. A site outside the map gives `false` with the reason in `detail`. If either
     stored document uses a schema version newer than the server supports, you get `valid: false` with

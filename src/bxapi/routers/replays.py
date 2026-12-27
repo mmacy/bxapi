@@ -137,6 +137,10 @@ def replay_save(
     command in the log. The server then compares the replayed game with the save. All three values of `outcome` are 200
     responses, because a log that no longer runs is an answer too.
 
+    In a tactical game on a wilderness hex, osrlib 3.2.0 resolved the entire battle without a grid.
+    Replaying that save can open a grid and return `differs`, or return `stopped` if the log then asks for
+    `resolve_battle_round` in `tactical` mode. Restoring the save resumes the fight in its saved mode.
+
     Replay leaves the save and session unchanged. The server stores the response only if you send `Idempotency-Key`.
 
     Battles with many combatants can take several seconds to replay. `BXAPI_MAX_REPLAY_COMMANDS` limits the log
