@@ -756,6 +756,10 @@ An import loads the document and checks its adventure the same way before it sto
 
 A campaign takes one party through several adventures. It has the party between games, the adventures the party can play, and a record of each game it played.
 
+The campaign manager (`bxapi.campaign_manager`) makes one change to a campaign at a time. A request that changes a campaign waits up to 5 seconds for the campaign's lock and then gets 409 `campaign_busy`. A request that also needs a session takes the campaign's lock first. A read takes no lock, and returns the campaign as it was before a change or as it is after it.
+
+Each change is made on a copy of the campaign. Before the server stores the copy, it writes the copy's document and loads it again with osrlib's `load_campaign`, and when it opens a run it loads the new session's save document with `load_game` too. osrlib can close a run with a game whose save was edited, and then refuse to load the campaign. The check finds that before anything is stored, so the request gets 409 `campaign_conflict` with the reason `state_invalid`, and the campaign and its open run stay as they were. A new campaign that osrlib can't load again gets 422 `content_invalid`.
+
 A 409 `campaign_conflict` has a `reason`:
 
 | `reason` | What rules the change out, and what to do |
