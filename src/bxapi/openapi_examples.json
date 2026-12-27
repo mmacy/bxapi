@@ -34025,6 +34025,1148 @@
     }
   },
   {
+    "name": "open_run",
+    "operation": "open_campaign_run",
+    "summary": "Open a run of a published adventure",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/{create_campaign.id}/runs",
+      "body": {
+        "key": "barrow",
+        "expected_revision": 3
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/runs",
+      "body": {
+        "key": "barrow",
+        "expected_revision": 3
+      },
+      "status": 201,
+      "response": {
+        "run": 1,
+        "session": {
+          "id": "ses_7yIgMS0ceqfe8T1KKOcKkg",
+          "name": "The Barrow of the Forgotten King",
+          "campaign": {
+            "id": "cmp_V8_orR1AISBCQU81Cv56_w",
+            "run": 1
+          },
+          "adventure_id": "builtin-barrow",
+          "adventure_name": "The Barrow of the Forgotten King",
+          "mode": "town",
+          "ended": false,
+          "revision": 0,
+          "clock": {
+            "rounds": 0,
+            "turns": 0,
+            "days": 0
+          },
+          "schema_version": 6,
+          "engine_version": "3.2.0",
+          "ruleset": {
+            "hp_reroll_at_first_level": false,
+            "max_hp_at_first_level": false,
+            "ability_score_method": "3d6",
+            "encumbrance": "basic",
+            "variable_weapon_damage": true,
+            "individual_initiative": true,
+            "thac0_arithmetic": false,
+            "weapon_reload": false,
+            "hd5_counts_as_magical": false,
+            "magic_item_death_save": true,
+            "xp_award_timing": "on_return",
+            "deprivation_penalties": false,
+            "aoe_friendly_fire": true,
+            "formation_width_limit": true,
+            "failed_trap_removal_springs": true,
+            "back_stab_engaged_foe": true,
+            "back_stab_needs_both_skills": true,
+            "combat_mode": "abstract",
+            "tactical_side_turns": "phases",
+            "readying_takes_action": true,
+            "retainer_xp_pct": 50,
+            "retainer_peril_checks": true,
+            "companion_control": "referee",
+            "referee": "present",
+            "retainer_adventure_checks": true,
+            "forced_doors_stay_unstuck": false
+          },
+          "created_at": "2026-01-01T00:00:00Z",
+          "updated_at": "2026-01-01T00:00:00Z"
+        },
+        "campaign": {
+          "id": "cmp_V8_orR1AISBCQU81Cv56_w",
+          "document_id": "cmp_V8_orR1AISBCQU81Cv56_w",
+          "name": "The Long Salt Road",
+          "revision": 4,
+          "ruleset": {
+            "hp_reroll_at_first_level": false,
+            "max_hp_at_first_level": false,
+            "ability_score_method": "3d6",
+            "encumbrance": "basic",
+            "variable_weapon_damage": true,
+            "individual_initiative": true,
+            "thac0_arithmetic": false,
+            "weapon_reload": false,
+            "hd5_counts_as_magical": false,
+            "magic_item_death_save": true,
+            "xp_award_timing": "on_return",
+            "deprivation_penalties": false,
+            "aoe_friendly_fire": true,
+            "formation_width_limit": true,
+            "failed_trap_removal_springs": true,
+            "back_stab_engaged_foe": true,
+            "back_stab_needs_both_skills": true,
+            "combat_mode": "abstract",
+            "tactical_side_turns": "phases",
+            "readying_takes_action": true,
+            "retainer_xp_pct": 50,
+            "retainer_peril_checks": true,
+            "companion_control": "referee",
+            "referee": "present",
+            "retainer_adventure_checks": true,
+            "forced_doors_stay_unstuck": false
+          },
+          "setting": null,
+          "open_run": {
+            "number": 1,
+            "key": "barrow",
+            "outcome": null,
+            "session_id": "ses_7yIgMS0ceqfe8T1KKOcKkg"
+          },
+          "last_run": null,
+          "run_count": 1,
+          "over": false,
+          "created_at": "2026-01-01T00:00:00Z",
+          "updated_at": "2026-01-01T00:00:00Z"
+        }
+      }
+    }
+  },
+  {
+    "name": "open_run_while_one_is_open",
+    "operation": "open_campaign_run",
+    "summary": "Open a second run while one is open",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/{create_campaign.id}/runs",
+      "body": {
+        "key": "barrow"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/runs",
+      "body": {
+        "key": "barrow"
+      },
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "osrlib refuses to open or close this run. Fix what each of the `rejections` names, and send the request again.",
+        "code": "campaign_refused",
+        "request_id": "req_v2wKoTn_oTOI04a0dhs4OQ",
+        "rejections": [
+          {
+            "code": "campaign.run.open",
+            "params": {
+              "run": 1
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "change_ruleset_during_run",
+    "operation": "update_campaign",
+    "summary": "Change a campaign's rules during a run",
+    "role": "referee",
+    "request": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/{create_campaign.id}",
+      "body": {
+        "ruleset": {
+          "individual_initiative": false
+        }
+      }
+    },
+    "recorded": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w",
+      "body": {
+        "ruleset": {
+          "individual_initiative": false
+        }
+      },
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "The campaign has an open run. Close or abandon the run, then send the request again.",
+        "code": "campaign_conflict",
+        "request_id": "req_x4UbeqT9ihXebs50BnFjGQ",
+        "reason": "run_open"
+      }
+    }
+  },
+  {
+    "name": "open_run_stale_revision",
+    "operation": "open_campaign_run",
+    "summary": "Send an old expected_revision",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/{create_campaign.id}/runs",
+      "body": {
+        "key": "barrow",
+        "expected_revision": 3
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/runs",
+      "body": {
+        "key": "barrow",
+        "expected_revision": 3
+      },
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "The campaign is at revision 4, not 3. Read the campaign and decide whether to send the change again.",
+        "code": "revision_conflict",
+        "request_id": "req_KVYQmwrjof6bc1ME61-opQ",
+        "revision": 4
+      }
+    }
+  },
+  {
+    "name": "open_hidden_adventure",
+    "operation": "open_campaign_run",
+    "summary": "Open an adventure that a player can't see",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/{create_campaign.id}/runs",
+      "body": {
+        "key": "crypt"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/runs",
+      "body": {
+        "key": "crypt"
+      },
+      "status": 404,
+      "response": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "No adventure in the campaign has the id 'crypt'.",
+        "code": "not_found",
+        "request_id": "req_Oh-FeneGmnF08b_6RsQQ3g",
+        "resource": "adventure",
+        "id": "crypt"
+      }
+    }
+  },
+  {
+    "name": "player_run_seed",
+    "operation": "open_campaign_run",
+    "summary": "Choose the seed as a player",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/{create_campaign.id}/runs",
+      "body": {
+        "key": "barrow",
+        "seed": 7
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/runs",
+      "body": {
+        "key": "barrow",
+        "seed": 7
+      },
+      "status": 403,
+      "response": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "Only an API key with the referee role can choose a seed.",
+        "code": "referee_required",
+        "request_id": "req_XT_t1Ml51C8At6Xdl99AjQ"
+      }
+    }
+  },
+  {
+    "name": "close_run_in_play",
+    "operation": "close_campaign_run",
+    "summary": "Close a run whose game hasn't ended",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/{create_campaign.id}/runs/1/close",
+      "body": {
+        "session_id": "{open_run.session.id}"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/runs/1/close",
+      "body": {
+        "session_id": "ses_7yIgMS0ceqfe8T1KKOcKkg"
+      },
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "osrlib refuses to open or close this run. Fix what each of the `rejections` names, and send the request again.",
+        "code": "campaign_refused",
+        "request_id": "req_cjKoAl7qPVgZfP91ezEMaQ",
+        "rejections": [
+          {
+            "code": "session.hand_off.still_playing",
+            "params": {
+              "mode": "town"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "leave_adventure",
+    "operation": "send_command",
+    "summary": "Leave the adventure from town",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{open_run.session.id}/commands",
+      "body": {
+        "command_type": "leave_adventure"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_7yIgMS0ceqfe8T1KKOcKkg/commands",
+      "body": {
+        "command_type": "leave_adventure"
+      },
+      "status": 200,
+      "response": {
+        "accepted": true,
+        "rejections": [],
+        "events": [
+          {
+            "code": "session.adventure.left",
+            "visibility": "player",
+            "event_type": "adventure_left"
+          }
+        ],
+        "messages": [
+          "The party leaves the adventure behind."
+        ],
+        "mode": "left",
+        "ended": true,
+        "revision": 1
+      }
+    }
+  },
+  {
+    "name": "close_run_with_another_session",
+    "operation": "close_campaign_run",
+    "summary": "Close a run with a session that isn't its own",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/{create_campaign.id}/runs/1/close",
+      "body": {
+        "session_id": "{tactical_session.id}"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/runs/1/close",
+      "body": {
+        "session_id": "ses_8w3PChPrYePsJhuDDPagXw"
+      },
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "That session isn't a session of this run. Name a session whose campaign is this run.",
+        "code": "campaign_conflict",
+        "request_id": "req_GA_F9kBkdQs1iBcqoYuSNA",
+        "reason": "other_session"
+      }
+    }
+  },
+  {
+    "name": "close_run_with_deleted_session",
+    "operation": "close_campaign_run",
+    "summary": "Close a run with a deleted session",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/{create_campaign.id}/runs/1/close",
+      "body": {
+        "session_id": "{restore.id}"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/runs/1/close",
+      "body": {
+        "session_id": "ses_S-RBKxDCx7JvJdsi5MpZtg"
+      },
+      "status": 404,
+      "response": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "No session has the id 'ses_S-RBKxDCx7JvJdsi5MpZtg'.",
+        "code": "not_found",
+        "request_id": "req_CF3Rjz4l2Hk7dJ0po0svkA",
+        "resource": "session",
+        "id": "ses_S-RBKxDCx7JvJdsi5MpZtg"
+      }
+    }
+  },
+  {
+    "name": "close_run",
+    "operation": "close_campaign_run",
+    "summary": "Close a run after leaving the adventure",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/{create_campaign.id}/runs/1/close",
+      "body": {
+        "session_id": "{open_run.session.id}"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/runs/1/close",
+      "body": {
+        "session_id": "ses_7yIgMS0ceqfe8T1KKOcKkg"
+      },
+      "status": 200,
+      "response": {
+        "id": "cmp_V8_orR1AISBCQU81Cv56_w",
+        "document_id": "cmp_V8_orR1AISBCQU81Cv56_w",
+        "name": "The Long Salt Road",
+        "revision": 6,
+        "ruleset": {
+          "hp_reroll_at_first_level": false,
+          "max_hp_at_first_level": false,
+          "ability_score_method": "3d6",
+          "encumbrance": "basic",
+          "variable_weapon_damage": true,
+          "individual_initiative": true,
+          "thac0_arithmetic": false,
+          "weapon_reload": false,
+          "hd5_counts_as_magical": false,
+          "magic_item_death_save": true,
+          "xp_award_timing": "on_return",
+          "deprivation_penalties": false,
+          "aoe_friendly_fire": true,
+          "formation_width_limit": true,
+          "failed_trap_removal_springs": true,
+          "back_stab_engaged_foe": true,
+          "back_stab_needs_both_skills": true,
+          "combat_mode": "abstract",
+          "tactical_side_turns": "phases",
+          "readying_takes_action": true,
+          "retainer_xp_pct": 50,
+          "retainer_peril_checks": true,
+          "companion_control": "referee",
+          "referee": "present",
+          "retainer_adventure_checks": true,
+          "forced_doors_stay_unstuck": false
+        },
+        "setting": null,
+        "open_run": null,
+        "last_run": {
+          "number": 1,
+          "key": "barrow",
+          "outcome": "left",
+          "session_id": "ses_7yIgMS0ceqfe8T1KKOcKkg"
+        },
+        "run_count": 1,
+        "over": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "return_to_adventure",
+    "operation": "open_campaign_run",
+    "summary": "Return to an adventure that the party left",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/{create_campaign.id}/runs",
+      "body": {
+        "key": "barrow",
+        "name": "Back to the barrow"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/runs",
+      "body": {
+        "key": "barrow",
+        "name": "Back to the barrow"
+      },
+      "status": 201,
+      "response": {
+        "run": 2,
+        "session": {
+          "id": "ses_JoLCvBniGqDmtQi0HaAcDQ",
+          "name": "Back to the barrow",
+          "campaign": {
+            "id": "cmp_V8_orR1AISBCQU81Cv56_w",
+            "run": 2
+          },
+          "adventure_id": "builtin-barrow",
+          "adventure_name": "The Barrow of the Forgotten King",
+          "mode": "returning",
+          "ended": false,
+          "revision": 0,
+          "clock": {
+            "rounds": 0,
+            "turns": 0,
+            "days": 0
+          },
+          "schema_version": 6,
+          "engine_version": "3.2.0",
+          "ruleset": {
+            "hp_reroll_at_first_level": false,
+            "max_hp_at_first_level": false,
+            "ability_score_method": "3d6",
+            "encumbrance": "basic",
+            "variable_weapon_damage": true,
+            "individual_initiative": true,
+            "thac0_arithmetic": false,
+            "weapon_reload": false,
+            "hd5_counts_as_magical": false,
+            "magic_item_death_save": true,
+            "xp_award_timing": "on_return",
+            "deprivation_penalties": false,
+            "aoe_friendly_fire": true,
+            "formation_width_limit": true,
+            "failed_trap_removal_springs": true,
+            "back_stab_engaged_foe": true,
+            "back_stab_needs_both_skills": true,
+            "combat_mode": "abstract",
+            "tactical_side_turns": "phases",
+            "readying_takes_action": true,
+            "retainer_xp_pct": 50,
+            "retainer_peril_checks": true,
+            "companion_control": "referee",
+            "referee": "present",
+            "retainer_adventure_checks": true,
+            "forced_doors_stay_unstuck": false
+          },
+          "created_at": "2026-01-01T00:00:00Z",
+          "updated_at": "2026-01-01T00:00:00Z"
+        },
+        "campaign": {
+          "id": "cmp_V8_orR1AISBCQU81Cv56_w",
+          "document_id": "cmp_V8_orR1AISBCQU81Cv56_w",
+          "name": "The Long Salt Road",
+          "revision": 7,
+          "ruleset": {
+            "hp_reroll_at_first_level": false,
+            "max_hp_at_first_level": false,
+            "ability_score_method": "3d6",
+            "encumbrance": "basic",
+            "variable_weapon_damage": true,
+            "individual_initiative": true,
+            "thac0_arithmetic": false,
+            "weapon_reload": false,
+            "hd5_counts_as_magical": false,
+            "magic_item_death_save": true,
+            "xp_award_timing": "on_return",
+            "deprivation_penalties": false,
+            "aoe_friendly_fire": true,
+            "formation_width_limit": true,
+            "failed_trap_removal_springs": true,
+            "back_stab_engaged_foe": true,
+            "back_stab_needs_both_skills": true,
+            "combat_mode": "abstract",
+            "tactical_side_turns": "phases",
+            "readying_takes_action": true,
+            "retainer_xp_pct": 50,
+            "retainer_peril_checks": true,
+            "companion_control": "referee",
+            "referee": "present",
+            "retainer_adventure_checks": true,
+            "forced_doors_stay_unstuck": false
+          },
+          "setting": null,
+          "open_run": {
+            "number": 2,
+            "key": "barrow",
+            "outcome": null,
+            "session_id": "ses_JoLCvBniGqDmtQi0HaAcDQ"
+          },
+          "last_run": {
+            "number": 1,
+            "key": "barrow",
+            "outcome": "left",
+            "session_id": "ses_7yIgMS0ceqfe8T1KKOcKkg"
+          },
+          "run_count": 2,
+          "over": false,
+          "created_at": "2026-01-01T00:00:00Z",
+          "updated_at": "2026-01-01T00:00:00Z"
+        }
+      }
+    }
+  },
+  {
+    "name": "resume_adventure",
+    "operation": "send_command",
+    "summary": "Resume an adventure that the party returns to",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{return_to_adventure.session.id}/commands",
+      "body": {
+        "command_type": "resume_adventure"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_JoLCvBniGqDmtQi0HaAcDQ/commands",
+      "body": {
+        "command_type": "resume_adventure"
+      },
+      "status": 200,
+      "response": {
+        "accepted": true,
+        "rejections": [],
+        "events": [
+          {
+            "code": "session.adventure.resumed",
+            "visibility": "player",
+            "event_type": "adventure_resumed",
+            "rounds_away": 0
+          }
+        ],
+        "messages": [
+          "The party returns to the adventure after less than a day away."
+        ],
+        "mode": "town",
+        "ended": false,
+        "revision": 1
+      }
+    }
+  },
+  {
+    "name": "close_run_after_party_fell",
+    "operation": "close_campaign_run",
+    "summary": "Close a run after the party fell",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/{create_campaign.id}/runs/2/close",
+      "body": {
+        "session_id": "{return_to_adventure.session.id}"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/runs/2/close",
+      "body": {
+        "session_id": "ses_JoLCvBniGqDmtQi0HaAcDQ"
+      },
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "osrlib refuses to open or close this run. Fix what each of the `rejections` names, and send the request again.",
+        "code": "campaign_refused",
+        "request_id": "req_CBCIPp45pJy2hEfqDb4MgQ",
+        "rejections": [
+          {
+            "code": "campaign.party.can_carry_on",
+            "params": {
+              "characters": [
+                "character-0002"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "carry_on",
+    "operation": "send_command",
+    "summary": "Carry on with a character who waited in town",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{return_to_adventure.session.id}/commands",
+      "body": {
+        "command_type": "carry_on",
+        "character_ids": [
+          "character-0002"
+        ]
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_JoLCvBniGqDmtQi0HaAcDQ/commands",
+      "body": {
+        "command_type": "carry_on",
+        "character_ids": [
+          "character-0002"
+        ]
+      },
+      "status": 200,
+      "response": {
+        "accepted": true,
+        "rejections": [],
+        "events": [
+          {
+            "code": "session.member.removed",
+            "visibility": "player",
+            "event_type": "member_removed",
+            "character_id": "character-0001",
+            "name": "Brenna",
+            "given_to": null,
+            "removed_with": null,
+            "reason": "left_behind"
+          },
+          {
+            "code": "session.member.added",
+            "visibility": "player",
+            "event_type": "member_added",
+            "character_id": "character-0002",
+            "name": "Wren",
+            "class_id": "magic_user",
+            "level": 1,
+            "kind": "player_character",
+            "controller_id": "character-0002",
+            "shown_class_id": null,
+            "returned": true
+          }
+        ],
+        "messages": [
+          "Brenna is left behind.",
+          "Wren, a level 1 magic_user, rejoins the party as character-0002."
+        ],
+        "mode": "game_over",
+        "ended": true,
+        "revision": 4
+      }
+    }
+  },
+  {
+    "name": "close_run_after_carrying_on",
+    "operation": "close_campaign_run",
+    "summary": "Close a run after carrying on",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/{create_campaign.id}/runs/2/close",
+      "body": {
+        "session_id": "{return_to_adventure.session.id}"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/runs/2/close",
+      "body": {
+        "session_id": "ses_JoLCvBniGqDmtQi0HaAcDQ"
+      },
+      "status": 200,
+      "response": {
+        "id": "cmp_V8_orR1AISBCQU81Cv56_w",
+        "document_id": "cmp_V8_orR1AISBCQU81Cv56_w",
+        "name": "The Long Salt Road",
+        "revision": 8,
+        "ruleset": {
+          "hp_reroll_at_first_level": false,
+          "max_hp_at_first_level": false,
+          "ability_score_method": "3d6",
+          "encumbrance": "basic",
+          "variable_weapon_damage": true,
+          "individual_initiative": true,
+          "thac0_arithmetic": false,
+          "weapon_reload": false,
+          "hd5_counts_as_magical": false,
+          "magic_item_death_save": true,
+          "xp_award_timing": "on_return",
+          "deprivation_penalties": false,
+          "aoe_friendly_fire": true,
+          "formation_width_limit": true,
+          "failed_trap_removal_springs": true,
+          "back_stab_engaged_foe": true,
+          "back_stab_needs_both_skills": true,
+          "combat_mode": "abstract",
+          "tactical_side_turns": "phases",
+          "readying_takes_action": true,
+          "retainer_xp_pct": 50,
+          "retainer_peril_checks": true,
+          "companion_control": "referee",
+          "referee": "present",
+          "retainer_adventure_checks": true,
+          "forced_doors_stay_unstuck": false
+        },
+        "setting": null,
+        "open_run": null,
+        "last_run": {
+          "number": 2,
+          "key": "barrow",
+          "outcome": "fallen",
+          "session_id": "ses_JoLCvBniGqDmtQi0HaAcDQ"
+        },
+        "run_count": 2,
+        "over": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "abandon_run",
+    "operation": "abandon_campaign_run",
+    "summary": "Abandon a run",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/{create_campaign.id}/runs/3/abandon"
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/runs/3/abandon",
+      "status": 200,
+      "response": {
+        "id": "cmp_V8_orR1AISBCQU81Cv56_w",
+        "document_id": "cmp_V8_orR1AISBCQU81Cv56_w",
+        "name": "The Long Salt Road",
+        "revision": 10,
+        "ruleset": {
+          "hp_reroll_at_first_level": false,
+          "max_hp_at_first_level": false,
+          "ability_score_method": "3d6",
+          "encumbrance": "basic",
+          "variable_weapon_damage": true,
+          "individual_initiative": true,
+          "thac0_arithmetic": false,
+          "weapon_reload": false,
+          "hd5_counts_as_magical": false,
+          "magic_item_death_save": true,
+          "xp_award_timing": "on_return",
+          "deprivation_penalties": false,
+          "aoe_friendly_fire": true,
+          "formation_width_limit": true,
+          "failed_trap_removal_springs": true,
+          "back_stab_engaged_foe": true,
+          "back_stab_needs_both_skills": true,
+          "combat_mode": "abstract",
+          "tactical_side_turns": "phases",
+          "readying_takes_action": true,
+          "retainer_xp_pct": 50,
+          "retainer_peril_checks": true,
+          "companion_control": "referee",
+          "referee": "present",
+          "retainer_adventure_checks": true,
+          "forced_doors_stay_unstuck": false
+        },
+        "setting": null,
+        "open_run": null,
+        "last_run": {
+          "number": 3,
+          "key": "barrow",
+          "outcome": "abandoned",
+          "session_id": null
+        },
+        "run_count": 3,
+        "over": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "abandon_closed_run",
+    "operation": "abandon_campaign_run",
+    "summary": "Abandon a run that was closed",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/{create_campaign.id}/runs/1/abandon"
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/runs/1/abandon",
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "That run isn't the campaign's open run. Read open_run and last_run in the campaign's info.",
+        "code": "campaign_conflict",
+        "request_id": "req_bV9oScNnd6Nj2PRvndAnqg",
+        "reason": "run_not_open"
+      }
+    }
+  },
+  {
+    "name": "abandon_run_of_missing_campaign",
+    "operation": "abandon_campaign_run",
+    "summary": "Abandon a run of a campaign that doesn't exist",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_AAAAAAAAAAAAAAAAAAAAAA/runs/1/abandon"
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_AAAAAAAAAAAAAAAAAAAAAA/runs/1/abandon",
+      "status": 404,
+      "response": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "No campaign has the id 'cmp_AAAAAAAAAAAAAAAAAAAAAA'.",
+        "code": "not_found",
+        "request_id": "req_BTVPqLzBl4GrftF3bGXn9g",
+        "resource": "campaign",
+        "id": "cmp_AAAAAAAAAAAAAAAAAAAAAA"
+      }
+    }
+  },
+  {
+    "name": "attach_session",
+    "operation": "attach_campaign_session",
+    "summary": "Attach a restored session to an imported run",
+    "role": "referee",
+    "request": {
+      "method": "PUT",
+      "path": "/v1/campaigns/{moved_run.campaign.id}/runs/1/session",
+      "body": {
+        "session_id": "{moved_run.session.id}"
+      }
+    },
+    "recorded": {
+      "method": "PUT",
+      "path": "/v1/campaigns/cmp_d6vtF2ftUXVXjIjlT2Kepg/runs/1/session",
+      "body": {
+        "session_id": "ses_VSOK1x2TWReKm-32Bdoaiw"
+      },
+      "status": 200,
+      "response": {
+        "id": "ses_VSOK1x2TWReKm-32Bdoaiw",
+        "name": "The Barrow of the Forgotten King",
+        "campaign": {
+          "id": "cmp_d6vtF2ftUXVXjIjlT2Kepg",
+          "run": 1
+        },
+        "adventure_id": null,
+        "adventure_name": "The Barrow of the Forgotten King",
+        "mode": "town",
+        "ended": false,
+        "revision": 0,
+        "clock": {
+          "rounds": 0,
+          "turns": 0,
+          "days": 0
+        },
+        "schema_version": 6,
+        "engine_version": "3.2.0",
+        "ruleset": {
+          "hp_reroll_at_first_level": false,
+          "max_hp_at_first_level": false,
+          "ability_score_method": "3d6",
+          "encumbrance": "basic",
+          "variable_weapon_damage": true,
+          "individual_initiative": false,
+          "thac0_arithmetic": false,
+          "weapon_reload": false,
+          "hd5_counts_as_magical": false,
+          "magic_item_death_save": true,
+          "xp_award_timing": "on_return",
+          "deprivation_penalties": false,
+          "aoe_friendly_fire": true,
+          "formation_width_limit": true,
+          "failed_trap_removal_springs": true,
+          "back_stab_engaged_foe": true,
+          "back_stab_needs_both_skills": true,
+          "combat_mode": "abstract",
+          "tactical_side_turns": "phases",
+          "readying_takes_action": true,
+          "retainer_xp_pct": 50,
+          "retainer_peril_checks": true,
+          "companion_control": "referee",
+          "referee": "present",
+          "retainer_adventure_checks": true,
+          "forced_doors_stay_unstuck": false
+        },
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "player_attach_session",
+    "operation": "attach_campaign_session",
+    "summary": "Attach a session as a player",
+    "request": {
+      "method": "PUT",
+      "path": "/v1/campaigns/{moved_run.campaign.id}/runs/1/session",
+      "body": {
+        "session_id": "{moved_run.session.id}"
+      }
+    },
+    "recorded": {
+      "method": "PUT",
+      "path": "/v1/campaigns/cmp_d6vtF2ftUXVXjIjlT2Kepg/runs/1/session",
+      "body": {
+        "session_id": "ses_VSOK1x2TWReKm-32Bdoaiw"
+      },
+      "status": 403,
+      "response": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "This request needs an API key with the referee role.",
+        "code": "referee_required",
+        "request_id": "req_g_S95XjqQmdpX2aOR9qeFQ"
+      }
+    }
+  },
+  {
+    "name": "attach_deleted_session",
+    "operation": "attach_campaign_session",
+    "summary": "Attach a deleted session",
+    "role": "referee",
+    "request": {
+      "method": "PUT",
+      "path": "/v1/campaigns/{moved_run.campaign.id}/runs/1/session",
+      "body": {
+        "session_id": "{restore.id}"
+      }
+    },
+    "recorded": {
+      "method": "PUT",
+      "path": "/v1/campaigns/cmp_d6vtF2ftUXVXjIjlT2Kepg/runs/1/session",
+      "body": {
+        "session_id": "ses_S-RBKxDCx7JvJdsi5MpZtg"
+      },
+      "status": 404,
+      "response": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "No session has the id 'ses_S-RBKxDCx7JvJdsi5MpZtg'.",
+        "code": "not_found",
+        "request_id": "req_h_IbgRKz0C38Pd1NfnuaCg",
+        "resource": "session",
+        "id": "ses_S-RBKxDCx7JvJdsi5MpZtg"
+      }
+    }
+  },
+  {
+    "name": "attach_another_game",
+    "operation": "attach_campaign_session",
+    "summary": "Attach a session of another game",
+    "role": "referee",
+    "request": {
+      "method": "PUT",
+      "path": "/v1/campaigns/{moved_run.campaign.id}/runs/1/session",
+      "body": {
+        "session_id": "{tactical_session.id}"
+      }
+    },
+    "recorded": {
+      "method": "PUT",
+      "path": "/v1/campaigns/cmp_d6vtF2ftUXVXjIjlT2Kepg/runs/1/session",
+      "body": {
+        "session_id": "ses_8w3PChPrYePsJhuDDPagXw"
+      },
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "osrlib refuses to open or close this run. Fix what each of the `rejections` names, and send the request again.",
+        "code": "campaign_refused",
+        "request_id": "req_eCWsx2oega-oxiZ7SJzOyA",
+        "rejections": [
+          {
+            "code": "campaign.run.mismatch",
+            "params": {}
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "attach_session_to_unopened_run",
+    "operation": "attach_campaign_session",
+    "summary": "Attach a session to a run that isn't open",
+    "role": "referee",
+    "request": {
+      "method": "PUT",
+      "path": "/v1/campaigns/{moved_run.campaign.id}/runs/2/session",
+      "body": {
+        "session_id": "{tactical_session.id}"
+      }
+    },
+    "recorded": {
+      "method": "PUT",
+      "path": "/v1/campaigns/cmp_d6vtF2ftUXVXjIjlT2Kepg/runs/2/session",
+      "body": {
+        "session_id": "ses_8w3PChPrYePsJhuDDPagXw"
+      },
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "That run isn't the campaign's open run. Read open_run and last_run in the campaign's info.",
+        "code": "campaign_conflict",
+        "request_id": "req_lNXqQwyvWEpDUV2q8B6dyw",
+        "reason": "run_not_open"
+      }
+    }
+  },
+  {
+    "name": "attach_session_of_another_campaign",
+    "operation": "attach_campaign_session",
+    "summary": "Attach a session of another campaign",
+    "role": "referee",
+    "request": {
+      "method": "PUT",
+      "path": "/v1/campaigns/{moved_run.campaign.id}/runs/1/session",
+      "body": {
+        "session_id": "{open_run.session.id}"
+      }
+    },
+    "recorded": {
+      "method": "PUT",
+      "path": "/v1/campaigns/cmp_d6vtF2ftUXVXjIjlT2Kepg/runs/1/session",
+      "body": {
+        "session_id": "ses_7yIgMS0ceqfe8T1KKOcKkg"
+      },
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "The session belongs to the campaign cmp_V8_orR1AISBCQU81Cv56_w, so it can't join or start another. Use that campaign.",
+        "code": "session_in_campaign",
+        "request_id": "req_PsVawx-s0oJTTRMyoSmrZg",
+        "campaign_id": "cmp_V8_orR1AISBCQU81Cv56_w"
+      }
+    }
+  },
+  {
     "name": "delete_campaign",
     "operation": "delete_campaign",
     "summary": "Delete a campaign",

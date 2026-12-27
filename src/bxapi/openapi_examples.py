@@ -347,11 +347,11 @@ def shared_problems() -> tuple[SharedProblem, ...]:
             campaign_unreadable(),
         ),
         shared(
-            "campaign_run_open",
-            "Change a campaign's rules during a run",
-            "The response to a request with a `ruleset` while the campaign has an open run.",
-            campaign_conflict("run_open"),
-            "update_campaign",
+            "campaign_state_invalid",
+            "Open a run that osrlib can't read back",
+            "The response when the server's osrlib can't load the campaign or the session that the open would store.",
+            campaign_conflict("state_invalid"),
+            "open_campaign_run",
         ),
         shared(
             "campaign_adventure_of_newer_schema_version",
