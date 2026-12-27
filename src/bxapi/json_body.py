@@ -36,8 +36,9 @@ __all__ = ["MAX_JSON_DEPTH", "SMALL_BODY_BYTES", "JsonRequest", "accepts_documen
 MAX_JSON_DEPTH = 100
 """The most levels of arrays and objects a request body may nest. `[]` is one level, and `[[]]` is two.
 
-It's a limit of the server. A save document from osrlib nests 12 levels, and the adventure that
-comes with the server nests 11."""
+It's a limit of the server. A new game's save document nests 12 levels, a save from the middle of a game
+nests a few more, and the adventure that comes with the server nests 11. osrlib refuses a document that nests
+more than 128 levels, so this limit always applies first."""
 
 SMALL_BODY_BYTES = 64 * 1024
 """The largest body, in bytes, of an operation that takes no document.

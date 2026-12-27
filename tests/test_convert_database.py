@@ -224,6 +224,24 @@ def test_a_document_that_osrlib_refuses_is_converted_and_reported(
     assert ok(referee.get(f"/v1/saves/{IDS['in_the_long_named']}"))["label"] == "In the long barrow"
 
 
+def test_a_save_is_reported_only_for_a_problem_other_than_a_reserved_id(old: Path, new: Path) -> None:
+    def reserve(document: JsonObject) -> None:
+        document |= json.loads(json.dumps(document).replace('"shrine"', '"@mines/shrine"'))
+
+    def reserve_and_break(document: JsonObject) -> None:
+        reserve(document)
+        payload: Any = document["payload"]
+        payload["adventure"]["quests"] *= 2
+
+    change_document(old, "saves", IDS["at_the_door"], reserve)
+    change_document(old, "sessions", IDS["on_the_barrow"], reserve_and_break)
+    conversion = convert_database(str(old), str(new))
+    assert conversion is not None
+    reasons = {document.id: document.reason for document in conversion.refused}
+    assert IDS["at_the_door"] not in reasons
+    assert "not unique" in reasons[IDS["on_the_barrow"]]
+
+
 def test_an_adventure_that_osrlib_cannot_parse_is_left_out(old: Path, new: Path) -> None:
     change_document(old, "adventures", IDS["second_barrow"], lambda document: document["payload"].update(dungeons=7))
     conversion = convert_database(str(old), str(new))

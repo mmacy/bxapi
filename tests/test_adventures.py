@@ -7,8 +7,9 @@ from osrlib.data import load_monsters
 from osrlib.versioning import SCHEMA_VERSION
 
 from bxapi.adventures import MAX_UNKNOWN_FIELDS, builtin_adventures, find_adventure, parse_adventure
+from bxapi.auth import Principal
 from bxapi.db import Database
-from bxapi.settings import Settings
+from bxapi.settings import Role, Settings
 
 from .support.adventures import BARROW, BARROW_ID, a_document
 
@@ -55,7 +56,7 @@ def test_upload_stores_the_document_as_uploaded(player: TestClient, keyed_settin
 
     db = Database(keyed_settings.database)
     assert db.get_adventure_document("game", info["id"]) == document
-    assert find_adventure(db, "game", info["id"]) == parse_adventure(document)
+    assert find_adventure(db, Principal(client="game", role=Role.PLAYER), info["id"]) == parse_adventure(document)
     db.close()
 
 

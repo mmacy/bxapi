@@ -31,7 +31,9 @@ a copy of what the database has:
 """
 
 import logging
+import re
 import secrets
+import sys
 import threading
 from collections import OrderedDict
 from collections.abc import Callable, Iterator, Mapping
@@ -43,12 +45,14 @@ from osrlib.core.validation import Rejection
 from osrlib.crawl.adventure import Adventure, validate_adventure
 from osrlib.crawl.commands import (
     AddMember,
+    CarryOn,
     Command,
     CommandResult,
     EnrolRecruit,
     HoldUntilEncounterEnds,
     JoinParty,
     OfferRetainer,
+    Rejoin,
     SessionMode,
 )
 from osrlib.crawl.interpreter import Interpreter
@@ -56,8 +60,9 @@ from osrlib.crawl.party import Party
 from osrlib.crawl.session import GameSession
 from osrlib.crawl.views import PlayerView, build_player_view
 from osrlib.data import load_equipment, load_monsters
-from osrlib.errors import OsrlibError
+from osrlib.errors import ContentValidationError, OsrlibError, StartRefused
 from osrlib.persistence import load_game, save_game
+from pydantic import ValidationError
 
 from bxapi.db import Database, SessionRow, utc_now
 from bxapi.errors import ApiError, conflict, invalid, not_found
@@ -90,6 +95,19 @@ command that adds a member. [`largest_party`][bxapi.session_manager.largest_part
 
 It's a limit of the server, not a rule of the game. After every accepted command, the manager writes the whole party
 in the save document, so a very large party makes each command slow for the server's other clients too."""
+
+_PARTY_REFUSALS = frozenset({"session.start.party_invalid", "session.start.party_fallen"})
+"""The codes of osrlib's refusals of a new game that are about the party."""
+
+_RESERVED_SLASH = re.compile(r'(?<=@)([a-z0-9][a-z0-9_-]{0,39})/(?!")')
+"""The key and the slash of an id of the form `@<key>/<id>`, which osrlib 3.0 reserved, in an adventure's JSON.
+
+The pattern leaves out a string that ends at the slash, because the form needs something after it. The id can be
+anywhere in the string, because a name such as `lasting_modifier:@mines/bless` has to change together with the id in
+it."""
+
+_FIRST_STAND_IN = 0xA1
+"""The first code point to try in place of the slash of a reserved id. It's the first printable one after ASCII."""
 
 _log = logging.getLogger("bxapi")
 
@@ -153,25 +171,6 @@ class _Slot:
         self.lock = threading.Lock()
         self.users = 0
         self.loaded: _Loaded | None = None
-
-
-def validate_loaded_adventure(game: GameSession) -> None:
-    """Run osrlib's checks on the adventure in a loaded save, the checks `GameSession.new` runs on a new game.
-
-    osrlib's `load_game` runs only the checks of `validate_adventure` that play depends on. A save whose adventure
-    breaks an authoring rule that play tolerates, such as an area with no cell of its own, loads, and this function
-    refuses it as an upload would.
-
-    Args:
-        game: A session from `load_game`.
-
-    Raises:
-        osrlib.errors.ContentValidationError: If the adventure refers to a monster, an item, an area, or a
-            quest that doesn't exist, or has content that a session can't play, like a treasure type letter
-            outside `A` to `V`. A save stored under an earlier osrlib can fail a check that the installed
-            osrlib added.
-    """
-    validate_adventure(game.adventure, load_monsters(), load_equipment())
 
 
 def session_unreadable(resource: str) -> ApiError:
@@ -259,6 +258,63 @@ def largest_party(game: GameSession) -> int:
         The number of members.
     """
     return MAX_PARTY_SIZE + len(game.joined_characters)
+
+
+def validate_loaded_adventure(game: GameSession) -> None:
+    """Run osrlib's checks on the adventure in a loaded save, the checks `GameSession.new` runs on a new game.
+
+    osrlib's `load_game` makes only some of the checks of `validate_adventure`. Without the others, a save can load
+    and then fail during play, or show the players a hidden objective.
+
+    One difference from a new game is allowed. osrlib 3.0 reserved ids of the form `@<key>/<id>`, and it still plays
+    an older game whose adventure has one. When osrlib refuses the adventure, the server gives those ids another form
+    in a copy, everywhere in the adventure, and checks the copy. The adventure passes only if the copy has no problem.
+
+    Args:
+        game: A session from `load_game`.
+
+    Raises:
+        osrlib.errors.ContentValidationError: If the adventure has any problem other than a reserved id, such as a
+            reference to a monster, an item, an area, or a quest that doesn't exist, or a treasure type letter
+            outside `A` to `V`. A save stored under an earlier osrlib can fail a check that the installed
+            osrlib added.
+    """
+    try:
+        validate_adventure(game.adventure, load_monsters(), load_equipment())
+    except ContentValidationError:
+        unreserved = _without_reserved_ids(game.adventure)
+        if unreserved is None:
+            raise
+        try:
+            validate_adventure(unreserved, load_monsters(), load_equipment())
+        except ContentValidationError:
+            pass
+        else:
+            return
+        # osrlib's reasons for the adventure in the save, and not for the copy.
+        raise
+
+
+def _without_reserved_ids(adventure: Adventure) -> Adventure | None:
+    """Return a copy in which no id has the reserved form, or `None` if the adventure has none or can't be copied.
+
+    The copy has another character in place of each reserved id's slash, one that the adventure doesn't have anywhere.
+    So equal ids stay equal, different ids stay different, and every id keeps its length and its `@`, and every other
+    check of osrlib's has the same result for the copy.
+    """
+    text = adventure.model_dump_json()
+    if _RESERVED_SLASH.search(text) is None:
+        return None
+    used = set(text)
+    # Only a text that has every printable character of Unicode leaves none to use.
+    unused = (character for code in range(_FIRST_STAND_IN, sys.maxunicode + 1) if (character := chr(code)) not in used)
+    stand_in = next((character for character in unused if character.isprintable()), None)
+    if stand_in is None:
+        return None
+    try:
+        return Adventure.model_validate_json(_RESERVED_SLASH.sub(rf"\1{stand_in}", text))
+    except ValidationError:
+        return None
 
 
 def load_stored_save(save_id: str, document: Mapping[str, object]) -> GameSession:
@@ -384,26 +440,28 @@ class SessionManager:
 
         Raises:
             ApiError: With status 422 and the code `party_invalid`, if the party has more than
-                [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE] members, or if two
-                members arrive with the same id, like two copies of one character with an id. osrlib
-                keeps an id a member already has, and skips it when it assigns ids to the others. A
-                command identifies a party member by id.
-            osrlib.errors.ContentValidationError: If `GameSession.new` refuses the adventure.
+                [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE] members, or if osrlib refuses
+                the party, like one in which two members arrive with the same id. The error then has
+                osrlib's `rejections`. osrlib keeps an id a member already has, and skips it when it
+                assigns ids to the others. A command identifies a party member by id.
+            osrlib.errors.StartRefused: If `GameSession.new` refuses the adventure.
         """
         if len(party.members) > MAX_PARTY_SIZE:
             raise party_too_large()
-        # osrlib raises ContentValidationError for two members with one id, and the API reports a party it can't
-        # form as party_invalid.
-        member_ids = [member.id for member in party.members if member.id is not None]
-        if len(set(member_ids)) != len(member_ids):
-            raise invalid("party_invalid", "Two characters in the party have the same id.")
-        game = GameSession.new(
-            party,
-            adventure,
-            seed=seed,
-            ruleset=ruleset,
-            player_handle_key=secrets.token_bytes(32),
-        )
+        try:
+            game = GameSession.new(
+                party,
+                adventure,
+                seed=seed,
+                ruleset=ruleset,
+                player_handle_key=secrets.token_bytes(32),
+            )
+        except StartRefused as error:
+            # The API reports a party that osrlib can't start with as party_invalid, and any other refusal is about
+            # the adventure.
+            if any(rejection.code in _PARTY_REFUSALS for rejection in error.rejections):
+                raise invalid("party_invalid", str(error), rejections=list(error.rejections)) from error
+            raise
         return self._store_new(client, name=name, adventure_id=adventure_id, game=game)
 
     def restore(self, client: str, *, name: str | None, adventure_id: str | None, game: GameSession) -> SessionRow:
@@ -454,9 +512,10 @@ class SessionManager:
         The database has the new state before the method returns. When osrlib refuses the
         command, the method writes nothing and leaves the revision as it was.
 
-        The manager refuses a command that adds a member, such as `AddMember`, `EnrolRecruit`, or `JoinParty`, on a
+        The manager refuses a command that adds a member, such as `AddMember`, `EnrolRecruit`, or `Rejoin`, on a
         party of [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE] members before osrlib sees it, so the size
-        check comes before osrlib's own checks, like the one for the session's mode.
+        check comes before osrlib's own checks, like the one for the session's mode. It refuses a `CarryOn` that names
+        more characters than that in the same way.
 
         Args:
             client: The caller's client.
@@ -481,7 +540,8 @@ class SessionManager:
                 another server process wrote the session after this request read it and before
                 this request wrote it. With status 422 and the code `party_invalid`, if the
                 command adds a member and the party already has
-                [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE] members. With status 500
+                [`MAX_PARTY_SIZE`][bxapi.session_manager.MAX_PARTY_SIZE] members, or if a `CarryOn`
+                names more characters than that. With status 500
                 and the code `session_unreadable`, if osrlib can't load the stored session. Also any error that
                 `authorize` raises.
             StorageFull: If the client has reached the limit on its stored bytes. The method
@@ -723,11 +783,29 @@ class SessionManager:
 
 
 def _require_room_in_party(game: GameSession, command: Command) -> None:
-    """Refuse a command that adds a member to a party that already has the most members the server allows."""
+    """Refuse a command that would give the party more members than the server allows.
+
+    A `CarryOn` replaces the whole party, so the number of characters it names is the size of the new one. A join that
+    the referee has held until the encounter ends already has a place, because the server can't refuse it when it runs.
+    A held departure frees no place until it happens.
+    """
     if isinstance(command, HoldUntilEncounterEnds):
         command = command.command
-    adds_member = isinstance(command, AddMember | EnrolRecruit | JoinParty | OfferRetainer)
-    if adds_member and len(game.party.members) >= MAX_PARTY_SIZE:
+    if isinstance(command, CarryOn) and len(command.character_ids) > MAX_PARTY_SIZE:
+        raise party_too_large()
+    if not isinstance(command, AddMember | EnrolRecruit | JoinParty | OfferRetainer | Rejoin):
+        return
+    joining = {
+        held.character_ref
+        for held in game.held_commands
+        if isinstance(held, JoinParty) and held.character_ref not in game.joined_characters
+    }
+    if isinstance(command, JoinParty):
+        joining.add(command.character_ref)
+        added = len(joining)
+    else:
+        added = len(joining) + 1
+    if len(game.party.members) + added > MAX_PARTY_SIZE:
         raise party_full()
 
 

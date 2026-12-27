@@ -182,7 +182,9 @@ def test_a_party_osrlib_refuses_is_party_invalid(referee: TestClient) -> None:
     problem(referee.post("/v1/sessions", json=empty_party), 422, "party_invalid")
     twin = roll_characters()[0].model_copy(update={"id": "character-0002"})
     twins = {"adventure_id": BARROW_ID, "party_document": party_to_document([twin, twin])}
-    problem(referee.post("/v1/sessions", json=twins), 422, "party_invalid")
+    refused = problem(referee.post("/v1/sessions", json=twins), 422, "party_invalid")
+    assert refused["rejections"] == [{"code": "session.start.party_invalid", "params": {}}]
+    assert "character-0002" in refused["detail"]
     broken = {"adventure_id": BARROW_ID, "party_document": {"kind": "save", "payload": {}}}
     problem(referee.post("/v1/sessions", json=broken), 422, "content_invalid")
     assert ok(referee.get("/v1/sessions"))["total"] == 0
@@ -735,7 +737,7 @@ def test_a_stored_session_osrlib_cannot_load_is_unreadable_without_details(
     send(referee, session["id"], ENTER)
     document = ok(referee.post(f"/v1/sessions/{session['id']}/saves"), 201)
     stored = ok(referee.get(f"/v1/saves/{document['id']}/document"))
-    stored["payload"]["mode"] = "SECRET-TRAP-AT-3,4"
+    stored["payload"]["run"]["mode"] = "SECRET-TRAP-AT-3,4"
     with sqlite3.connect(keyed_settings.database) as connection:
         connection.execute(
             "UPDATE sessions SET document = ?, revision = revision + 1 WHERE id = ?",
@@ -899,7 +901,7 @@ def test_a_referee_cannot_open_an_encounter_in_town_or_after_the_game_ends(refer
     refused = send(referee, session["id"], SPAWN)
     assert (refused["accepted"], refused["rejections"][0]["code"]) == (False, "session.command.wrong_mode")
     ended = save_game(Oracle(roll_characters()).game)
-    ended["payload"]["mode"] = "game_over"
+    ended["payload"]["run"]["mode"] = "game_over"
     imported = ok(referee.post("/v1/saves/import", json=ended), 201)
     restored = ok(referee.post(f"/v1/saves/{imported['id']}/restore"), 201)
     assert restored["ended"]

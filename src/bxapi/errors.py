@@ -39,7 +39,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from osrlib.core.validation import Rejection
-from osrlib.errors import ContentValidationError, ReplayVersionError, SaveVersionError
+from osrlib.errors import ContentValidationError, ReplayVersionError, SaveVersionError, StartRefused
 from pydantic import BaseModel, ConfigDict, field_validator
 from pydantic.json_schema import SkipJsonSchema
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -188,6 +188,7 @@ class Problem(BaseModel):
     - `validation_error` adds `errors` and `error_count`.
     - `content_invalid` adds `errors` and `error_count` when the `payload` of an adventure document doesn't fit
       osrlib's `Adventure` schema.
+    - `party_invalid` adds `rejections` when osrlib refuses to start a game with the party.
     - `not_found` adds `resource` and `id`.
     - `revision_conflict` and `session_busy` add `revision`.
     - `referee_command` adds `command_type`.
@@ -247,7 +248,8 @@ class Problem(BaseModel):
     entries, each with `code` and `params`. Present on `referee_member`: one osrlib `Rejection` for each member the
     command orders whom no player may order, with the member's id in `params.character`. Its `code` is
     `party.control.referee_controls` for a member the referee controls, or `party.control.deserting` for a deserting
-    retainer."""
+    retainer. Present on `party_invalid` when osrlib refuses to start a game with the party: osrlib's reasons, such as
+    `session.start.party_invalid`. A `content_invalid` for a game that osrlib refuses to start has them too."""
 
     @field_validator("detail")
     @classmethod
@@ -444,7 +446,8 @@ def content_invalid(error: ContentValidationError) -> ApiError:
     Returns:
         An [`ApiError`][bxapi.errors.ApiError] with the code `content_invalid`. For a
         [`PayloadValidationError`][bxapi.errors.PayloadValidationError], its `errors` member lists the first 20
-        problems, and `error_count` states how many there are.
+        problems, and `error_count` states how many there are. For osrlib's `StartRefused`, its
+        `rejections` member has osrlib's reasons.
 
     Examples:
         ```python
@@ -463,6 +466,8 @@ def content_invalid(error: ContentValidationError) -> ApiError:
     extras: dict[str, Any] = {}
     if isinstance(error, PayloadValidationError):
         extras = {"errors": error.errors, "error_count": error.error_count}
+    elif isinstance(error, StartRefused):
+        extras = {"rejections": list(error.rejections)}
     return ApiError(422, "content_invalid", str(error), **extras)
 
 

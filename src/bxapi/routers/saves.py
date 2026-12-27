@@ -108,7 +108,7 @@ def list_saves(
                 "(such as unknown monster, item, area, or quest references or a treasure type letter outside `A` to "
                 "`V`, or an id longer than 200 characters), the saved state is one that play can't use (such as an "
                 "effect param that play can't read, an unknown magic item id, a malformed map key, a party member "
-                "without an id, or a `provisions_day` that isn't the day of `clock_rounds`), the adventure's `name` "
+                "without an id, or a `provisions_day` that isn't the day of `clock.rounds`), the adventure's `name` "
                 "contains a control character, `clock.rounds` exceeds 2^63 - 1, or the party has more members than "
                 "the server allows, which is 20 plus the number of the adventure's `characters` who have joined the "
                 "party in the game. Check `detail` and fix the document.",
@@ -135,7 +135,9 @@ def import_save(
     `GET /v1/saves/{save_id}/document` on the source server, upload here, then call
     `POST /v1/saves/{save_id}/restore` to resume play.
 
-    Loads the document with osrlib's `load_game` and validates the embedded adventure. Checks that `clock.rounds` fits
+    Loads the document with osrlib's `load_game`, and checks the embedded adventure as `POST /v1/adventures` does.
+    The one difference is an id of the form `@<key>/<id>`, which osrlib 3.0 reserved: an older game whose adventure has
+    one plays on, so its save is accepted if the adventure has no other problem. Checks that `clock.rounds` fits
     in a 64-bit integer, that `adventure.name` contains no control characters, and that the party has at most 20
     members plus one for each of the adventure's `characters` who has joined it, a size that every save from a bxapi
     server is within. Then re-serializes the document in the installed osrlib's format. The imported save has

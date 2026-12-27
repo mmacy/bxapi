@@ -181,8 +181,8 @@ def test_new_sessions_persist_independent_handle_keys_and_keep_them_out_of_views
     first_document = db.get_session_with_document(CLIENT, first.id)
     second_document = db.get_session_with_document(CLIENT, second.id)
     assert first_document is not None and second_document is not None
-    assert first_document.document["payload"]["player_handle_key"] == first_key.hex()
-    assert second_document.document["payload"]["player_handle_key"] == second_key.hex()
+    assert first_document.document["payload"]["run"]["player_handle_key"] == first_key.hex()
+    assert second_document.document["payload"]["run"]["player_handle_key"] == second_key.hex()
     assert first_key != second_key
 
     manager.execute(CLIENT, first.id, ENTER_FEATURE)
@@ -242,7 +242,7 @@ def test_feature_handle_survives_cache_reload_and_restore(databases: Callable[[]
     assert feature_handle(manager, restored.id) == handle
     restored_document = db.get_session_with_document(CLIENT, restored.id)
     assert restored_document is not None
-    assert restored_document.document["payload"]["player_handle_key"] == key.hex()
+    assert restored_document.document["payload"]["run"]["player_handle_key"] == key.hex()
     assert manager.execute(CLIENT, restored.id, TakeTreasure(feature_id=handle)).result.accepted
     for call in (
         lambda: manager.read("other", restored.id, save_game),
@@ -257,14 +257,14 @@ def test_legacy_save_uses_its_seed_derived_handle_without_adding_a_key() -> None
     legacy = GameSession.new(party(), FEATURE_ADVENTURE, seed=23)
     legacy.execute(ENTER_FEATURE)
     document = save_game(legacy)
-    assert "player_handle_key" not in document["payload"]
+    assert "player_handle_key" not in document["payload"]["run"]
 
     first = load_game(document)
     second = load_game(document)
     handle = build_player_view(first).explored[0].features[0].id
     assert handle == build_player_view(second).explored[0].features[0].id
     assert first.execute(TakeTreasure(feature_id=handle)).accepted
-    assert "player_handle_key" not in save_game(first)["payload"]
+    assert "player_handle_key" not in save_game(first)["payload"]["run"]
 
 
 def test_an_explicit_handle_key_round_trips() -> None:
@@ -272,9 +272,9 @@ def test_an_explicit_handle_key_round_trips() -> None:
     game = GameSession.new(party(), FEATURE_ADVENTURE, seed=29, player_handle_key=key)
     game.execute(ENTER_FEATURE)
     document = save_game(game)
-    assert document["payload"]["player_handle_key"] == key.hex()
+    assert document["payload"]["run"]["player_handle_key"] == key.hex()
     restored = load_game(document)
-    assert save_game(restored)["payload"]["player_handle_key"] == key.hex()
+    assert save_game(restored)["payload"]["run"]["player_handle_key"] == key.hex()
     assert restored.view(Visibility.PLAYER) == game.view(Visibility.PLAYER)
 
 

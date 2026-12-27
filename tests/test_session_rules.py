@@ -7,11 +7,15 @@ from osrlib.core.classes import ClassDefinition
 from osrlib.core.rng import RngStreams
 from osrlib.core.ruleset import Ruleset
 from osrlib.core.spells import SpellTemplate
+from osrlib.crawl.commands import LeaveAdventure
+from osrlib.crawl.party import Party
+from osrlib.crawl.session import GameSession
 from osrlib.data import load_classes, load_spells
+from osrlib.persistence import save_game
 
 from bxapi.adventures import adventure_document
 
-from .support.adventures import BARROW
+from .support.adventures import BARROW, MARSH
 from .support.characters import roll_characters
 from .support.sessions import ok, problem, send, start, state
 
@@ -111,3 +115,56 @@ def test_session_rules_change_nothing(player: TestClient, referee: TestClient) -
     ok(player.get(f"/v1/sessions/{session_id}/rules/spells/{GLIMMER.id}"))
     ok(player.get(f"/v1/sessions/{session_id}/rules/classes/{WITCH.id}"))
     assert state(player, session_id) == before
+
+
+def test_a_session_serves_a_spell_the_party_brought_from_another_adventure(
+    player: TestClient, referee: TestClient
+) -> None:
+    # No operation takes a party from one adventure to the next, so only a save that osrlib wrote has such a spell.
+    witch = create_character(
+        name="Hex",
+        class_id="magic_user",
+        alignment=Alignment.NEUTRAL,
+        ruleset=Ruleset(),
+        stream=RngStreams(master_seed=5).get(CHARACTER_CREATION_STREAM),
+        spell_catalog=load_spells().model_copy(update={"spells": (*load_spells().spells, GLIMMER)}),
+        starting_spell_ids=[GLIMMER.id],
+    ).character
+    first = GameSession.new(Party(members=[witch]), BARROW.model_copy(update={"spells": (GLIMMER,)}), seed=1)
+    assert first.execute(LeaveAdventure()).accepted
+    second = GameSession.new(first.hand_off().party_state, BARROW, seed=1)
+    imported = ok(referee.post("/v1/saves/import", json=save_game(second)), 201)
+    session_id = ok(player.post(f"/v1/saves/{imported['id']}/restore"), 201)["id"]
+    [brought] = [spell for spell in ok(player.get(f"/v1/sessions/{session_id}/view"))["spell_names"] if "/" in spell]
+    assert brought.startswith("@") and brought.endswith(f"/{GLIMMER.id}")
+    for name in (brought, brought.replace("/", "%2F")):
+        spell = ok(player.get(f"/v1/sessions/{session_id}/rules/spells/{name}"))
+        assert (spell["id"], spell["name"]) == (brought, GLIMMER.name)
+    problem(player.get(f"/v1/sessions/{session_id}/rules/spells/@nowhere/{GLIMMER.id}"), 404, "not_found")
+
+
+def test_a_session_serves_a_spell_that_only_its_map_or_town_defines(player: TestClient, referee: TestClient) -> None:
+    # osrlib finds the definition of a carried spell in the state of the map and the towns that are in play.
+    flare = bundled_spell("magic_missile", "@mines/flare", "Flare").model_dump(mode="json")
+    [ash, *_] = roll_characters()
+    ash.spell_book = ("@mines/flare",)
+    region = {"charted": [], "sites": {}}
+    blocks = [
+        (MARSH, ("regions", "marsh")),
+        (MARSH, ("towns", "marsh:alder")),
+        (BARROW, ("towns", "the-barrow-of-the-forgotten-king")),
+    ]
+    for adventure, (kind, key) in blocks:
+        document = save_game(GameSession.new(Party(members=[ash.model_copy(deep=True)]), adventure, seed=1))
+        setting_state = document["payload"]["setting_state"]
+        if kind == "towns":
+            assert list(setting_state["towns"]) == [key]
+        # A spell of a place that isn't in play stays out of reach.
+        setting_state.setdefault("regions", {})["elsewhere"] = region | {"spells": [flare | {"id": "@far/flare"}]}
+        setting_state[kind].setdefault(key, dict(region))["spells"] = [flare]
+        imported = ok(referee.post("/v1/saves/import", json=document), 201)
+        session_id = ok(player.post(f"/v1/saves/{imported['id']}/restore"), 201)["id"]
+        assert "@mines/flare" in ok(player.get(f"/v1/sessions/{session_id}/view"))["spell_names"]
+        path = f"/v1/sessions/{session_id}/rules/spells"
+        assert ok(player.get(f"{path}/@mines/flare")) == flare
+        problem(player.get(f"{path}/@far/flare"), 404, "not_found")

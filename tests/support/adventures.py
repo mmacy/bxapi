@@ -3,7 +3,8 @@
 import copy
 from typing import Any
 
-from osrlib.crawl.adventure import Adventure, TownSpec
+from osrlib.core.wilderness import Terrain
+from osrlib.crawl.adventure import Adventure, AdventurePlacement, Setting, SettingTown, SitePlacement, TownSpec
 from osrlib.crawl.dungeon import (
     DoorSpec,
     DungeonSpec,
@@ -14,6 +15,8 @@ from osrlib.crawl.dungeon import (
     TrapSpec,
     WanderingSpec,
 )
+from osrlib.crawl.gates import FlagEqualsCondition
+from osrlib.crawl.region import HexSpec, RegionSpec
 
 from bxapi.adventures import adventure_document, builtin_adventures
 
@@ -23,6 +26,7 @@ __all__ = [
     "DOORED_HALL",
     "ENTER_HALL",
     "HALL",
+    "MARSH",
     "TRAPPED",
     "a_document",
     "barrow_document",
@@ -71,6 +75,45 @@ def hall(*, door: bool = False) -> Adventure:
 HALL = hall()
 DOORED_HALL = hall(door=True)
 ENTER_HALL = {"command_type": "enter_dungeon", "dungeon_id": "hall"}
+
+
+def _marsh() -> Adventure:
+    """Return an adventure on a map of swamp, where a party without a road soon loses its way.
+
+    The party starts in Alder, at the middle of the map, whose hex is clear. The hall is on the starting chart. The
+    party has to find the vault, and a flag hides the crypt.
+    """
+    level = LevelSpec(number=1, width=2, height=1, entrance=(0, 0), wandering=WanderingSpec(enabled=False))
+    names = {"hall": "The Long Hall", "vault": "The Sunken Vault", "crypt": "The Crypt of Names"}
+    setting = Setting(
+        id="marsh",
+        name="The Grey Marsh",
+        region=RegionSpec(
+            rows=("SSSSSSS",) * 3 + ("SSSPSSS",) + ("SSSSSSS",) * 3,
+            legend={"S": Terrain.SWAMP, "P": Terrain.CLEAR},
+            places=(HexSpec(at="0101", name="The Heron Stone"),),
+        ),
+        towns=(SettingTown(id="alder", at="0404", town=TownSpec(name="Alder", description="A town on stilts.")),),
+    )
+    placement = AdventurePlacement(
+        town="alder",
+        dungeons={
+            "hall": SitePlacement(at="0404"),
+            "vault": SitePlacement(at="0201", charted=False),
+            "crypt": SitePlacement(at="0601", shown_when=FlagEqualsCondition(key="names_read", value=True)),
+        },
+    )
+    return Adventure(
+        name="Across the Marsh",
+        town=TownSpec(name="Anytown", description="Never shown."),
+        dungeons=tuple(DungeonSpec(id=key, name=name, levels=(level,)) for key, name in names.items()),
+        setting=setting,
+        placement=placement,
+    )
+
+
+MARSH = _marsh()
+"""An adventure with a map, for overland travel. See `_marsh`."""
 
 
 def a_document(name: str = "Second Barrow", **changes: Any) -> dict[str, Any]:

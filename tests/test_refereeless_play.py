@@ -542,6 +542,7 @@ def test_a_count_of_turns_fires_a_trigger_and_the_players_see_what_it_does(
         "since_flag": "sluice",
         "occurrence": 1,
         "rounds_total": opened_at + 60 * POND_TURNS,
+        "missed_for": None,
     }
     rounds = {"sluice": opened_at, "pond": mark["rounds_total"]}
     assert referee_view(play)["flag_rounds"] == rounds
@@ -553,7 +554,7 @@ def test_a_count_of_turns_fires_a_trigger_and_the_players_see_what_it_does(
     # A save has the rounds, and a session restored from it counts from them.
     saved = ok(player.post(f"/v1/sessions/{play.id}/saves", json={}), 201)
     document = ok(referee.get(f"/v1/saves/{saved['id']}/document"))
-    assert document["payload"]["flag_rounds"] == rounds
+    assert document["payload"]["adventure_state"]["flag_rounds"] == rounds
     again = Scenario.restored(player, referee, document)
     assert referee_view(again)["flag_rounds"] == rounds
     # Another pull writes the flag again, which starts the count over from that write.

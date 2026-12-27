@@ -27,8 +27,9 @@ from osrlib.errors import ContentValidationError, SaveVersionError
 from osrlib.versioning import check_document, stamp_document
 from pydantic import ValidationError
 
+from bxapi.auth import Principal
 from bxapi.db import Database
-from bxapi.errors import MAX_DETAIL_LENGTH, PayloadValidationError, not_found, shorten
+from bxapi.errors import MAX_DETAIL_LENGTH, PayloadValidationError, invalid, not_found, shorten
 from bxapi.models import ApiModel, has_control_character
 
 __all__ = [
@@ -398,15 +399,16 @@ def builtin_adventures() -> Mapping[str, BuiltinAdventure]:
     return MappingProxyType(found)
 
 
-def find_adventure(db: Database, client: str, adventure_id: str) -> Adventure:
+def find_adventure(db: Database, principal: Principal, adventure_id: str) -> Adventure:
     """Return the adventure with an id: one that comes with the server, or one the client stored.
 
     Call it to start a session. The function parses a stored document again, so the installed
-    osrlib checks an adventure that was stored under an older one.
+    osrlib checks an adventure that was stored under an older one. When osrlib refuses it, only a
+    referee gets the reason, which can name parts of the adventure that the players haven't seen.
 
     Args:
         db: The database.
-        client: The name of the caller's client application.
+        principal: The caller, whose client the adventure belongs to.
         adventure_id: The id from the request.
 
     Returns:
@@ -414,14 +416,23 @@ def find_adventure(db: Database, client: str, adventure_id: str) -> Adventure:
 
     Raises:
         ApiError: With status 404 and the code `not_found`, if the id matches no built-in
-            adventure and no adventure the client stored.
+            adventure and no adventure the client stored. With status 422 and the code `content_invalid`,
+            if the stored document no longer passes the installed osrlib's checks and the caller is
+            a player.
         osrlib.errors.ContentValidationError: If the stored document no longer passes the
-            installed osrlib's checks.
+            installed osrlib's checks and the caller is a referee.
     """
     builtin = builtin_adventures().get(adventure_id)
     if builtin is not None:
         return builtin.adventure
-    document = None if is_builtin(adventure_id) else db.get_adventure_document(client, adventure_id)
+    document = None if is_builtin(adventure_id) else db.get_adventure_document(principal.client, adventure_id)
     if document is None:
         raise not_found("adventure", adventure_id)
-    return parse_adventure(document)
+    try:
+        return parse_adventure(document)
+    except ContentValidationError as error:
+        if principal.is_referee:
+            raise
+        raise invalid(
+            "content_invalid", "The server's osrlib refuses the stored document of this adventure."
+        ) from error

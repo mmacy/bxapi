@@ -6,7 +6,7 @@ request at a time on each session. Session info, the session list, renaming, del
 read and write the database directly.
 """
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from fastapi import APIRouter, Body, Path, Query, Request, Response
@@ -188,8 +188,10 @@ _NOT_TACTICAL = (
     "`tactical`."
 )
 _PARTY_FULL = (
-    "`party_invalid`: The command adds a member (`add_member`, `enrol_recruit`, `offer_retainer`, `join_party`, or "
-    "a `hold_until_encounter_ends` with a `join_party`) and the party already has 20 members or more. "
+    "`party_invalid`: The command adds a member (`add_member`, `enrol_recruit`, `offer_retainer`, `rejoin`, "
+    "`join_party`, or a `hold_until_encounter_ends` with a `join_party`) and the party already has 20 members or "
+    "more, or a `carry_on` names more than 20 characters. A companion whose `join_party` is held until the encounter "
+    "ends counts as a member. "
     "The server checks the party's size before osrlib checks the command, so a full party gets this code in any mode. "
     "Nothing ran, and `revision` stays as it was. To make room, dismiss a retainer with `dismiss_retainer`, take a "
     "dead member out with `leave_behind` in town, or have the referee send `remove_member`."
@@ -231,11 +233,12 @@ class SessionInfo(ApiModel):
     adventure_name: str
     """Title of the session's embedded adventure."""
     mode: SessionMode
-    """Current session mode (`town`, `exploring`, `encounter`, `battle`, `tactical`, `game_over`, or
-    `victory`) after the last accepted command. A fight is in `battle` mode, or in `tactical` mode when the
-    session's ruleset has `combat_mode` set to `"tactical"` and the party is in a dungeon."""
+    """Current session mode (`town`, `traveling`, `exploring`, `encounter`, `battle`, `tactical`, `returning`,
+    `game_over`, `victory`, or `left`) after the last accepted command. `traveling` is the road between the places of
+    an adventure that has a map, and `left` follows an accepted `leave_adventure`. A fight is in `battle` mode, or in
+    `tactical` mode when the session's ruleset has `combat_mode` set to `"tactical"` and the party is in a dungeon."""
     ended: bool
-    """Whether the session has reached a terminal mode (`game_over` or `victory`)."""
+    """Whether the session is in a terminal mode (`game_over`, `victory`, or `left`)."""
     revision: int
     """Count of accepted command requests in this session. Starts at 0 on `POST /v1/sessions` and on
     `POST /v1/saves/{save_id}/restore`."""
@@ -246,10 +249,11 @@ class SessionInfo(ApiModel):
     engine_version: str
     """osrlib version string that last wrote the session."""
     ruleset: Ruleset
-    """Optional rules the session plays under, as osrlib's `Ruleset`, with every option filled in. A session keeps
-    its ruleset for life. Read `referee` to learn whether the game has a referee: with `"absent"`, the players give
-    every member's orders and no command gets 403 `referee_member`. Read `combat_mode` to learn whether battles are
-    fought on a grid, and `companion_control` for who gives a new companion's orders."""
+    """Optional rules the session plays under, as osrlib's `Ruleset`, with its defaults filled in. Only
+    `winning_town` is missing at its default, `"home"`. A session keeps its ruleset for life. Read `referee` to learn
+    whether the game has a referee: with `"absent"`, the players give every member's orders and no command gets 403
+    `referee_member`. Read `combat_mode` to learn whether battles in dungeons are fought on a grid, and
+    `companion_control` for who gives a new companion's orders."""
     created_at: str
     """UTC timestamp when the server created the session, in RFC 3339 format such as
     `"2026-11-20T22:01:05Z"`."""
@@ -428,7 +432,7 @@ class CommandOutcome(ApiModel):
     mode: SessionMode
     """Session mode after the command."""
     ended: bool
-    """Whether `mode` is terminal (`game_over` or `victory`)."""
+    """Whether `mode` is terminal (`game_over`, `victory`, or `left`)."""
     revision: int
     """Session revision after the command (incremented by 1 when `accepted` is `true`)."""
     view: PlayerView | SkipJsonSchema[None] = left_out_when_none()
@@ -613,6 +617,24 @@ def _require_sender(command: Command, principal: Principal) -> None:
         raise forbidden("referee_required", "Only an API key with the referee role can set a command's source.")
 
 
+def _carried_spells(game: GameSession) -> Iterator[SpellTemplate]:
+    """Yield the definitions of spells from other adventures in the parts of the game's state that are in play.
+
+    osrlib has no public function that returns them. The parts are the party's state, the adventure's own, the state of
+    the adventure's town, or of every town on its map, and the state of its map. `setting_state` can also have towns
+    and maps of other adventures, whose spells this game doesn't use.
+    """
+    setting = game.adventure.setting
+    if setting is None:
+        places = [state for key, state in game.setting_state.towns.items() if key == game.adventure_state.key]
+    else:
+        # The key of a town on a map is `<setting>:<town>`.
+        towns = [state for key, state in game.setting_state.towns.items() if key.startswith(f"{setting.id}:")]
+        places = [*towns, *(state for key, state in game.setting_state.regions.items() if key == setting.id)]
+    for state in (game.party_state, game.adventure_state, *places):
+        yield from state.spells
+
+
 def _require_order(principal: Principal, command: Command) -> Callable[[GameSession], None]:
     """Return the check that raises the 403 for a player who orders a member whose orders only the referee gives.
 
@@ -696,11 +718,14 @@ def _run(
                 VALIDATION_ERROR
                 + " Sending both `character_ids` and `party_document`, sending neither, or passing more than 20 "
                 "`character_ids` returns this code too.",
-                "`party_invalid`: osrlib refuses the party (such as an empty `character_ids` list), `party_document` "
-                "has more than 20 characters, or two party members share the same id.",
+                "`party_invalid`: osrlib refuses the party (such as an empty `character_ids` list, or two members who "
+                "share the same id), or `party_document` has more than 20 characters. `rejections` has osrlib's "
+                "reasons when it refuses to start the game.",
                 "`content_invalid`: `party_document` isn't a valid party document, or the server's osrlib refuses a "
                 "stored adventure or a stored character that an older osrlib version accepted, such as a character "
-                "whose custom class casts from two spell lists. Fix the party document, upload a fixed adventure via "
+                "whose custom class casts from two spell lists. `detail` has osrlib's reason. For a `player` key, it "
+                "says only that osrlib refuses the stored adventure, because the reason can name parts of the "
+                "adventure that the players haven't seen. Fix the party document, upload a fixed adventure via "
                 "`POST /v1/adventures` and start the session with the new `adventure_id`, or import a fixed character "
                 "via `POST /v1/characters/import` and send its new id.",
             ],
@@ -727,7 +752,7 @@ def create_session(request: Request, principal: CurrentPrincipal, body: CreateSe
             "referee_required", "Only an API key with the referee role can start a session from a party document."
         )
     db = _db(request)
-    adventure = find_adventure(db, principal.client, body.adventure_id)
+    adventure = find_adventure(db, principal, body.adventure_id)
     party = _party(db, principal, body)
     row = _sessions(request).start(
         principal.client,
@@ -749,8 +774,8 @@ def list_sessions(
     mode: Annotated[
         SessionMode | None,
         Query(
-            description="Filter to sessions in this mode (`town`, `exploring`, `encounter`, `battle`, `tactical`, "
-            "`game_over`, or `victory`). Omit to return sessions in all modes."
+            description="Filter to sessions in this mode (`town`, `traveling`, `exploring`, `encounter`, `battle`, "
+            "`tactical`, `returning`, `game_over`, `victory`, or `left`). Omit to return sessions in all modes."
         ),
     ] = None,
 ) -> Page[SessionInfo]:
@@ -1120,9 +1145,28 @@ def send_command(
       choices `town_recruit` lists for the class, and adds the character at the back of the marching order with gold
       and no gear. `leave_behind` takes a dead or petrified member, or a living player character who retires, out of
       the party with everything they carry, so take what the party wants first. An item the adventure still needs
-      stays with the party. `town_roll_recruit_rejections`, `town_enrol_recruit_rejections`, and
-      `town_leave_behind_rejections` answer ahead of time. An `enrol_recruit` for a party that already has
-      `max_party_size` members gets 422 `party_invalid`.
+      stays with the party. The character waits in town, in the view's `away`, and `rejoin` brings them back, unless
+      the party had fallen when they left. `town_roll_recruit_rejections`, `town_enrol_recruit_rejections`, and
+      `town_leave_behind_rejections` answer ahead of time. An `enrol_recruit` or a `rejoin` for a party that already
+      has `max_party_size` members gets 422 `party_invalid`.
+    - **Ending a trip and the adventure (`end_expedition`, `leave_adventure`, `carry_on`):** The view's
+      `expedition_open` is `true` while the party is on a trip whose treasure isn't shared out. Coming back to town with
+      `travel_to_town` or `enter_town` ends the trip. After a referee's `place_party` puts the party in town, it stays
+      open unless the command has `ends_expedition` set to `true`, and `leave_adventure` and the command that starts a
+      trip get `town.expedition.open` until you send `end_expedition`. That command is `enter_dungeon`, or `set_out` in
+      an adventure with a map. `leave_adventure` ends the session in `left` mode. When `party_fallen` is `true`, the
+      command that starts a trip gets `party.fallen` until a member who fell is restored, and `leave_adventure` gives
+      up, in `game_over` mode. In a session that has ended with a fallen party, `carry_on` replaces the party with the
+      characters in `character_ids`, who stayed in town and are in the view's `away`. The session stays in `game_over`
+      mode until a referee sends `place_party`, which puts the new party back in play. A `carry_on` that names more than
+      `max_party_size` characters gets 422 `party_invalid`.
+    - **Overland travel (`set_out`, `travel`, `enter_town`, `enter_dungeon`, `leave_dungeon`):** An adventure with a map
+      is one whose document has a `setting` and a `placement`. Without a map, `enter_dungeon` works from town, and
+      osrlib refuses the others. With one, `enter_dungeon` from town gets `travel.map.use_road`, and without one,
+      `set_out` gets `travel.map.none`. Those two come before any other reason in town, even a fallen party. `set_out`
+      takes the party from town to `traveling` mode, where each `travel` in a `direction` moves it toward the next hex.
+      The view's `travel` has the map as the party knows it and the hex where the party believes it is. A lost party can
+      be somewhere else, and only the referee view's `journey` says where.
     - **A normal human's class (`choose_class`):** A `normal_human` who has gained experience becomes a 1st-level
       cleric, fighter, magic-user, or thief. Read `class_choice_rejections` for the classes the session accepts. Send
       one first-level spell id in `spell_ids` for a magic-user, and none for the others.
@@ -1230,8 +1274,8 @@ def add_session_member(
     `"character-0002"`), which later commands take. The new member stands at the back of the marching order. Send
     `reorder_party` to move them.
 
-    osrlib decides whether the character may join. It accepts `add_member` in `town` and `exploring` mode only, and
-    only for a fresh character: one with no condition, such as `dead`, no stat modifier, and no magic item or
+    osrlib decides whether the character may join. It accepts `add_member` in `town`, `traveling`, and `exploring` mode
+    only, and only for a fresh character: one with no condition, such as `dead`, no stat modifier, and no magic item or
     valuable. When osrlib refuses, this operation returns HTTP 200 with `accepted` set to `false` and osrlib's
     `rejections`, such as `session.command.wrong_mode` or `party.add.under_effects`, and the session and `revision`
     stay as they were. When osrlib accepts, the server stores the session and increments `revision` by 1.
@@ -1632,8 +1676,7 @@ def preview_tactical_area(
             409: [_BUSY],
             422: [
                 VALIDATION_ERROR + " Missing or unknown `command_type` values return this code too.",
-                "`party_invalid`: The command adds a member and the party already has 20 members or more. "
-                "`POST /v1/sessions/{session_id}/commands` returns the same problem for the command.",
+                _PARTY_FULL + " `POST /v1/sessions/{session_id}/commands` returns the same problem for the command.",
             ],
             500: [INTERNAL_ERROR, _UNREADABLE],
         }
@@ -1917,7 +1960,7 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
 
 
 @router.get(
-    "/{session_id}/rules/spells/{spell_id}",
+    "/{session_id}/rules/spells/{spell_id:path}",
     dependencies=[LINKS_LICENSE],
     summary="Get a spell the player view names",
     response_description="osrlib's `SpellTemplate`, from the session's spell catalog.",
@@ -1940,14 +1983,18 @@ def get_session_spell(
     session_id: SessionId,
     spell_id: Annotated[
         str,
-        Path(description="Spell id from a key of `spell_names` in the player view, such as `magic_missile`."),
+        Path(
+            description="Spell id from a key of `spell_names` in the player view, such as `magic_missile`, or "
+            "`@mines/glow` for a spell from another adventure."
+        ),
     ],
 ) -> SpellTemplate:
     """Return osrlib's `SpellTemplate` for a spell that the session's player view names in `spell_names`.
 
     A session's adventure can add spells to the built-in catalog, and `GET /v1/rules/spells/{spell_id}` serves only
-    the built-in ones. This operation reads the session's own catalog, osrlib's `GameSession.effective_spells`, so
-    it also answers for a spell the adventure adds.
+    the built-in ones. This operation also answers for a spell the adventure adds, and for a spell from another
+    adventure, whose id has the form `@<key>/<id>`. Such a spell isn't in osrlib's `GameSession.effective_spells`, and
+    the game's state has its definition.
 
     The player view already has what a cast dialog needs: each usage's key, label, and target checks in
     `spell_modes`, each form's range in `spell_ranges` and `spell_range_texts`, and each member's missile counts in
@@ -1955,17 +2002,21 @@ def get_session_spell(
     the text in `intro` and in each mode's `prose`, to show a spell's full description.
 
     The operation serves the spells in `spell_names` and no others: the ones in a member's `spell_book`,
-    `memorized_spells`, `preparable_spells`, or `learnable_spells`, the ones on an identified scroll, and the ones
-    behind an effect on a member. So it answers for a spell the adventure adds as soon as a member could prepare or
-    learn it. A spell the view doesn't name gets 404 `not_found`, whether or not the session's catalog has it, so the
-    response doesn't reveal a spell on an unidentified scroll or a spell the adventure keeps for its monsters. A
-    player and a referee get the same answer.
+    `memorized_spells`, `preparable_spells`, or `learnable_spells`, the ones on an identified scroll, the ones behind an
+    effect on a member, and the `starting_spell_ids` that a class in `town_recruit` offers. So it answers for a spell
+    the adventure adds as soon as a member could prepare or learn it, or a recruit could start with it. A spell the view
+    doesn't name gets 404 `not_found`, whether or not the session's catalog has it, so the response doesn't reveal a
+    spell on an unidentified scroll or a spell the adventure keeps for its monsters. A player and a referee get the same
+    answer.
     """
 
     def read(game: GameSession) -> SpellTemplate:
         if spell_id not in build_player_view(game).spell_names:
             raise not_found("spell", spell_id, among="in the session's player view")
-        return game.effective_spells.get(spell_id)
+        for spell in (*game.effective_spells.spells, *_carried_spells(game)):
+            if spell.id == spell_id:
+                return spell
+        raise not_found("spell", spell_id, among="in the session's catalogs")
 
     return _sessions(request).read(principal.client, session_id, read)
 

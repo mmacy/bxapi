@@ -107,11 +107,11 @@ def met_the_goblins() -> dict[str, Any]:
 
 
 def belief_in_a_missing_trap(payload: dict[str, Any]) -> None:
-    payload["dungeon_state"]["trap_beliefs"] = {"barrow:1:shrine": "found"}
+    payload["adventure_state"]["dungeon"]["trap_beliefs"] = {"barrow:1:shrine": "found"}
 
 
 def guards_on_a_missing_line(payload: dict[str, Any]) -> None:
-    payload["dungeon_state"]["keyed_groups"]["barrow:1:guard_room"][0]["line"] = 4
+    payload["adventure_state"]["dungeon"]["keyed_groups"]["barrow:1:guard_room"][0]["line"] = 4
 
 
 def stored_template_disguised_as_itself(payload: dict[str, Any]) -> None:

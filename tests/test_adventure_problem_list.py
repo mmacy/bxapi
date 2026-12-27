@@ -96,9 +96,9 @@ def test_a_list_whose_every_item_is_refused_is_not_also_listed_as_too_short(play
     for level in levels(document):
         level["name"] = 7
     count = len(levels(document))
-    # pydantic adds one "too short" problem for the levels and another for the dungeons that contain them.
+    # pydantic adds a "too short" problem for the levels.
     cascades = [entry for entry in pydantic_errors(document) if entry["type"] == "too_short"]
-    assert [entry["loc"] for entry in cascades] == [("dungeons", 0, "levels"), ("dungeons",)]
+    assert [entry["loc"] for entry in cascades] == [("dungeons", 0, "levels")]
     problem, body = refusals(player, document)
     assert [error["loc"] for error in problem["errors"]] == [
         ["dungeons", 0, "levels", index, "name"] for index in range(count)

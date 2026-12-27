@@ -20,8 +20,8 @@ Walk through a dungeon-crawl session (one game in progress) of `builtin-barrow`,
    ```json
    {
      "api_version": "0.25.1",
-     "engine_version": "2.38.0",
-     "schema_version": 5,
+     "engine_version": "3.2.0",
+     "schema_version": 6,
      "auth_enabled": true,
      "client": "my-game",
      "role": "player",
@@ -138,8 +138,8 @@ The output blocks below format and abbreviate the server's compact JSON with `..
      "ended": false,
      "revision": 0,
      "clock": {"rounds": 0, "turns": 0, "days": 0},
-     "schema_version": 5,
-     "engine_version": "2.38.0",
+     "schema_version": 6,
+     "engine_version": "3.2.0",
      "ruleset": {"encumbrance": "basic", "combat_mode": "abstract", "referee": "present", ...},
      "created_at": "2026-11-21T05:24:33Z",
      "updated_at": "2026-11-21T05:24:33Z"

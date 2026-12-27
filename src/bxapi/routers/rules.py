@@ -426,10 +426,11 @@ def list_commands(
     mode: Annotated[
         SessionMode | None,
         Query(
-            description="Filter to commands legal in this session mode (`town`, `exploring`, `encounter`, `battle`, "
-            "`tactical`, `game_over`, or `victory`) under every ruleset. A session's ruleset can make a command legal "
-            "in more modes, and `GET /v1/sessions/{session_id}/commands` lists the commands legal in a session now. "
-            "Omit to return commands for all modes."
+            description="Filter to commands legal in this session mode (`town`, `traveling`, `exploring`, `encounter`, "
+            "`battle`, `tactical`, `returning`, `game_over`, `victory`, or `left`) under every ruleset. "
+            "A session's ruleset can make a command legal in more modes, and "
+            "`GET /v1/sessions/{session_id}/commands` lists the commands legal in a session now. Omit to return "
+            "commands for all modes."
         ),
     ] = None,
 ) -> Page[CommandSummary]:
