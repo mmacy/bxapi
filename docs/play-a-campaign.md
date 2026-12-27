@@ -1,0 +1,287 @@
+# Play a campaign
+
+A *campaign* lets the same party leave one adventure, play another, then come back to the first. Each visit is a *run*. You play it as a session, just as in [Play a game](play-a-game.md). When you close the run, the campaign records the party and the adventure's progress. Only one run can be open at a time.
+
+**Create the campaign before the first visit if you want to return.** You can [promote a standalone session](#keep-a-standalone-party) later, but only the party comes with you.
+
+## Choose the keys
+
+Use a player key and a referee key for the same client. A player can upload an adventure with a map and choose it for a standalone session. A new party has no history for the adventure to reveal. A player can also validate a map, create a campaign from stored characters, choose its initial rules, promote a party, and open, play, close, or abandon runs.
+
+You need a referee key to start with a party document or party state, replay a save, transfer documents between servers, or attach a restored session to an imported run. Only a referee can change the rules between runs or override them on promotion because those choices can reveal details about companions.
+
+Only a referee chooses a campaign's adventures, even built-in ones. A referee also manages stored maps, chooses maps for campaigns and promotions, and checks and supplies placements. Even a placement check can tell you which hexes contain water. Conditions in town descriptions or at dungeon entrances can test items, party members, flags, and position. An author could reveal a cursed sword or a lost party's true location. These restrictions apply from the start, even with `referee` set to `"absent"` in the ruleset.
+
+Use Bash, curl 7.82 or later, and jq. For a local test, start bxapi with both example keys. In a deployed client, send referee requests only from a trusted backend.
+
+```text
+BXAPI_API_KEYS='[{"client":"my-game","key":"player-key-0123456789","role":"player"},{"client":"my-game","key":"referee-key-0123456789","role":"referee"}]' uv run bxapi
+```
+
+In another terminal, define two helpers. Pass the key, method, and path to `bx_request`, followed by `--json` and a body when the operation takes one. Use `send_move` for a player command in the current session. The examples use jq to show just the fields you need next. Your server generates its own ids. The sample responses below omit whitespace.
+
+```sh
+base=http://127.0.0.1:8640/v1
+player=player-key-0123456789
+referee=referee-key-0123456789
+bx_request() {
+  local key=$1 method=$2 path=$3
+  shift 3
+  curl -sS -X "$method" "$base/$path" -H "Authorization: Bearer $key" "$@"
+}
+send_move() {
+  bx_request "$player" POST "sessions/$session/commands?include=view" --json "$1"
+}
+```
+
+## Finish one adventure and start another
+
+Generate two stored characters and a second adventure to play after the built-in barrow. You can also use the `chr_` ids and adventure ids you already have.
+
+```sh
+party=$(bx_request "$player" POST characters/generate-party --json '{"count":2}' | jq -c '[.characters[].id]')
+vault=$(bx_request "$player" POST adventures/generate --json '{
+  "name":"The Sunken Vault","town":{"name":"Hollin","travel_turns":{"vault":1}},"dungeon_id":"vault"
+}' | jq -er .id)
+campaign=$(bx_request "$player" POST campaigns --json "{\"name\":\"The Long Road\",\"character_ids\":$party}" | jq -er .id)
+```
+
+A referee uses [`POST /v1/campaigns/{campaign_id}/adventures`](https://mmacy.github.io/bxapi/reference/endpoint/campaigns#operation-add_campaign_adventure) to add the adventures and assigns each a *key*, a short name unique within the campaign. Set `published` to `true` so players can list and open the adventure. Once anyone opens it, players can return even if the referee unpublishes it. Publication affects only the campaign. It doesn't hide a stored adventure from [`GET /v1/adventures`](https://mmacy.github.io/bxapi/reference/endpoint/adventures#operation-list_adventures).
+
+```sh
+bx_request "$referee" POST "campaigns/$campaign/adventures" --json \
+  '{"adventure_id":"builtin-barrow","key":"barrow","published":true}' | jq .key
+bx_request "$referee" POST "campaigns/$campaign/adventures" --json \
+  "{\"adventure_id\":\"$vault\",\"key\":\"vault\",\"published\":true}" | jq .key
+bx_request "$player" GET "campaigns/$campaign/adventures" | jq '[.items[].key]'
+```
+
+Open the barrow with [`POST /v1/campaigns/{campaign_id}/runs`](https://mmacy.github.io/bxapi/reference/endpoint/campaigns#operation-open_campaign_run). Save both the run number and the session id from the 201 response. The campaign revision counts changes to the campaign. Each new session starts at revision 0.
+
+```sh
+open_run() {
+  local opened
+  opened=$(bx_request "$player" POST "campaigns/$campaign/runs" --json "{\"key\":\"$1\"}")
+  run=$(jq -er .run <<<"$opened")
+  session=$(jq -er .session.id <<<"$opened")
+  jq '{run, mode:.session.mode, revision:.session.revision}' <<<"$opened"
+}
+close_run() {
+  bx_request "$player" POST "campaigns/$campaign/runs/$run/close" --json "{\"session_id\":\"$session\"}"
+}
+open_run barrow
+```
+
+```json
+{"run":1,"mode":"town","revision":0}
+```
+
+Send commands with [`POST /v1/sessions/{session_id}/commands`](https://mmacy.github.io/bxapi/reference/endpoint/sessions#operation-send_command). Play until `mode` is `victory`, or leave from town as in this example. Completing a quest can still leave you with a trip home. Wait for `session.adventure.completed` before showing victory. When the session ends, send its id to [`POST /v1/campaigns/{campaign_id}/runs/{run}/close`](https://mmacy.github.io/bxapi/reference/endpoint/campaigns#operation-close_campaign_run). Check `accepted` after every command. If it's false, read `rejections` before you continue.
+
+```sh
+send_move '{"command_type":"leave_adventure"}' | jq '{accepted,mode,ended}'
+close_run | jq '{open_run, outcome:.last_run.outcome}'
+bx_request "$player" GET "campaigns/$campaign/view" | jq .run_open
+open_run vault
+```
+
+```text
+{"accepted":true,"mode":"left","ended":true}
+{"open_run":null,"outcome":"left"}
+false
+{"run":2,"mode":"town","revision":0}
+```
+
+Read [`GET /v1/campaigns/{campaign_id}/view`](https://mmacy.github.io/bxapi/reference/endpoint/campaigns#operation-get_campaign_view) between runs. During a run it still shows the party from before the visit. For the current party, read [`GET /v1/sessions/{session_id}/view`](https://mmacy.github.io/bxapi/reference/endpoint/sessions#operation-get_player_view).
+
+## Leave someone in town and return to an adventure
+
+Leave the second character in town at the vault. Use the member id from `marching_order` in the session view. Here the two new characters have ids `character-0001` and `character-0002`. To bring the character back, send `rejoin` with the id in `away`, either now or in a later run. On a shared map, return to the town where the character waits. Without a map, any town works.
+
+```sh
+send_move '{"command_type":"leave_behind","character_id":"character-0002"}' | jq '[.view.away[].id]'
+send_move '{"command_type":"leave_adventure"}' | jq .mode
+close_run | jq .last_run.number
+open_run barrow
+```
+
+```text
+["character-0002"]
+"left"
+2
+{"run":3,"mode":"returning","revision":0}
+```
+
+When you open an adventure with a closed run, send `resume_adventure` first. Every other command gets `session.command.wrong_mode`. Check the resulting mode. Time away can finish a quest and give you `victory` immediately. Otherwise, continue in `town` or `traveling`. In this game you're in town.
+
+```sh
+send_move '{"command_type":"resume_adventure"}' | jq .mode
+send_move '{"command_type":"rejoin","character_id":"character-0002"}' | jq .view.marching_order
+```
+
+## Carry on after the party falls
+
+To try a rescue on your test server, leave the second member in town again and have the referee strike down the first. Try to close the run.
+
+```sh
+send_move '{"command_type":"leave_behind","character_id":"character-0002"}' | jq .accepted
+bx_request "$referee" POST "sessions/$session/commands?include=view" --json \
+  '{"command_type":"damage_member","character_id":"character-0001","amount":1000}' | jq '{mode,fallen:.view.party_fallen}'
+close_run | jq '{status,code,rejections}'
+```
+
+```json
+{"status":409,"code":"campaign_refused","rejections":[
+  {"code":"campaign.party.can_carry_on","params":{"characters":["character-0002"]}}
+]}
+```
+
+If nobody can continue, the close succeeds and `over` is `true`. Otherwise, choose ids from one rejection. On a map you get one per eligible town. osrlib checks which retainers can come too. Send `carry_on` while `party_fallen` is true in an ended session. It replaces the fallen party permanently and leaves the mode unchanged. Close again, then open another adventure or return to search for the fallen.
+
+```sh
+send_move '{"command_type":"carry_on","character_ids":["character-0002"]}' | jq '{mode,ended,fallen:.view.party_fallen}'
+close_run | jq '{outcome:.last_run.outcome,over}'
+```
+
+```text
+{"mode":"game_over","ended":true,"fallen":false}
+{"outcome":"fallen","over":false}
+```
+
+## Travel between adventures
+
+A *setting* is a hex map with towns. A *placement* locates an adventure's home town and dungeon entrances. Choose the map when you create the campaign. You can't add or replace it later.
+
+Make a map with two towns one hex apart. Either key can check the document with [`POST /v1/settings/validate`](https://mmacy.github.io/bxapi/reference/endpoint/settings#operation-validate_setting). Check `valid` and `unknown_fields` even on a 200 response, then upload it with the referee key.
+
+```sh
+map='{"kind":"setting","schema_version":6,"payload":{
+  "id":"vale","name":"The Vale","region":{"rows":["PPP","PPP"],"legend":{"P":"clear"}},
+  "towns":[{"id":"mill","at":"0202","town":{"name":"Millford"}},
+           {"id":"hill","at":"0201","town":{"name":"Hilltop"}}]}}'
+bx_request "$player" POST settings/validate --json "$map" | jq '{valid,unknown_fields}'
+setting=$(bx_request "$referee" POST settings --json "$map" | jq -er .id)
+campaign=$(bx_request "$referee" POST campaigns --json \
+  "{\"name\":\"The Vale\",\"character_ids\":$party,\"setting_id\":\"$setting\"}" | jq -er .id)
+```
+
+To use a map that an adventure includes, supply its id in `map_adventure_id` instead of `setting_id`. You still need to add the adventure. If its map matches the campaign's, you can omit `placement` to use its bundled placement. Check for `placed: true` before opening a run.
+
+Check each placement with [`POST /v1/adventures/{adventure_id}/placement-checks`](https://mmacy.github.io/bxapi/reference/endpoint/settings#operation-check_placement) and read the findings before adding the adventure. Fix unknown fields first. A misspelling of `charted` could reveal a hidden site.
+
+```sh
+place_adventure() {
+  local check
+  check=$(bx_request "$referee" POST "adventures/$1/placement-checks" --json \
+    "{\"setting_id\":\"$setting\",\"placement\":$3}")
+  jq '{valid,unknown_fields,findings:.review.findings}' <<<"$check"
+  jq -e '.valid and .unknown_field_count == 0' <<<"$check" >/dev/null || return 1
+  bx_request "$referee" POST "campaigns/$campaign/adventures" --json \
+    "{\"adventure_id\":\"$1\",\"key\":\"$2\",\"published\":true,\"placement\":$3}" | jq '{key,placed}'
+}
+place_adventure builtin-barrow barrow '{"town":"mill","dungeons":{"barrow":{"at":"0202"}}}'
+place_adventure "$vault" vault '{"town":"hill","dungeons":{"vault":{"at":"0201"}}}'
+```
+
+Start at Millford. Only a referee can choose a run's seed. Use 1 here to repeat the march, then play with the player key. Follow `view.travel.moves` and check the mode after each step. A march can stop for an encounter. The player view and both campaign views show where the party thinks it is. A referee can check `journey` in the session's referee view during play or export the campaign document between runs for the true position.
+
+```sh
+opened=$(bx_request "$referee" POST "campaigns/$campaign/runs" --json '{"key":"barrow","seed":1}')
+run=$(jq -er .run <<<"$opened")
+session=$(jq -er .session.id <<<"$opened")
+send_move '{"command_type":"set_out"}' | jq .mode
+send_move '{"command_type":"travel","direction":"north"}' | jq '{mode,at:.view.travel.at}'
+send_move '{"command_type":"leave_adventure"}' | jq .mode
+close_run | jq .last_run.outcome
+open_run vault
+send_move '{"command_type":"enter_town"}' | jq '{mode,at:.view.travel.at,open:.view.expedition_open}'
+```
+
+```text
+"traveling"
+{"mode":"traveling","at":"0201"}
+"left"
+"left"
+{"run":2,"mode":"traveling","revision":0}
+{"mode":"town","at":"0201","open":false}
+```
+
+Leaving on the road lets the next run continue on the same hex. Entering Hilltop settles the trip. To visit a dungeon, send `set_out`, travel to its entrance, then send `enter_dungeon`. Use `leave_dungeon` to return to the road.
+
+## Keep a standalone party
+
+Enter a town **before** you send `leave_adventure` in a standalone game. Leaving on the road ends the session for good and you can't promote its party. If the party fell, use `carry_on` first when someone can take over.
+
+Start a separate game for this example. After the session ends, either key can promote its party with [`POST /v1/sessions/{session_id}/campaign`](https://mmacy.github.io/bxapi/reference/endpoint/campaigns#operation-promote_session).
+
+```sh
+solo=$(bx_request "$player" POST sessions --json \
+  "{\"adventure_id\":\"builtin-barrow\",\"character_ids\":$party}" | jq -er .id)
+bx_request "$player" POST "sessions/$solo/commands" --json '{"command_type":"leave_adventure"}' | jq .mode
+bx_request "$player" POST "sessions/$solo/campaign" --json '{"name":"The Survivors"}' | jq '{name,run_count}'
+```
+
+```text
+"left"
+{"name":"The Survivors","run_count":0}
+```
+
+The party brings its possessions, clock, and characters waiting in town. The campaign starts without the adventure's progress, town state, or map. Have the referee add and publish adventures under fresh keys, then open the first run.
+
+## Recover an open run
+
+Return to the game in the Vale. Save it before moving servers.
+
+```sh
+save=$(bx_request "$player" POST "sessions/$session/saves" | jq -er .id)
+bx_request "$player" GET "campaigns/$campaign" | jq .open_run
+bx_request "$player" GET "saves?campaign_id=$campaign&campaign_run=$run" | jq '[.items[].id]'
+```
+
+- **Lost open response.** Read `open_run.number`, `open_run.key`, and `open_run.session_id` with [`GET /v1/campaigns/{campaign_id}`](https://mmacy.github.io/bxapi/reference/endpoint/campaigns#operation-get_campaign). The id identifies the original session this server created. Restoring or attaching another session doesn't replace it.
+- **Lost close response.** Repeat the close with the same run number and session id, without an `Idempotency-Key`. If that session already closed the run, you get 200 and current campaign info. Check `last_run`.
+- **Missing session.** Filter sessions and saves by `campaign_id` and `campaign_run`. Restore a save with [`POST /v1/saves/{save_id}/restore`](https://mmacy.github.io/bxapi/reference/endpoint/saves#operation-restore_save) and use the returned session id to play and close. A save from another run can't close this one.
+- **No session or save.** Send [`POST /v1/campaigns/{campaign_id}/runs/{run}/abandon`](https://mmacy.github.io/bxapi/reference/endpoint/campaigns#operation-abandon_campaign_run) without a body. You lose this visit's progress. The party returns to its state before the run.
+
+## Move a game in progress
+
+Use a referee key on each server. In a third terminal, start a second local server with the same test keys and a fresh database.
+
+```text
+BXAPI_PORT=8641 BXAPI_DATABASE="$(mktemp -d)/bxapi.db" BXAPI_API_KEYS='[{"client":"my-game","key":"player-key-0123456789","role":"player"},{"client":"my-game","key":"referee-key-0123456789","role":"referee"}]' uv run bxapi
+```
+
+Return to the terminal with your helpers. The campaign document contains the party as it was before the open run. Transfer the save separately to include current play. After you import both documents, restore the save and link the new session with [`PUT /v1/campaigns/{campaign_id}/runs/{run}/session`](https://mmacy.github.io/bxapi/reference/endpoint/campaigns#operation-attach_campaign_session). Keep both documents private. Send the original bytes so large integers survive the move.
+
+```sh
+transfer=$(mktemp -d)
+bx_request "$referee" GET "campaigns/$campaign/document" >"$transfer/campaign.json"
+bx_request "$referee" GET "saves/$save/document" >"$transfer/save.json"
+base=http://127.0.0.1:8641/v1
+imported=$(bx_request "$referee" POST campaigns/import --json "@$transfer/campaign.json")
+campaign=$(jq -er .id <<<"$imported")
+run=$(jq -er .open_run.number <<<"$imported")
+save=$(bx_request "$referee" POST saves/import --json "@$transfer/save.json" | jq -er .id)
+session=$(bx_request "$player" POST "saves/$save/restore" | jq -er .id)
+bx_request "$referee" PUT "campaigns/$campaign/runs/$run/session" --json "{\"session_id\":\"$session\"}" | jq .campaign
+bx_request "$player" POST "sessions/$session/saves" | jq .campaign
+```
+
+Use the new campaign's `id` in paths. Both campaign views return the original `document_id` as `id`. The imported run's `open_run.session_id` stays `null` after attachment. The imported save has no campaign link either. The last request creates a linked save you can find with the run filters. A referee must republish any unopened adventures players should see.
+
+Try recovering from the linked save with the player key. Restore it, leave the adventure in Hilltop, then repeat the close as if you lost the response. Both calls report the same run.
+
+```sh
+linked=$(bx_request "$player" GET "saves?campaign_id=$campaign&campaign_run=$run" | jq -er '.items[0].id')
+session=$(bx_request "$player" POST "saves/$linked/restore" | jq -er .id)
+send_move '{"command_type":"leave_adventure"}' | jq .mode
+close_run | jq '.last_run | {number,outcome}'
+close_run | jq '.last_run | {number,outcome}'
+```
+
+To try abandoning a visit, open the barrow once more. Abandoning this run leaves the party in Hilltop.
+
+```sh
+open_run barrow
+bx_request "$player" POST "campaigns/$campaign/runs/$run/abandon" | jq '.last_run | {number,outcome}'
+```

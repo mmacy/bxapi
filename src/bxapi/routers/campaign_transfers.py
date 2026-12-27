@@ -87,9 +87,11 @@ def promote_session(
 ) -> CampaignInfo:
     """Either role can start a campaign with the party of an ended session. Send the new campaign's `name`.
 
-    If you want to return to an adventure, create the campaign before you play it. Promotion preserves the party,
+    Check `ended` in `GET /v1/sessions/{session_id}` first. To return to an adventure, start with
+    `POST /v1/campaigns` before you play it. Promotion preserves the party,
     what it carries, its clock, and who waits in town. You lose the adventure's progress, the town's state, and
-    the map. A referee can choose a map for the new campaign and add adventures under fresh keys.
+    the map. Only a referee can choose a map or override the rules here. Have a referee add adventures under
+    fresh keys with `POST /v1/campaigns/{campaign_id}/adventures`.
 
     Enter a town before you send `leave_adventure`. Leaving on the road ends a standalone session for good.
     Even on the same map, the party can't start another game. Only an earlier save lets you try again.
@@ -127,10 +129,11 @@ def promote_session(
 def get_party_state(request: Request, principal: RefereePrincipal, session_id: SessionId) -> JsonObject:
     """Use a referee key to export the party, including its belongings, clock, and characters waiting in town.
 
-    The server loads the document back with osrlib before sending it. The limit is 5,000 inventory entries and
+    First check `ended` in `GET /v1/sessions/{session_id}`. The server checks that osrlib can reload the
+    document before sending it. The limit is 5,000 inventory entries and
     valuables across all characters, including those in town. Each stack counts once.
 
-    Pass the document as `party_state_document` to `create_campaign`. You can export a party that left on the
+    Pass the document as `party_state_document` to `POST /v1/campaigns`. You can export a party that left on the
     road or fell, but you can't start a campaign with it. If the party left on the road, restore an earlier save
     and leave in town. If the party fell, send `carry_on` with characters who can take over. Then export again.
     """
@@ -153,8 +156,9 @@ def get_party_state(request: Request, principal: RefereePrincipal, session_id: S
 def get_campaign_document(request: Request, principal: RefereePrincipal, campaign_id: CampaignId) -> JsonObject:
     """Use a referee key to export a campaign for `POST /v1/campaigns/import` on this or another server.
 
-    Only the campaign document shows the party's true position on the map. Both the player and referee campaign
-    views show where the party thinks it is.
+    Choose a campaign from `GET /v1/campaigns`. Between runs, this document shows the party's true position.
+    Both campaign views show where the party thinks it is. During a run, read `journey` in
+    `GET /v1/sessions/{session_id}/referee-view` for the current position.
 
     During an open run, the campaign records the party as it was before the run. To move the game in progress too,
     save its session and export the save separately with `GET /v1/saves/{save_id}/document`.
@@ -201,11 +205,11 @@ def import_campaign(
     Each import creates a new campaign with a fresh `cmp_` id. Use that id in requests. The server preserves
     osrlib's id as `document_id` and leaves the original campaign unchanged. Every imported adventure has
     `published: false` and `adventure_id: null`. Players can return to adventures someone already opened.
-    Publish the others before players can open them.
+    Publish the others with `PATCH /v1/campaigns/{campaign_id}/adventures/{key}` so players can open them.
 
-    To continue an open run, import its save with `POST /v1/saves/import`, restore it with
-    `POST /v1/saves/{save_id}/restore`, then call `attach_campaign_session` with the new campaign id,
-    `open_run.number`, and the restored session's id.
+    To continue an open run, import its save with `POST /v1/saves/import` and restore it with
+    `POST /v1/saves/{save_id}/restore`. Call `PUT /v1/campaigns/{campaign_id}/runs/{run}/session` with the
+    new campaign id, `open_run.number`, and the restored session's id.
     """
     campaigns: CampaignManager = request.app.state.campaigns
     return campaigns.import_document(principal, document)

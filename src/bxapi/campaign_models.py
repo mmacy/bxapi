@@ -142,20 +142,21 @@ class CampaignRunInfo(ApiModel):
     """The run's number in the campaign, starting at 1. Pass it as `run` in the paths under
     `/v1/campaigns/{campaign_id}/runs`, and as `campaign_run` to `GET /v1/saves` to find the saves of this run."""
     key: str
-    """The key of the adventure that the run is a game of."""
+    """The adventure's key within the campaign."""
     outcome: RunOutcome | None
     """How the run ended, or `null` while it's open.
 
     - `won`: The party won the adventure.
     - `left`: The party left the adventure without winning it.
     - `fallen`: The party fell. The campaign goes on if `over` is `false`.
-    - `abandoned`: The run was given up, and the party went back to where it was before the run.
+    - `abandoned`: The party returned to its state before the run.
     """
     session_id: str | None
-    """In `open_run`, the session that the server started when it opened the run. In `last_run`, the session that closed
-    the run. `null` for an abandoned run, and for a run that was opened or closed before the campaign was imported. The
-    session can have been deleted since. `GET /v1/sessions?campaign_id=` lists every session of the campaign, such as
-    one restored from a save."""
+    """`open_run.session_id` identifies the session this server created when it opened the run. Restoring or
+    attaching a session doesn't change it. `last_run.session_id` identifies the session that closed the run.
+    Each is `null` if the corresponding operation happened before import. An abandoned run also has `null`.
+    You can delete a session without changing either id. Filter `GET /v1/sessions` by `campaign_id` and
+    `campaign_run` to find the run's remaining sessions."""
 
 
 class CampaignInfo(ApiModel):
@@ -213,11 +214,11 @@ class CampaignAdventureInfo(ApiModel):
     """Whether the adventure has a place on the campaign's map. Always `false` in a campaign without a map, where an
     adventure needs none. In a campaign with a map, a referee has to place an adventure before anyone can open it."""
     opened: bool
-    """Whether a run of the adventure was ever opened, including one that was abandoned. It fixes the placement."""
+    """Whether anyone has opened this adventure. Even an abandoned run fixes the placement."""
     published: bool
-    """Whether a player may see and open the adventure before anyone has opened it. A player can always list and open
-    one that was opened before. It hides an adventure from a player's campaign responses only: a player can still read
-    the stored adventure in `GET /v1/adventures` and start a session of it outside the campaign."""
+    """Whether players can list and open this adventure before its first run. Once someone opens it, players
+    can return even if you set `published` to `false`. This flag affects only the campaign. Players can still
+    find the stored adventure in `GET /v1/adventures` and play it in a standalone session."""
 
 
 class NewCampaignRequest(RequestModel):

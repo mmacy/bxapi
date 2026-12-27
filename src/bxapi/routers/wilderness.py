@@ -172,10 +172,11 @@ def calculate_evasion_chance(
     fleeing_surprised: Annotated[bool, Query(description="Whether the pursuers surprised the fleeing side.")] = False,
     pursuers_surprised: Annotated[bool, Query(description="Whether the fleeing side surprised the pursuers.")] = False,
 ) -> EvasionChance:
-    """Find the chance of escape from the terrain, group sizes, speeds and surprise. Either role can calculate it.
+    """Find the chance of escape from the terrain, group sizes, speeds, and surprise. Either role can calculate it.
 
-    Use the terrain of the encounter and the same units for both movement rates. Each rate and group size can
-    be at most 1,000,000. To attempt escape, pass `chance` to `POST /v1/generate/wilderness-roll` with
+    Choose the encounter terrain from `GET /v1/rules/wilderness`. Use the same units for both rates.
+    The limit for each rate and group size is 1,000,000.
+    To attempt escape, pass `chance` to `POST /v1/generate/wilderness-roll` with
     `kind` set to `evasion`.
     """
     try:
@@ -393,7 +394,7 @@ WildernessRollResponse = Annotated[
     ),
 )
 def roll_wilderness(body: WildernessRollRequest) -> WildernessRollResponse:
-    """Roll one travel, encounter or pursuit check without a session. The response has the same `kind` as the request.
+    """Roll one travel, encounter, or pursuit check without a session. The response has the same `kind` as the request.
 
     Get the usual encounter chance from `GET /v1/rules/wilderness`. If an `encounter_check` succeeds, send the
     terrain to `POST /v1/generate/wandering-encounter` to find out who appears. For `evasion`, get the chance
@@ -487,6 +488,9 @@ class WanderingEncounterResponse(ApiModel):
 @accepts_document
 def roll_wandering_encounter(body: WanderingEncounterRequest) -> WanderingEncounterResponse:
     """Select a row when you know an encounter occurs. The server doesn't roll how many appear.
+
+    After a successful `encounter_check` with `POST /v1/generate/wilderness-roll`, send the same `terrain`.
+    To see the tables first, request `GET /v1/rules/tables/{name}` with `name` set to `encounters`.
 
     Send exactly one of `level_number` for a built-in dungeon table, `encounter_table` for a table of your own,
     or `terrain` for a wilderness encounter. The body can be up to `BXAPI_MAX_BODY_BYTES` (8,388,608 by default).

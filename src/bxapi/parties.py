@@ -39,7 +39,7 @@ def party_from_request(
         bxapi.errors.ApiError: With 404 `not_found` for an unknown character or 422 `party_invalid`
             if the party exceeds 20 members or the characters can't form a party.
         osrlib.errors.ContentValidationError: If osrlib refuses a character or the document.
-        osrlib.errors.SaveVersionError: If the document needs a newer osrlib.
+        osrlib.errors.SaveVersionError: If the document uses a newer schema version than the server supports.
     """
     if party_document is not None:
         # Count before osrlib parses the characters, so a huge document costs no more than the count.

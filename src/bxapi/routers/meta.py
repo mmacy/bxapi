@@ -46,8 +46,8 @@ class Meta(ApiModel):
     engine_version: str
     """Installed osrlib rules engine version string, such as `"2.9.0"`."""
     schema_version: int
-    """osrlib document format version. The server refuses adventure, character, party, and save
-    documents stamped with a higher `schema_version` with 409 `version_unsupported`."""
+    """Highest document schema version this server supports. A newer schema version gets 409
+    `version_unsupported` when the server loads the document."""
     auth_enabled: bool
     """Whether the server requires a bearer API key under `/v1`."""
     client: str
@@ -55,10 +55,10 @@ class Meta(ApiModel):
     role: Role
     """Role granted to your API key (`"player"` or `"referee"`)."""
     max_party_size: int
-    """Most members a session's party can start with, and the size at which the server refuses a command that
-    adds a member with 422 `party_invalid`. The party is full when `marching_order` in its `PlayerView` has this
-    many IDs or more, because `marching_order` includes the dead and the companions the referee controls. The
-    server sets this limit, so osrlib's rejections, such as `town_offer_rejections`, don't count it."""
+    """Maximum size of a new party or a `carry_on` selection. A party with a history can already exceed
+    this limit. Count all ids in `marching_order`, including dead members and companions, and any pending
+    joins. At or above the limit, commands that add members get 422 `party_invalid`. The rejections in
+    osrlib's views don't include this server limit."""
     storage: Storage
     """Current document storage usage and quota for `client`."""
 
@@ -84,9 +84,8 @@ def get_meta(request: Request, principal: CurrentPrincipal) -> Meta:
 
     Call this operation at application startup. A 200 response confirms that your bearer token is
     valid, and `role` indicates whether your key can call referee-only operations (`"referee"`) or
-    player operations (`"player"`). Compare `schema_version` against any adventure, character, or
-    save documents your client stores before uploading or importing them, because documents with a
-    higher `schema_version` fail with 409 `version_unsupported`.
+    player operations (`"player"`). Before you upload or import an osrlib document, compare its
+    `schema_version` with the server's. A higher value gets 409 `version_unsupported`.
 
     Keep `max_party_size` to limit how many characters a player picks for a new session, and to turn off
     `offer_retainer` and other ways to add a member while a session's party is full.

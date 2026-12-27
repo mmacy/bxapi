@@ -157,9 +157,9 @@ def _campaigns(request: Request) -> CampaignManager:
 def open_campaign_run(
     request: Request, principal: CurrentPrincipal, campaign_id: CampaignId, body: OpenRunRequest
 ) -> OpenedRun:
-    """Start a game of one of the campaign's adventures with the campaign's party, and return its new session.
+    """Open a run and return its number and the new session at revision 0.
 
-    A *run* is one game of one adventure, played as an ordinary session. Take `key` from
+    A *run* is one visit to an adventure. Take `key` from
     `GET /v1/campaigns/{campaign_id}/adventures`. Then play with `session.id` in
     `POST /v1/sessions/{session_id}/commands` and `GET /v1/sessions/{session_id}/view`. When the game has ended, bring
     the party back with `POST /v1/campaigns/{campaign_id}/runs/{run}/close`.
@@ -240,9 +240,9 @@ def open_campaign_run(
 def close_campaign_run(
     request: Request, principal: CurrentPrincipal, campaign_id: CampaignId, run: RunNumber, body: CloseRunRequest
 ) -> CampaignInfo:
-    """End a run with the session that played it, and take the party back into the campaign with what it has now.
+    """Either role can close a run to keep the party and its progress in the adventure.
 
-    First end the game in the session: win the adventure, or send `leave_adventure` in town, or on the road on a map.
+    Win the adventure or send `leave_adventure` in town or on the road.
     `ended` in `GET /v1/sessions/{session_id}` is then `true`. After the close, `last_run.outcome` is `won`, `left`, or
     `fallen`. Read the party in `GET /v1/campaigns/{campaign_id}/view`, and open the next run with
     `POST /v1/campaigns/{campaign_id}/runs`. The session stays, and you can delete it without changing the campaign.
@@ -253,10 +253,10 @@ def close_campaign_run(
     one rejection, and close the run again. The campaign goes on with those characters. If nobody can go on, the close
     succeeds at once and `over` in the campaign is `true`.
 
-    **When the run has several sessions:** Any session of the run can close it: the one that opened it, one that you
-    restored from a save of the run, or one that a referee attached. The first one to close the run wins, and
-    `last_run.session_id` reports it. Another session of the run then gets `run_not_open`. To find a run's sessions and
-    saves, pass `campaign_id` and `campaign_run` to `GET /v1/sessions` and `GET /v1/saves`. If the session is gone,
+    **Several sessions.** You can close with the original session, one you restored from a save of the run,
+    or one a referee attached. `last_run.session_id` identifies the first session to close the run.
+    Another session then gets `run_not_open`. To find sessions and saves, pass
+    `campaign_id` and `campaign_run` to `GET /v1/sessions` and `GET /v1/saves`. If the session is gone,
     restore a save of the run and close with the new session. If you have no save, abandon the run.
 
     **When the run came from another server:** An imported save has no link to the run, so `GET /v1/saves` with
@@ -317,14 +317,14 @@ def close_campaign_run(
 def abandon_campaign_run(
     request: Request, principal: CurrentPrincipal, campaign_id: CampaignId, run: RunNumber
 ) -> CampaignInfo:
-    """Give up a run without its game, and put the party back where it was before the run.
+    """Either role can abandon the open run to return the party to its state before the visit.
 
     Use it when you lost the run's session and have no save of it, or when the players want to undo the whole run. The
     campaign loses everything that happened in the run: treasure, experience, deaths, time, and the changes to the
     adventure. No operation brings an abandoned run back. To keep what happened, end the game and call
-    `POST /v1/campaigns/{campaign_id}/runs/{run}/close` instead. If you lost the session and have a save, find it with
-    `GET /v1/saves?campaign_id=&campaign_run=`, restore it, and close the run with the new session. The operation takes
-    no body, and the server refuses a request that has one.
+    `POST /v1/campaigns/{campaign_id}/runs/{run}/close` instead. If you lost the session, filter `GET /v1/saves`
+    by `campaign_id` and `campaign_run`. If you find a save, restore it with `POST /v1/saves/{save_id}/restore`
+    and close with the new session. To abandon the run, send this request without a body.
 
     Before you abandon a run that came from another server, look for its imported save. `open_run.session_id` is `null`
     for such a run, and the filters don't find the save, because an imported save has no link to the run. Find it in
@@ -389,17 +389,17 @@ def attach_campaign_session(
     4. Attach the new session with this operation. `run` is `open_run.number` in the imported campaign.
     5. Save the attached session with `POST /v1/sessions/{session_id}/saves`. If you lose the session, this save is the
        one that you can find and restore without a referee.
-    6. Play on in the session, and close the run with it when the game has ended.
+    6. Continue playing. When the session ends, use its id to close the run with
+       `POST /v1/campaigns/{campaign_id}/runs/{run}/close`.
 
-    The server compares the game with the run, and links only a game that the run opened. The game can still be in play.
-    Afterward, the session's `campaign` is this run, and so is the `campaign` of each save that you make of the session
-    and of each session restored from such a save. `GET /v1/saves` with `campaign_id` and `campaign_run` lists those
-    saves. The imported save itself stays without a link, so the filters never list it. If you have to recover from it
-    again, find it by its `id`, restore it, and attach the new session too.
+    The server checks that the run started this game. You can attach a game still in progress. New saves
+    inherit the session's `campaign` link, as do sessions you restore from them. Filter `GET /v1/saves` by
+    `campaign_id` and `campaign_run` to find those saves. The imported save stays unlinked. If you restore it
+    again, attach the new session too.
 
-    Only the session's link changes. The game, the session's `revision`, and the campaign stay as they are.
-    `open_run.session_id` stays `null` in an imported campaign, because it's the session that opened the run on this
-    server. To find the attached session, pass `campaign_id` and `campaign_run` to `GET /v1/sessions`.
+    Only the session's link changes. The game and both revisions stay the same. `open_run.session_id` names the
+    session this server created when it opened the run, so it stays `null` for an imported run. To find the
+    attached session, pass `campaign_id` and `campaign_run` to `GET /v1/sessions`.
 
     Repeating an attach is safe. If the session already has this link, the server changes nothing and returns 200, even
     if the run has ended.

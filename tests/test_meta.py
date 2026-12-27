@@ -128,6 +128,31 @@ def test_no_text_in_the_document_has_a_documentation_link(client: TestClient) ->
     assert re.findall(r"\[`[^`\]]+`\]\[[\w.]*\]", text) == []
 
 
+def test_tag_overviews_list_exactly_their_operations(client: TestClient) -> None:
+    schema = client.get("/openapi.json").json()
+    expected: dict[str, set[str]] = {}
+    for path, operations in schema["paths"].items():
+        for method, operation in operations.items():
+            for tag in operation["tags"]:
+                expected.setdefault(tag, set()).add(f"{method.upper()} {path}")
+    listed = {tag["name"]: set(re.findall(r"`([A-Z]+ /[^`]+)`", tag["description"])) for tag in schema["tags"]}
+    assert listed == expected
+
+
+def test_retry_after_identifies_the_errors_that_send_it(client: TestClient) -> None:
+    paths = client.get("/openapi.json").json()["paths"]
+    for path, operations in paths.items():
+        if not path.startswith("/v1/"):
+            continue
+        for method, operation in operations.items():
+            responses = operation["responses"]
+            assert "`database_busy`" in responses["503"]["headers"]["Retry-After"]["description"]
+            if method == "post":
+                description = responses["409"]["headers"]["Retry-After"]["description"]
+                assert "`idempotency_key_in_progress`" in description
+                assert ("`replay_busy`" in description) == (operation["operationId"] == "replay_save")
+
+
 def test_every_path_parameter_has_a_description(client: TestClient) -> None:
     paths = client.get("/openapi.json").json()["paths"]
     checked = 0

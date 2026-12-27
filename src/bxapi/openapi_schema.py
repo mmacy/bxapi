@@ -34,9 +34,10 @@ _PROBLEM_MEMBERS = "\n".join(
         "| `validation_error` | `errors`: the first 20 parts of the request that failed validation, each "
         "with `loc`, the path to the value, `msg`, and `type`. `error_count`: how many parts failed, "
         "including any that `errors` leaves out. |",
-        "| `content_invalid` | `errors` and `error_count`, when the `payload` of an adventure document doesn't fit "
-        "osrlib's `Adventure` schema: the first 20 problems and how many there are. Each `loc` starts at the "
-        "document's `payload`. For stored content, only a referee sees these members. |",
+        "| `content_invalid` | `errors` (the first 20 problems) and `error_count` (the total) for an invalid "
+        "adventure or setting payload or unknown placement fields. Only a referee sees these for stored content. "
+        "`rejections` gives osrlib's reasons when it refuses to start a game for a reason outside the party. |",
+        "| `party_invalid` | `rejections` gives osrlib's reasons when it refuses to start with the party. |",
         "| `not_found` | `resource`: the kind of resource the request asked for, such as `session`. `id`: the "
         "id in the request, or its first 128 characters followed by `...`. |",
         "| `revision_conflict` and `session_busy` | `revision`: the current revision of the session, or of the "
@@ -51,7 +52,7 @@ _PROBLEM_MEMBERS = "\n".join(
         "| `hand_off_refused` and `campaign_refused` | `rejections`: osrlib's reasons, each with `code` and "
         "`params`. |",
         "| `session_in_campaign` | `campaign_id`: the campaign that the session belongs to. |",
-        "| `campaign_conflict` | `reason`: what rules the change out, such as `run_open` or `key_taken`. |",
+        "| `campaign_conflict` | `reason`: why the server refused the change, such as `run_open` or `key_taken`. |",
         "| `replay_too_long` | `limit`: the limit the save exceeds, `commands` or `work`. `value`: the save's own "
         "number. `maximum`: the most that the server allows. |",
         "| `storage_full` | `used_bytes`: the bytes of documents the server stores for your client. "
@@ -116,8 +117,11 @@ Each key grants one of two roles:
   see.
 - `referee`: everything a player may do, plus the referee view, referee events, referee previews,
   referee commands, orders to a party member the referee controls, chosen seeds, character and
-  save imports, and full adventure and save documents. A referee can also manage stored settings,
-  check placements and choose a session's map.
+  save imports, and full adventure and save documents. Only a referee can start with a party
+  document, manage stored settings, check placements, choose a session's map, replay saves,
+  or export party states. In a campaign,
+  only a referee can choose the map and adventures, place or publish adventures, change the ruleset,
+  attach a session to a run, or export or import the campaign.
 
 A player request for a referee feature gets 403 `referee_required`. A player who sends a referee
 command gets 403 `referee_command`, and one whose command orders a party member the referee controls
@@ -144,7 +148,7 @@ request for one gets the same 404 `not_found` as an id that doesn't exist.
   default 100) per `visibility` instead.
 - **Documents.** A *document* is osrlib's JSON envelope for an adventure, a character, a party, the
   state of a party between games, a setting, a campaign, or a save. It is an object with `kind`,
-  `schema_version`, `engine_version`, and `payload`. A setting can omit `engine_version`. A schema
+  `schema_version`, `engine_version`, and `payload`. You can omit `engine_version` on a setting. A schema
   version newer than the `schema_version` in `GET /v1/meta` gets 409 `version_unsupported` when you
   upload or use the document. Adventure and setting validation and placement checks report the
   same code with `valid: false` and status 200.
@@ -158,7 +162,8 @@ request for one gets the same 404 `not_found` as an id that doesn't exist.
 - **Unknown fields.** A request body with a field the operation doesn't define gets 422
   `validation_error`. osrlib ignores unknown fields in commands and documents. A placement check
   reports unknown fields in the placement you send. If you send a placement with an unknown
-  field to `POST /v1/sessions`, the server refuses the request with 422 `content_invalid`.
+  field to start a session or place a campaign adventure, you get 422 `content_invalid`. A campaign
+  import also refuses unknown fields in the setting and placements.
 - **osrlib's descriptions.** The schema descriptions for commands, events, views, and rules models
   come from osrlib. Where an osrlib description mentions a validation check, the server returns 422
   `validation_error` for a malformed command or request body, and 422 `content_invalid` for an
@@ -171,9 +176,9 @@ request for one gets the same 404 `not_found` as an id that doesn't exist.
   `unsupported_media_type`. The server refuses undecodable bytes, integers with more than 4,300
   digits, `NaN`, `Infinity`, numbers too large for a 64-bit float, strings with half of a UTF-16
   surrogate pair, or arrays and objects nested more than 100 levels deep, with 400 `bad_request`.
-- **Body size.** A body is at most 65,536 bytes. On operations that accept an osrlib
-  document, the limit is the server's `BXAPI_MAX_BODY_BYTES` setting instead (8,388,608 bytes by
-  default): `POST /v1/adventures`, `POST /v1/adventures/validate`, `POST /v1/characters/import`,
+- **Body size.** The limit is the smaller of 65,536 bytes and `BXAPI_MAX_BODY_BYTES` unless the operation
+  takes a document. The following operations allow `BXAPI_MAX_BODY_BYTES` (8,388,608 bytes by default).
+  They include `POST /v1/adventures`, `POST /v1/adventures/validate`, `POST /v1/characters/import`,
   `POST /v1/settings`, `POST /v1/settings/validate`, `POST /v1/adventures/{adventure_id}/placement-checks`,
   `POST /v1/saves/import`, `POST /v1/sessions`, `POST /v1/generate/wandering-encounter`,
   `POST /v1/generate/stocked-level`, `POST /v1/campaigns`, `POST /v1/campaigns/import`,
@@ -253,13 +258,12 @@ Every problem document includes `type`, `title`, `status`, `detail`, `code`, and
 
 Later releases may add members, so ignore any member your client doesn't recognize.
 
-Seven error codes can succeed when you send the same request again: 409
-`idempotency_key_in_progress`, 409 `replay_busy`, 429 `rate_limited`, and 503 `database_busy` after
-waiting the seconds in their `Retry-After` headers, 408 `request_timeout` right away, and 409
-`session_busy` and 409 `campaign_busy` right away unless you passed `expected_revision` (if you did,
-read the session or the campaign first). For any other code, fix the request before retrying. When
-no response arrives at all, retry a `POST` with the same `Idempotency-Key`. For a 500 error, report
-`request_id` to the server's operator.
+- For 409 `idempotency_key_in_progress` or `replay_busy`, 429 `rate_limited`, or 503 `database_busy`,
+  wait the number of seconds in `Retry-After` before you retry.
+- Retry 408 `request_timeout` right away. For 409 `session_busy` or `campaign_busy`, read the session
+  or campaign first if you sent `expected_revision`. Otherwise, retry right away.
+- If you lose a response, retry a `POST` with the same `Idempotency-Key`. Report a 500 error to the
+  server operator with its `request_id`. For other errors, resolve the problem before you retry.
 """
 )
 
@@ -281,9 +285,8 @@ client's storage usage.
     {
         "name": "rules",
         "description": """
-Read the B/X rules catalogs that osrlib loads: character classes, monsters, spells, mundane
-equipment, magic items, languages, printed reference tables, session commands, and the Open Game
-License. Use these endpoints to populate a class picker, a shop, a bestiary, or a command menu.
+Look up the B/X rules for character creation, equipment, encounters, and commands. Use the
+wilderness rules to plan a march or calculate a group's chance of escape.
 
 Each list operation returns a page of summaries, and each detail operation returns osrlib's full
 model for one entry. Pass an entry's `id` from a list to the matching detail operation. Where a
@@ -295,21 +298,23 @@ entry, including details that remain hidden in play until identified, such as wh
 is cursed.
 
 - `GET /v1/rules/classes` and `GET /v1/rules/classes/{class_id}`: character classes and level
-  progressions. Pass `id` as `class_id` to `POST /v1/characters`.
-- `GET /v1/rules/equipment` and `GET /v1/rules/equipment/{item_id}`: weapons, armour, adventuring
-  gear, and ammunition, filterable by `q` and `item_type`. Pass `id` in `purchases` on
-  `POST /v1/characters` or in a session's `purchase_equipment` command.
-- `GET /v1/rules/spells` and `GET /v1/rules/spells/{spell_id}`: cleric and arcane spells,
-  filterable by `q`, `class_id`, and `level`. Pass `id` in `starting_spell_ids` on
-  `POST /v1/characters` for a magic-user or elf.
-- `GET /v1/rules/languages`: spoken languages. Pass an `id` whose `choosable` is `true` in
-  `extra_languages` on `POST /v1/characters`.
-- `GET /v1/rules/monsters` and `GET /v1/rules/monsters/{monster_id}`: monster stat blocks,
-  filterable by `q`. Pass `id` as `monster_id` to `POST /v1/generate/monsters`.
-- `GET /v1/rules/magic-items` and `GET /v1/rules/magic-items/{item_id}`: magic item templates,
-  filterable by `q` and `category`.
-- `GET /v1/rules/tables` and `GET /v1/rules/tables/{name}`: the printed `abilities`, `combat`,
-  `encounters`, and `treasure` tables.
+  progressions. Use the class id when you create a character.
+- `GET /v1/rules/equipment` and `GET /v1/rules/equipment/{item_id}` list and describe gear for
+  `purchases` or a session's `purchase_equipment` command. Filter by `q` and `item_type`.
+- `GET /v1/rules/spells` and `GET /v1/rules/spells/{spell_id}` list and describe spells. Filter
+  by `q`, `class_id`, and `level`. Use spell ids in a new caster's `starting_spell_ids`.
+- `GET /v1/rules/languages` lists spoken languages. Use ids with `choosable: true` in `extra_languages`.
+- `GET /v1/rules/monsters` and `GET /v1/rules/monsters/{monster_id}` list and describe monster
+  templates. Filter by `q` and use the id to generate monsters.
+- `GET /v1/rules/magic-items` and `GET /v1/rules/magic-items/{item_id}` list and describe magic
+  items. Filter by `q` and `category`.
+- `GET /v1/rules/tables` lists the table sets. `GET /v1/rules/tables/{name}` returns `abilities`,
+  `combat`, `encounters`, `treasure`, `dungeon-design`, or `retainers`.
+- `GET /v1/rules/encounter-table` returns the wandering monster table for a dungeon's `level_number`.
+- `GET /v1/rules/wilderness` returns travel costs and encounter chances by terrain.
+- `GET /v1/rules/wilderness/march` calculates the rounds to leave a hex at your party's rate.
+- `GET /v1/rules/wilderness/evasion` calculates the chance of escape from the terrain, group
+  sizes, movement rates, and surprise.
 - `GET /v1/rules/commands` and `GET /v1/rules/commands/{command_type}`: all session commands,
   filterable by `kind` (`play` or `referee`) and `mode`, with the JSON Schema for each command's
   request body.
@@ -333,27 +338,32 @@ caller may pass `seed` to repeat a roll, or omit it to let the server draw and r
     {
         "name": "generate",
         "description": """
-Roll first-level characters, treasure hoards, NPC parties, stocked dungeon rooms, and monster
-groups from the B/X tables without storing anything. Use these stateless endpoints for referee
-tools, adventure preparation, or previews.
+Generate characters, treasure, dungeons, and encounters outside a session. You can prepare a
+whole adventure or roll for one room or one day on the road. The server stores no game content.
 
 Every `POST` operation accepts an optional *seed* (an integer from 0 to 2^53 - 1 that determines every
 random roll) from any caller and returns the `seed` it used. Sending the same request body with
 that `seed` reproduces the exact result on the same osrlib version.
 
 - `POST /v1/generate/character`: takes character creation choices and returns the character,
-  derived stats, every creation roll, and `seed`. To store a character for play, call
-  `POST /v1/characters` instead.
-- `POST /v1/generate/treasure`: takes a `treasure_type` (`A` to `V`) and magic item `tier`
-  (`basic` or `expert`), and returns rolled coins, valuables, and magic items.
-- `POST /v1/generate/npc-party`: takes `kind` (`basic` or `expert`) and `count` (1 to 100), and
-  returns NPC adventurers with gear and treasure.
-- `POST /v1/generate/room`: takes a dungeon `level_number` (from 1), and returns rolled room
-  contents, treasure presence, and any encounter.
-- `POST /v1/generate/monsters`: takes a `monster_id` from `GET /v1/rules/monsters` and `count` (1
-  to 100), and returns monster instances with rolled hit points.
-- `GET /v1/generate/adventure-sizes`: the levels and rooms that each `size` of
-  `POST /v1/generate/adventure` builds. It rolls nothing and takes no seed.
+  derived stats, every creation roll, and `seed`.
+- `GET /v1/generate/adventure-sizes` lists level counts and layouts by size. It takes no seed.
+- `POST /v1/generate/adventure` builds a complete adventure document from a name, town, size,
+  and starting level. To build the dungeon yourself, use the following operations.
+- `POST /v1/generate/dungeon` connects empty levels with stairs and lists hidden rooms by level.
+- `POST /v1/generate/level` builds a single empty level from a layout and level number.
+- `POST /v1/generate/stocked-level` fills a level's empty areas and reports each roll.
+- `POST /v1/generate/room` rolls contents, treasure presence, and any encounter for one room
+  at a given dungeon level.
+- `POST /v1/generate/treasure` rolls coins, valuables, and magic items for a `treasure_type`
+  (`A` to `V`) and `tier` (`basic` or `expert`).
+- `POST /v1/generate/wilderness-roll` resolves one check by `kind`, such as `encounter_check`.
+- `POST /v1/generate/wandering-encounter` returns a row for a dungeon level, a table you supply,
+  or a terrain. It doesn't roll how many appear.
+- `POST /v1/generate/monsters` rolls hit points for `count` monsters (1 to 100) of one `monster_id`.
+- `POST /v1/generate/npc-party` generates nonplayer characters (NPCs) with gear and treasure
+  from `kind` (`basic` or `expert`) and `count` (1 to 100).
+- `POST /v1/generate/high-level-party` builds a party from a wandering encounter row with `role_counts`.
 """,
     },
     {
@@ -378,7 +388,7 @@ starting gold from the same seed, so retrying after an invalid choice keeps the 
    as often as the player changes a choice.
 4. `POST /v1/characters` creates and stores a first-level character from `ability_roll_id` (or
    freshly rolled scores) and the player's choices.
-5. `POST /v1/sessions` starts a game session with the character's `id` in `character_ids`.
+5. Pass the character's `id` in `character_ids` when you start a session or campaign.
 
 For players who want to start at once, `POST /v1/characters/generate-party` generates and stores a
 whole party, outfitted and with spells memorized, or fills the places left in one. Its characters
@@ -389,15 +399,15 @@ returns one character with its derived stats, `PATCH /v1/characters/{character_i
 and `DELETE /v1/characters/{character_id}` deletes one. Neither a rename nor a delete affects a
 session that already has the character. A referee can import an osrlib *character document* (`kind`,
 `schema_version`, `engine_version`, and `payload`) with `POST /v1/characters/import`. To roll a
-character from new scores without storing it, call `POST /v1/generate/character`.
+character without storing it, use the character generator.
 """,
     },
     {
         "name": "adventures",
         "description": """
 List, validate, upload, inspect, and delete adventures that sessions can play. An *adventure*
-defines a starting town, one or more dungeons, and their encounters, treasure, triggers, and
-quests. Every server includes the built-in adventure `builtin-barrow`, so you can start a session
+defines a starting town, encounters, treasure, triggers, and quests. An adventure on a map
+can omit dungeons. Every server includes the built-in adventure `builtin-barrow`, so you can start a session
 without uploading anything.
 
 An *adventure document* is osrlib's versioned JSON envelope (`kind` set to `"adventure"`,
@@ -415,10 +425,14 @@ loading, such as a last quest that nobody can complete.
    id.
 4. `GET /v1/adventures/{adventure_id}/review` counts the problems of an adventure for the ruleset
    you'll play with, and lists them for a referee.
-5. `POST /v1/sessions` starts a game session with the adventure's `id` as `adventure_id`.
+5. Use the adventure's `id` as `adventure_id` when you start a session or add it to a campaign.
+
+To play a new dungeon without seeing the map first, `POST /v1/adventures/generate` generates
+and stores an adventure and returns its info.
 
 `GET /v1/adventures/{adventure_id}` returns one adventure's player-safe info,
 `GET /v1/adventures/{adventure_id}/document` returns the full uploaded document to a referee, and
+`GET /v1/adventures/{adventure_id}/parsed` shows a referee the fields and defaults osrlib uses.
 `DELETE /v1/adventures/{adventure_id}` deletes a client upload without affecting sessions already
 started from it.
 """,
@@ -426,27 +440,34 @@ started from it.
     {
         "name": "settings",
         "description": """
-Maps that several adventures can share. A *setting* is a map of hexes with towns and regions. A
-*placement* states where on the map an adventure's dungeons are, and which of them the players see.
+Place adventures on a shared map. A *setting* is a hex map with towns. A *placement* identifies
+an adventure's home town and dungeon entrances and controls which sites the players see.
+Anyone can validate a map they supply. Only a referee can work with stored maps and placements
+because they can reveal hidden sites.
 
-A *setting document* is osrlib's versioned JSON envelope (`kind` set to `"setting"`,
-`schema_version`, `engine_version`, and `payload`). A setting never changes after its upload. A map
-has places that the players haven't found, so only a referee can read a stored setting.
+1. `POST /v1/settings/validate` checks a setting document without storing it. Send `kind` set to
+   `"setting"`, `schema_version`, optional `engine_version`, and the map in `payload`.
+2. `POST /v1/settings` stores the document and returns its `set_` id. Upload a new copy to make changes.
+3. `GET /v1/settings` lists stored maps. `GET /v1/settings/{setting_id}` returns one map's name and size.
+4. `GET /v1/settings/{setting_id}/document` returns the uploaded map, including town ids.
+5. `POST /v1/adventures/{adventure_id}/placement-checks` checks a placement on that map and
+   reviews the adventure. Use the placement in a session or campaign.
+6. `DELETE /v1/settings/{setting_id}` removes the stored map. Existing games retain their copies.
 """,
     },
     {
         "name": "sessions",
         "description": """
-Start, play, inspect, save, and delete dungeon-crawl game sessions. A *session* is one game in
-progress: a party of characters playing a copy of an adventure from `town` until play reaches
-`game_over`, `victory`, or `left`.
+Play one adventure with a party. A *session* records one game, either on its own or as a
+visit to an adventure in a campaign. A standalone game starts in `town`. A campaign visit can
+also start in `traveling` on the road or `returning` while the game waits for `resume_adventure`.
 
 - A *command* is one action sent to the session, such as
   `{"command_type": "move_party", "direction": "east"}`, which osrlib either accepts or refuses.
 - A *mode* is the current phase of play (`town`, `traveling`, `exploring`, `encounter`, `battle`,
   `tactical`, `returning`, `game_over`, `victory`, or `left`), which determines which commands are
   legal. A fight is in `battle` mode, where the players declare a whole round at once and no map is
-  needed. When the session's ruleset has `combat_mode` set to `"tactical"`, a fight is in `tactical`
+  needed. When the session's ruleset has `combat_mode` set to `"tactical"`, a dungeon fight is in `tactical`
   mode instead, on a grid of 5-foot squares where each member moves and acts in turn.
 - An *event* is one recorded occurrence from a command, trigger, or quest, marked visible to all
   players (`player`) or to the referee alone (`referee`). A player gets osrlib's player copy of
@@ -459,7 +480,7 @@ progress: a party of characters playing a copy of an adventure from `town` until
 1. `POST /v1/sessions` starts a session in `town` at revision 0 from an `adventure_id` and
    `character_ids` (or a referee's `party_document`).
 2. `GET /v1/sessions/{session_id}/commands` lists the commands legal in the current mode for your
-   role. Read `GET /v1/rules/commands/{command_type}` for a command's body schema.
+   role. The rules catalog has each command's body schema.
 3. `POST /v1/sessions/{session_id}/commands` executes one command and returns `accepted`,
    `rejections`, `events`, `messages`, `mode`, `ended`, and `revision` (plus `view` when you pass
    `include=view`).
@@ -467,11 +488,20 @@ progress: a party of characters playing a copy of an adventure from `town` until
    `include=view` in step 3.
 5. Repeat steps 2 to 4 until `ended` is `true`.
 
+To check a move or fill in a menu before you send a command, use a preview or look up a rule.
+
+- `POST /v1/sessions/{session_id}/commands/preview` returns the rejections for a proposed command.
+- `POST /v1/sessions/{session_id}/battle-round/preview` checks declarations and targets for an abstract battle.
+- `GET /v1/sessions/{session_id}/tactical-round/preview` lists declarations for a round on a grid.
+- `GET /v1/sessions/{session_id}/tactical-turns/{character_id}/preview` lists moves and actions on a member's turn.
+- `POST /v1/sessions/{session_id}/tactical-area/preview` shows which squares and creatures an action affects.
+- `GET /v1/sessions/{session_id}/rules/spells/{spell_id}` returns a spell from the player view.
+- `GET /v1/sessions/{session_id}/rules/classes/{class_id}` returns a party member's class definition.
+
 `GET /v1/sessions/{session_id}/events` pages through the event log after a reconnect, and
 `GET /v1/sessions/{session_id}/referee-view` returns the full game state to a referee, and
 `POST /v1/sessions/{session_id}/members` lets a referee add one of your stored characters to the party.
-`POST /v1/sessions/{session_id}/saves` snapshots the session into a save that
-`POST /v1/saves/{save_id}/restore` can branch from. `GET /v1/sessions` lists your sessions,
+`POST /v1/sessions/{session_id}/saves` saves the session. `GET /v1/sessions` lists your sessions,
 `GET /v1/sessions/{session_id}` reads session metadata, `PATCH /v1/sessions/{session_id}` renames a
 session, and `DELETE /v1/sessions/{session_id}` deletes a session while keeping its saves.
 To find sessions and saves from a run, filter either list by `campaign_id` and `campaign_run`.
@@ -510,10 +540,12 @@ A *save document* is osrlib's versioned JSON envelope (`kind` set to `"save"`, `
 unexplored map, monster hit points, and logs. Because it exposes hidden state, only a referee may
 export or import a save document.
 
-1. `POST /v1/sessions/{session_id}/saves` creates a save from a session and returns its `sav_` id.
+1. Save a session and record the `sav_` id.
 2. `GET /v1/saves` lists your saves. Filter by `session_id`, `campaign_id`, or `campaign_run` in any combination.
    `GET /v1/saves/{save_id}` returns one save's metadata.
 3. `POST /v1/saves/{save_id}/restore` starts a new session from the save.
+4. To check whether the commands still produce the saved state, a referee can replay the log
+   with `POST /v1/saves/{save_id}/replay`. A replay changes neither the save nor the session.
 
 `PATCH /v1/saves/{save_id}` updates or clears a save's `label`, and `DELETE /v1/saves/{save_id}`
 deletes a save without affecting sessions restored from it. A referee exports a save document with
@@ -525,22 +557,33 @@ deletes a save without affecting sessions restored from it. A referee exports a 
     {
         "name": "campaigns",
         "description": """
-Play one party through several adventures, one at a time. A *campaign* has the party between games,
-the adventures it can play, and a record of each game it played. Each of those games is a *run*, and
-you play a run as a session.
+Take a party through several adventures. A *campaign* records the party between games and
+each adventure's progress. A *run* is one visit to an adventure. Play it as a session.
+Only one run can be open at a time.
 
-- A campaign has at most one open run. While a run is open, its session has the party, and closing
-  the run brings the party back to the campaign with whatever it gained and lost.
-- Each adventure has a *key*, a short name that's unique in the campaign. When you open an adventure
-  that the party has already played, the party returns to it as it left it.
-- A referee adds adventures and chooses which ones the players see. A player key can create a
-  campaign, open and close runs of those adventures, and play them.
-- The *revision* counts the changes to the campaign, starting at 0. It's separate from the revision
-  of a session.
+1. `POST /v1/campaigns` creates a campaign and returns its `cmp_` id. To start with the party
+   from a standalone game that ended in town, use `POST /v1/sessions/{session_id}/campaign`.
+   A referee can also export an ended session's party with `GET /v1/sessions/{session_id}/party-state`.
+2. A referee adds an adventure under a unique `key` with `POST /v1/campaigns/{campaign_id}/adventures`
+   and can publish it or change its placement with `PATCH /v1/campaigns/{campaign_id}/adventures/{key}`.
+3. `GET /v1/campaigns/{campaign_id}/adventures` lists adventure keys. Players see published
+   adventures and any adventure someone has opened before. On a map, check for `placed: true` first.
+4. `POST /v1/campaigns/{campaign_id}/runs` takes a key and returns a run number and a session.
+5. When play ends, send the session id to `POST /v1/campaigns/{campaign_id}/runs/{run}/close`
+   to update the party. To discard the run's progress, use
+   `POST /v1/campaigns/{campaign_id}/runs/{run}/abandon`.
+6. `GET /v1/campaigns/{campaign_id}/view` shows the party between games and adventures you've visited.
+   `GET /v1/campaigns/{campaign_id}/referee-view` also shows a referee the unopened adventures.
 
-A *campaign document* is osrlib's versioned JSON envelope (`kind` set to `"campaign"`,
-`schema_version`, `engine_version`, and `payload`) with everything in the campaign, including what
-the players haven't found, so only a referee can export or import one.
+`GET /v1/campaigns` lists campaigns. `GET /v1/campaigns/{campaign_id}` returns the open run,
+the last ended run, and the campaign's revision, which counts changes separately from the session.
+Use `PATCH /v1/campaigns/{campaign_id}` to rename a campaign or, as a referee, replace its ruleset
+between runs. `DELETE /v1/campaigns/{campaign_id}` removes the campaign and leaves sessions and saves intact.
+
+A referee can transfer a campaign with `GET /v1/campaigns/{campaign_id}/document` and
+`POST /v1/campaigns/import`. For an open run, also transfer and restore a save, then link
+the new session with `PUT /v1/campaigns/{campaign_id}/runs/{run}/session`.
+See [Play a campaign](https://mmacy.github.io/bxapi/docs/play-a-campaign/).
 """,
     },
 ]
@@ -583,7 +626,7 @@ SHARED_ERRORS[429]["headers"] = {
 }
 SHARED_ERRORS[503]["headers"] = {
     "Retry-After": {
-        "description": "Whole seconds to wait before retrying: `1`.",
+        "description": "For `database_busy`, wait 1 second before you retry.",
         "schema": {"type": "integer"},
     }
 }
@@ -714,8 +757,11 @@ def _describe_idempotency(schema: dict[str, Any]) -> None:
             response = responses.setdefault(status, {"description": "", "content": _problem_content()})
             response["description"] = "\n".join(part for part in (response["description"], listed) if part)
         retry_after = responses["409"].setdefault("headers", {})
+        codes = "`idempotency_key_in_progress`"
+        if operation["operationId"] == "replay_save":
+            codes += " or `replay_busy`"
         retry_after["Retry-After"] = {
-            "description": "With `idempotency_key_in_progress`, whole seconds to wait before retrying: `1`.",
+            "description": f"For {codes}, wait 1 second before you retry.",
             "schema": {"type": "integer"},
         }
 

@@ -73,6 +73,10 @@ _DOCUMENT_BODY = Body(
 )
 
 
+_STORED_VERSION_UNSUPPORTED = (
+    "`version_unsupported`: The stored adventure uses a newer schema version than `GET /v1/meta` reports. "
+    "Choose another adventure or ask the operator to upgrade the server."
+)
 _NOT_FOUND = (
     "`not_found`: No built-in adventure and no adventure uploaded by your client has this id. "
     "`GET /v1/adventures` lists available ids."
@@ -599,6 +603,7 @@ def get_adventure_document(request: Request, principal: RefereePrincipal, advent
                 "role."
             ],
             404: [_NOT_FOUND],
+            409: [_STORED_VERSION_UNSUPPORTED],
             422: [
                 "`content_invalid`: The server's osrlib refuses the stored document, which an older osrlib version "
                 "accepted. `detail` has osrlib's reason, and `errors` lists the problems when the document's "
@@ -614,9 +619,13 @@ def get_parsed_adventure(request: Request, principal: RefereePrincipal, adventur
 
     The response has every field of the model. Where the document leaves a field out, the response has the default
     that osrlib plays the adventure with, like `""` for a level's `name`, `[]` for `referee_sections`, and `"1d20"`
-    for a wandering table's `dice`. It has no envelope and none of the unknown fields that osrlib ignores. It's the
-    value that `GET /v1/sessions/{session_id}/referee-view` returns as `adventure` for a session of this adventure,
-    so one reader can show an adventure before a game starts and during it.
+    for a wandering table's `dice`. It has no envelope and none of the unknown fields that osrlib ignores. You can
+    use the same code to display `adventure` from `GET /v1/sessions/{session_id}/referee-view` during play.
+    The session can have a different map and placement.
+
+    Read `wins_on` on a concluding quest to check when the party wins. For schema version 5 and earlier,
+    osrlib sets it to `"completion"` even if the document says otherwise. In schema 6 it defaults to `"return"`.
+    Set it explicitly before you upgrade an older adventure if you want to keep its ending.
 
     Like the document, the response exposes dungeon maps, keyed monsters, treasure, triggers, quests, and the text
     the author wrote for the referee alone, so players receive 403 `referee_required` (use
@@ -636,6 +645,7 @@ def get_parsed_adventure(request: Request, principal: RefereePrincipal, adventur
     responses=problem_responses(
         {
             404: [_NOT_FOUND],
+            409: [_STORED_VERSION_UNSUPPORTED],
             422: [
                 VALIDATION_ERROR,
                 "`content_invalid`: The server's osrlib refuses the stored document, which an older osrlib version "
