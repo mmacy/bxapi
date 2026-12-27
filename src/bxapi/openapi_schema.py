@@ -116,7 +116,8 @@ Each key grants one of two roles:
   see.
 - `referee`: everything a player may do, plus the referee view, referee events, referee previews,
   referee commands, orders to a party member the referee controls, chosen seeds, character and
-  save imports, and full adventure and save documents.
+  save imports, and full adventure and save documents. A referee can also manage stored settings,
+  check placements and choose a session's map.
 
 A player request for a referee feature gets 403 `referee_required`. A player who sends a referee
 command gets 403 `referee_command`, and one whose command orders a party member the referee controls
@@ -143,9 +144,10 @@ request for one gets the same 404 `not_found` as an id that doesn't exist.
   default 100) per `visibility` instead.
 - **Documents.** A *document* is osrlib's JSON envelope for an adventure, a character, a party, the
   state of a party between games, a setting, a campaign, or a save. It is an object with `kind`,
-  `schema_version`, `engine_version`, and `payload`. The server accepts documents whose
-  `schema_version` is at most the `schema_version` that `GET /v1/meta` returns, and refuses newer
-  ones with 409 `version_unsupported`.
+  `schema_version`, `engine_version`, and `payload`. A setting can omit `engine_version`. A schema
+  version newer than the `schema_version` in `GET /v1/meta` gets 409 `version_unsupported` when you
+  upload or use the document. Adventure and setting validation and placement checks report the
+  same code with `valid: false` and status 200.
 - **Seeds.** osrlib draws every random number from one integer, the *seed* (0 to 2^53 - 1). The
   stateless operations under `/v1/dice` and `/v1/generate` accept an optional `seed` from any
   caller and return the seed they used. Sending the same request with the same seed returns the
@@ -154,7 +156,9 @@ request for one gets the same 404 `not_found` as an id that doesn't exist.
   gets a separate secret key for opaque player feature handles. Session and save documents store
   that key, while both views omit it.
 - **Unknown fields.** A request body with a field the operation doesn't define gets 422
-  `validation_error`, whereas commands and documents are osrlib models and ignore unknown fields.
+  `validation_error`. osrlib ignores unknown fields in commands and documents. A placement check
+  reports unknown fields in the placement you send. If you send a placement with an unknown
+  field to `POST /v1/sessions`, the server refuses the request with 422 `content_invalid`.
 - **osrlib's descriptions.** The schema descriptions for commands, events, views, and rules models
   come from osrlib. Where an osrlib description mentions a validation check, the server returns 422
   `validation_error` for a malformed command or request body, and 422 `content_invalid` for an
@@ -170,6 +174,7 @@ request for one gets the same 404 `not_found` as an id that doesn't exist.
 - **Body size.** A body is at most 65,536 bytes. On operations that accept an osrlib
   document, the limit is the server's `BXAPI_MAX_BODY_BYTES` setting instead (8,388,608 bytes by
   default): `POST /v1/adventures`, `POST /v1/adventures/validate`, `POST /v1/characters/import`,
+  `POST /v1/settings`, `POST /v1/settings/validate`, `POST /v1/adventures/{adventure_id}/placement-checks`,
   `POST /v1/saves/import`, `POST /v1/sessions`, `POST /v1/generate/wandering-encounter`,
   `POST /v1/generate/stocked-level`, `POST /v1/campaigns`, `POST /v1/campaigns/import`,
   `POST /v1/sessions/{session_id}/campaign`,

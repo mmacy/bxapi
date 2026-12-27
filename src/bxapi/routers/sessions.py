@@ -51,10 +51,12 @@ from bxapi.errors import (
     not_found,
     problem_responses,
     stored_content_error,
+    validation_error,
 )
 from bxapi.idempotency import IdempotentRoute
 from bxapi.json_body import accepts_document
 from bxapi.licensing import LINKS_LICENSE
+from bxapi.maps import SentPlacement, find_setting
 from bxapi.models import ApiModel, NameText, RequestModel, left_out_when_none
 from bxapi.pagination import Page, PageQuery
 from bxapi.parties import party_from_request
@@ -319,13 +321,19 @@ class SaveInfo(ApiModel):
 
 
 class CreateSessionRequest(RequestModel):
-    """Adventure, party, and optional ruleset and seed for starting a session.
+    """Adventure, party, and optional map, ruleset and seed for starting a session.
 
     Provide either `character_ids` or `party_document`, never both.
     """
 
     adventure_id: str = Field(min_length=1, max_length=128)
     """Adventure `id` from `GET /v1/adventures` or `POST /v1/adventures`, such as `"builtin-barrow"`."""
+    setting_id: str | None = Field(default=None, min_length=1, max_length=128)
+    """Referee only. Map `id` from `GET /v1/settings` or `POST /v1/settings`. Send it with `placement` to
+    replace any map in the adventure. Omit both to play the adventure as written."""
+    placement: SentPlacement | None = None
+    """Referee only. A placement identifies the home town and dungeon entrances on the map. Set `town` to the town's
+    id and `dungeons` to the entrance sites by dungeon id. The server refuses unknown fields."""
     character_ids: list[str] | None = Field(default=None, max_length=MAX_PARTY_SIZE)
     """Stored character `id` values from `POST /v1/characters` or `GET /v1/characters` (1 to 20
     entries), in marching order with the front rank first. Required unless `party_document` is set.
@@ -726,18 +734,23 @@ def _run(
     responses=problem_responses(
         {
             403: [
-                "`referee_required`: A player sent `seed` or `party_document`. Omit them and send `character_ids`, "
-                "or call with a `referee` key."
+                "`referee_required`: A player sent `seed`, `party_document`, `setting_id` or `placement`. "
+                "Omit those fields and send `character_ids`, or call with a `referee` key."
             ],
             404: [
-                "`not_found`: Your client has no adventure or stored character matching an id in the request. "
-                "`resource` is `adventure` or `character`, and `id` identifies the missing entry. Check "
-                "`GET /v1/adventures` and `GET /v1/characters`."
+                "`not_found`: Your client has no adventure, setting or character matching an id in the request. "
+                "Check `resource` and `id` against `GET /v1/adventures`, `GET /v1/settings` or `GET /v1/characters`."
+            ],
+            409: [
+                "`version_unsupported`: The stored adventure, the stored setting you chose for the placement, a stored "
+                "character or `party_document` uses a schema version newer than the server supports. Use documents "
+                "that match the `schema_version` in `GET /v1/meta` or ask the operator to upgrade the server."
             ],
             422: [
                 VALIDATION_ERROR
                 + " Sending both `character_ids` and `party_document`, sending neither, or passing more than 20 "
-                "`character_ids` returns this code too.",
+                "`character_ids` returns this code too. Send `setting_id` and `placement` together or omit both. "
+                "Use four digits for a hex address, such as `0201`.",
                 "`party_invalid`: osrlib refuses the party (such as an empty `character_ids` list, or two members who "
                 "share the same id), or `party_document` has more than 20 characters. `rejections` has osrlib's "
                 "reasons when it refuses to start the game.",
@@ -747,7 +760,9 @@ def _run(
                 "and field errors about a stored adventure. Players get a fixed message and any player-visible "
                 "rejections. Fix the party document, upload a fixed adventure via "
                 "`POST /v1/adventures` and start the session with the new `adventure_id`, or import a fixed character "
-                "via `POST /v1/characters/import` and send its new id.",
+                "via `POST /v1/characters/import` and send its new id. A setting or placement that osrlib refuses, "
+                "a site outside the map or an unknown placement field also gets this code. Check the map and fix "
+                "any unknown fields with `POST /v1/adventures/{adventure_id}/placement-checks`.",
             ],
         }
     ),
@@ -761,6 +776,14 @@ def create_session(request: Request, principal: CurrentPrincipal, body: CreateSe
     `GET /v1/sessions/{session_id}/commands` for legal actions, `POST /v1/sessions/{session_id}/commands` to act, and
     `GET /v1/sessions/{session_id}/view` to render the screen.
 
+    Either role can play the adventure with any map it includes. A referee can supply a map by sending
+    `setting_id` and `placement` together. A placement identifies the adventure's home town and dungeon entrances
+    on that map. The pair replaces any map and placement in the adventure for this session and its saves.
+
+    If the placement contains an unknown field, the server refuses the request with 422 `content_invalid`.
+    A misspelled `charted` could reveal a hidden dungeon. Check the placement first with
+    `POST /v1/adventures/{adventure_id}/placement-checks` and correct every field in `unknown_fields`.
+
     Sessions copy their party members and adventure at start, so play never mutates stored characters or adventures.
     A referee may pass `party_document` (up to `BXAPI_MAX_BODY_BYTES`, 8,388,608 bytes by default) instead of
     `character_ids`, and may choose `seed`. The server also draws a separate secret key for opaque player feature
@@ -772,6 +795,17 @@ def create_session(request: Request, principal: CurrentPrincipal, body: CreateSe
             "referee_required", "Only an API key with the referee role can start a session from a party document."
         )
     db = _db(request)
+    setting = placement = None
+    if body.setting_id is not None or body.placement is not None:
+        if not principal.is_referee:
+            raise forbidden("referee_required", "Only a referee can choose a session's map and placement.")
+        if body.setting_id is None or body.placement is None:
+            missing = "setting_id" if body.setting_id is None else "placement"
+            raise validation_error(
+                [{"type": "missing", "loc": ("body", missing), "msg": "Send setting_id and placement together."}]
+            )
+        placement = body.placement.known()
+        setting = find_setting(db, principal, body.setting_id)
     adventure = find_adventure(db, principal, body.adventure_id)
     party = party_from_request(db, principal, character_ids=body.character_ids, party_document=body.party_document)
     try:
@@ -783,6 +817,8 @@ def create_session(request: Request, principal: CurrentPrincipal, body: CreateSe
             party=party,
             seed=seed,
             ruleset=body.ruleset,
+            setting=setting,
+            placement=placement,
         )
     except ContentValidationError as error:
         error.add_note(f"adventure {body.adventure_id}")
@@ -1278,7 +1314,13 @@ def send_command(
                 "`not_found`: Your client has no stored character with `character_id` (`resource` is `character`). "
                 "`GET /v1/characters` lists your characters.",
             ],
-            409: [_REVISION_CONFLICT, _COMMAND_BUSY],
+            409: [
+                _REVISION_CONFLICT,
+                _COMMAND_BUSY,
+                "`version_unsupported`: The stored character uses a schema version newer than the server supports. "
+                "Choose a character that matches the `schema_version` in `GET /v1/meta` or ask the operator to "
+                "upgrade the server.",
+            ],
             422: [
                 VALIDATION_ERROR,
                 _PARTY_FULL,

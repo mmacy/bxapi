@@ -20,6 +20,7 @@ const sidebars = {
     "reference/endpoint/generate",
     "reference/endpoint/characters",
     "reference/endpoint/adventures",
+    "reference/endpoint/settings",
     "reference/endpoint/sessions",
     "reference/endpoint/saves",
     "reference/endpoint/campaigns",
