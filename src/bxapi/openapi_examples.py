@@ -293,6 +293,14 @@ def shared_problems() -> tuple[SharedProblem, ...]:
             "get_parsed_adventure",
             "review_adventure",
         ),
+        # The request model checks the row before osrlib's generator can refuse its type.
+        shared(
+            "high_level_row_refused",
+            "Generate a party from a row osrlib refuses",
+            "The response if osrlib rejects the row during generation. A malformed request gets `validation_error`.",
+            ApiError(422, "content_invalid", "row must be a HighLevelPartyRow"),
+            "generate_high_level_party",
+        ),
         shared(
             "storage_full",
             "Exceed the client storage quota",
