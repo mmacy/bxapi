@@ -1038,7 +1038,7 @@ A setting the server can't accept stops it from starting, and the error message 
 
 The server limits how long a request's body may take to arrive, but it can't limit how long a client takes to send the request's headers, or how long a connection stays open between requests. Run a deployed server behind a reverse proxy that enforces header and idle timeouts.
 
-Give API keys only to clients you trust. Rejecting a document with many invalid values can take much more memory than the document itself. If people you don't trust can send documents through your client, lower `BXAPI_MAX_BODY_BYTES` to the largest document they need and set a process memory limit such as systemd's `MemoryMax`. Allow for the larger requests a referee can send.
+Give API keys only to clients you trust with the server's memory. The server parses an uploaded adventure, an imported save, and an imported character with osrlib, and osrlib can use several gigabytes, as measured with version 2.38.0, to refuse one megabyte of a document that is made of invalid values. The limit on a request's body doesn't prevent that at any size that still fits a real adventure or save. If people you don't trust can send documents through your client, lower `BXAPI_MAX_BODY_BYTES` to the largest document they need, and run the server under a memory limit, such as systemd's `MemoryMax`, so that the operating system restarts it instead of the machine running out of memory. A command or a preview has a body of at most 65,536 bytes, and refusing one takes at most about 60 MB for a moment.
 
 ## Not in version 1
 
