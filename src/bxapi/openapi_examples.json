@@ -31465,6 +31465,57 @@
     }
   },
   {
+    "name": "high_level_row_refused",
+    "operation": "generate_high_level_party",
+    "summary": "Send an invalid dice expression for the party size",
+    "request": {
+      "method": "POST",
+      "path": "/v1/generate/high-level-party",
+      "body": {
+        "row": {
+          "roll": "{wandering_party.row.roll}",
+          "roll_max": "{wandering_party.row.roll_max}",
+          "name": "{wandering_party.row.name}",
+          "entry": "{wandering_party.row.entry}",
+          "count_dice": "zzz",
+          "count_fixed": "{wandering_party.row.count_fixed}",
+          "role_counts": "{wandering_party.row.role_counts}"
+        }
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/generate/high-level-party",
+      "body": {
+        "row": {
+          "roll": 6,
+          "roll_max": null,
+          "name": "High-Level Cleric",
+          "entry": {
+            "kind": "npc_party",
+            "party_kind": "expert"
+          },
+          "count_dice": "zzz",
+          "count_fixed": 3,
+          "role_counts": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "invalid dice expression: 'zzz'",
+        "code": "content_invalid",
+        "request_id": "req_Bkr6BsKZIFyD57OUAmLX-Q"
+      }
+    }
+  },
+  {
     "name": "ordinary_row",
     "operation": "generate_high_level_party",
     "summary": "Send a row without role counts",

@@ -525,8 +525,9 @@ class HighLevelPartyRequest(_SeededRequest):
         {
             422: [
                 VALIDATION_ERROR,
-                "`content_invalid`: osrlib can't generate a high-level party from this row. Send a complete row "
-                "with `role_counts` from `POST /v1/generate/wandering-encounter`.",
+                "`content_invalid`: osrlib can't parse `row.count_dice` or doesn't support the die size. "
+                "Send the high-level party row from `POST /v1/generate/wandering-encounter` unchanged. "
+                "The server already returns `null` for `count_dice` in these rows.",
             ]
         }
     ),

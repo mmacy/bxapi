@@ -3,7 +3,6 @@
 from collections.abc import Iterator
 from dataclasses import asdict
 from typing import Any
-from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,10 +15,10 @@ from osrlib.core.treasure import TREASURE_STREAM
 from osrlib.core.wilderness import Terrain
 from osrlib.crawl.session import WANDERING_STREAM
 from osrlib.data import load_encounter_tables
+from osrlib.errors import ContentValidationError
 
 from bxapi.json_body import SMALL_BODY_BYTES
 from bxapi.licensing import LICENSE_LINK
-from bxapi.openapi_examples import EXAMPLE_REQUEST_ID, shared_problems
 from bxapi.routers.rules import CACHE_CONTROL
 from bxapi.seeds import MAX_SEED
 
@@ -186,13 +185,14 @@ def test_generate_the_party_from_the_selected_row(player: TestClient, referee: T
     problem(player.post(PARTY, json={"row": {**found["row"], "role_counts": [1]}}), 422, "validation_error")
 
 
-def test_generator_refusal_matches_the_shared_example(player: TestClient) -> None:
+@pytest.mark.parametrize("dice", ["zzz", "1d7"])
+def test_high_level_party_rejects_invalid_count_dice(player: TestClient, dice: str) -> None:
     row = ok(player.post(WANDERING, json={"terrain": "clear", "seed": 114}))["row"]
-    example = next(item for item in shared_problems() if item.name == "high_level_row_refused")
-    with patch("osrlib.core.npc.generate_high_level_party", side_effect=ValueError(example.problem.detail)):
-        response = player.post(PARTY, json={"row": row}, headers={"X-Request-Id": EXAMPLE_REQUEST_ID})
-    assert response.status_code == 422
-    assert response.json() == example.problem.model_dump(mode="json")
+    row["count_dice"] = dice
+    with pytest.raises(ContentValidationError) as error:
+        HighLevelPartyRow.model_validate(row)
+    refusal = problem(player.post(PARTY, json={"row": row}), 422, "content_invalid")
+    assert refusal["detail"] == str(error.value)
 
 
 def test_both_roles_can_repeat_drawn_seeds(player: TestClient, referee: TestClient) -> None:
