@@ -68,6 +68,8 @@ LINKED_OPERATIONS = {
     "replay_save",
     "get_campaign_view",
     "get_campaign_referee_view",
+    "get_party_state",
+    "get_campaign_document",
 }
 
 
