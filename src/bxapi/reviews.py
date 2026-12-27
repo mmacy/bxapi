@@ -49,7 +49,7 @@ class ReviewOptions:
     referee: RefereeOption = "present"
     """Whether a referee runs the game."""
     combat_mode: CombatModeOption = "abstract"
-    """Whether the game's battles are abstract or on a grid."""
+    """Whether fights can use a grid. This affects which dungeon doors monsters can open."""
 
 
 def _review_options(
@@ -64,9 +64,9 @@ def _review_options(
     combat_mode: Annotated[
         CombatModeOption,
         Query(
-            description="How the game to review the adventure for runs battles: `abstract` or `tactical`. Send the "
-            "`combat_mode` of the `ruleset` you'll start the session with. In a `tactical` game, monsters can open "
-            "some doors that the party can't. Defaults to `abstract`."
+            description="Your session's `combat_mode`, `abstract` (default) or `tactical`. With `referee=absent`, "
+            "the quest check assumes monsters can open gated doors on dungeon levels where a tactical fight "
+            "can occur. This setting doesn't change the checks on the hex map."
         ),
     ] = "abstract",
 ) -> ReviewOptions:

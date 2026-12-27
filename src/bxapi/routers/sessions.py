@@ -268,8 +268,8 @@ class SessionInfo(ApiModel):
     mode: SessionMode
     """Current session mode (`town`, `traveling`, `exploring`, `encounter`, `battle`, `tactical`, `returning`,
     `game_over`, `victory`, or `left`) after the last accepted command. `traveling` is the road between the places of
-    an adventure that has a map, and `left` follows an accepted `leave_adventure`. A fight is in `battle` mode, or in
-    `tactical` mode when the session's ruleset has `combat_mode` set to `"tactical"` and the party is in a dungeon."""
+    an adventure that has a map, and `left` follows an accepted `leave_adventure`. Check `mode` after every battle
+    command. A fight on a wilderness hex can start in `battle` and continue on a grid in `tactical`."""
     ended: bool
     """Whether the session is in a terminal mode (`game_over`, `victory`, or `left`)."""
     revision: int
@@ -285,7 +285,7 @@ class SessionInfo(ApiModel):
     """Optional rules the session plays under, as osrlib's `Ruleset`, with its defaults filled in. Only
     `winning_town` is missing at its default, `"home"`. A session keeps its ruleset for life. Read `referee` to learn
     whether the game has a referee: with `"absent"`, the players give every member's orders and no command gets 403
-    `referee_member`. Read `combat_mode` to learn whether battles in dungeons are fought on a grid, and
+    `referee_member`. Read `combat_mode` to learn whether fights can use a grid, and
     `companion_control` for who gives a new companion's orders."""
     created_at: str
     """UTC timestamp when the server created the session, in RFC 3339 format such as
@@ -350,10 +350,11 @@ class CreateSessionRequest(RequestModel):
     adventure's `name` when omitted or `null`."""
     ruleset: Ruleset | None = None
     """Optional B/X house-rule overrides as osrlib's `Ruleset`. Any omitted field uses the standard
-    1981 B/X rule as written. `combat_mode` is `"abstract"` by default. Set it to `"tactical"` to fight each
-    battle in a dungeon on a grid of 5-foot squares, in `tactical` mode. `tactical_side_turns` and
-    `back_stab_engaged_foe` change only such a battle. Set `referee` to `"absent"` for a
-    game with no referee, in which the players give every member's orders. It also sets
+    1981 B/X rule as written. `combat_mode` is `"abstract"` by default. Set it to `"tactical"` to use a grid of
+    5-foot squares from the start of a dungeon fight or when a group willing to fight comes within 120 feet
+    of a living member on a wilderness hex. `tactical_side_turns` and `back_stab_engaged_foe` apply only on
+    the grid. Set `referee` to `"absent"` for a game with no referee. Players then give every member's
+    orders. This also sets
     `companion_control` to `"player"`. In a game with a referee, `companion_control` is `"referee"` by
     default, and `"player"` gives each companion who joins from the adventure to a player character."""
     seed: Seed | None = None
@@ -471,7 +472,8 @@ class CommandOutcome(ApiModel):
     """Human-readable English summary line for each entry in `events`, in matching order, formatted
     by osrlib's `format_message` from that entry, so a player's line names no blanked id."""
     mode: SessionMode
-    """Session mode after the command."""
+    """Session mode after the command. Check it after every command in a fight. On a wilderness hex, switch
+    from whole rounds to individual turns if `battle` changes to `tactical`."""
     ended: bool
     """Whether `mode` is terminal (`game_over`, `victory`, or `left`)."""
     revision: int
@@ -584,7 +586,7 @@ def _require_visibility(visibility: Visibility, principal: Principal, *, of: str
 
 
 def _shown(events: Iterable[_LoggedEvent], visibility: Visibility) -> list[_LoggedEvent]:
-    """Return the events that a caller with `visibility` may see, as stored, in order.
+    """Return the events a caller with `visibility` may see, in log order.
 
     The `after` cursor of `GET /v1/sessions/{session_id}/events` counts these events. For player
     visibility, they're exactly the events for which osrlib's `player_copy` returns a copy.
@@ -601,7 +603,7 @@ def _shown(events: Iterable[_LoggedEvent], visibility: Visibility) -> list[_Logg
 def _sent(events: Iterable[_LoggedEvent], visibility: Visibility) -> list[_LoggedEvent]:
     """Return what the server sends a caller with `visibility` for some events, in order.
 
-    A referee gets every event as stored. A player gets osrlib's `player_copy` of each player
+    A referee gets every event from the loaded game. A player gets osrlib's `player_copy` of each player
     event, which blanks the fields that can contain an id the adventure's author wrote, and nothing
     for a referee event.
     """
@@ -938,8 +940,9 @@ def list_session_commands(request: Request, principal: CurrentPrincipal, session
 
     The list is for the session's own ruleset, which can make a command legal in more modes than its `allowed_modes`
     in `GET /v1/rules/commands` lists. With the ruleset option `readying_takes_action` off, `ready_item` is legal in
-    `battle` and `tactical` mode as well as `encounter` mode, and this list has it there. A command that the list
-    leaves out gets `session.command.wrong_mode` if you send it.
+    `battle` and `tactical` mode as well as `encounter` mode. With `combat_mode` set to `"tactical"`, a referee
+    can also send `set_battlefield` in `battle` mode on a hex. A command outside its allowed modes gets
+    `session.command.wrong_mode`.
 
     The server reads the session under the session lock, so `mode`, `revision`, and `commands` describe the same
     state. A listed command can still return `accepted: false` when executed if an in-world check fails (such as
@@ -1013,7 +1016,10 @@ def send_command(
       `POST /v1/characters`, which takes `{item_id, quantity}` objects). The buyer's purse pays first, and then the
       other purses in marching order, the dead included. A companion the referee controls pays nothing. The view's
       `town_healing_funds_gp` is the most the party can pay for equipment too, and a higher price gets
-      `items.purchase.insufficient_funds`. The `item_acquired` event has `payers` and `payments_gp`.
+      `items.purchase.insufficient_funds`. The `item_acquired` event lists one id per unit in `item_ids`.
+      One `"torch"` in the command buys six torches for 1 gp, so the event lists `"torch"` six times and
+      `item_quantities` has `{"torch": 6}`. When another purse contributes, `payers` and `payments_gp`
+      list who paid and how much, in the same order.
     - **Town services:** A town can lack a shop, a treasure buyer, a money changer, a temple, or a hiring hall. The
       view's `town_service_kinds` lists the ones it has, and a command that needs another gets
       `town.service.not_offered`. `town_service` in `GET /v1/rules/commands` is the kind that each command needs.
@@ -1089,6 +1095,15 @@ def send_command(
       An afraid member can only retreat, and osrlib refuses their other declarations with
       `battle.declaration.member_afraid`. Declare `action` `"wake"` with the sleeper as the one ID in `targets` to
       shake awake a member whom a *sleep* spell put to sleep.
+    - **Fights on a wilderness hex.** Check `mode` after every command. With `combat_mode` set to `"tactical"`,
+      the fight starts on a grid or moves there when a group willing to fight comes within 120 feet of a living
+      member. The session checks at the start, after each abstract round and when a group joins. In `battle`,
+      closing stops at 120 feet from such a group. A melee attack from farther away gets
+      `combat.attack.out_of_reach`. A weapon you can also throw, such as a dagger, counts as a missile
+      and gets `combat.attack.out_of_range` beyond its long range. To close without attacking,
+      declare `action` `"move"` with `move` `"close"` and `target_group_id`. In `tactical`, another
+      `resolve_battle_round` gets `session.command.wrong_mode`. Refresh positions, movement rates and ranges
+      from the player view with `include=view`.
     - **Battles on a grid (`declare_tactical_round`, `move_combatant`, `take_tactical_action`,
       `end_tactical_turn`):** In `tactical` mode, a round opens with `declare_tactical_round`. Its `declarations`
       has an entry only for a member who declares a fighting withdrawal or a retreat from melee, a weapon, a spell,
@@ -1105,9 +1120,12 @@ def send_command(
       such a wall or past a `blocked` square has `"cut_corner"`.
       `end_tactical_turn` ends the turn of the member in `character_id`, or of every member who can act now when
       you leave it out. The monsters take their turns inside these commands, and when every turn of the round is
-      over, the next command is a new `declare_tactical_round`. A referee's `set_battlefield` replaces the
-      battlefield the session builds from the map with one the referee supplies. Send it in `encounter` mode, or in
-      `tactical` mode before the first round is declared.
+      over, the next command is a new `declare_tactical_round`. To leave, pass `exit` and a `path` to its square in
+      `move_combatant`. On a hex, check the events after `battle.ended.fled` for evasion or a day of flight.
+      With tactical combat enabled, a referee can send `set_battlefield` in `encounter` mode or in `battle`
+      on a hex to supply the map for the grid. In `tactical` it replaces the field and places everyone again.
+      Once you declare a round or monsters take a surprise round on the grid, the command gets
+      `tactical.field.round_declared`.
     - **Treasure caches (`inspect_treasure`, `remove_treasure_trap`, `take_treasure`):** Pass a handle from the
       player view's `features_here` as `feature_id`. The list has the `explored[i].features[j].id` of each treasure
       cache the party can reach from where it stands. osrlib refuses a cache whose `guarded` is `true` with
@@ -1301,7 +1319,9 @@ def send_command(
 
     To retry safely after a lost connection or timeout, send an `Idempotency-Key` header (which replays the original
     `CommandOutcome`) or pass `expected_revision` (which returns 409 `revision_conflict` if the first attempt
-    already succeeded).
+    already succeeded). A retry with `Idempotent-Replayed: true` can return the original event and view
+    fields for 24 hours from the first request, even across an upgrade. Fetch the session's `events` and
+    `view` again for the current format.
     """
     _require_visibility(visibility, principal)
     _require_sender(command, principal)
@@ -1441,8 +1461,9 @@ def preview_battle_round(
     """Judge the declarations planned so far for a battle round, and show where they would leave the party.
 
     This operation is for a battle in `battle` mode, which osrlib fights without a map, one `resolve_battle_round`
-    command for each round. A battle on a grid of squares, in `tactical` mode, has its own previews, which start
-    at `GET /v1/sessions/{session_id}/tactical-round/preview`.
+    command for each round. Check `mode` after every command. A fight on a wilderness hex can switch to
+    `tactical`, where this preview gets 409 `wrong_mode`. Plan the next round on the grid with
+    `GET /v1/sessions/{session_id}/tactical-round/preview`.
 
     Call this after each choice on a battle screen, with every declaration made so far, to learn which declarations
     the session would refuse and whose they are. `rejections` has one entry for each declaration you sent, keyed by
@@ -1554,7 +1575,8 @@ def preview_tactical_round(
 ) -> TacticalDeclarationPreview:
     """List what each party member may declare before a round of a tactical battle opens.
 
-    A tactical battle is a fight on a grid of 5-foot squares, in `tactical` mode. Each of its rounds opens with a
+    Use this preview in `tactical` mode, including when a fight on a hex moves to a grid of 5-foot squares.
+    The round count continues from the abstract rounds. Each round on the grid opens with a
     `declare_tactical_round` command, which states what the members declare before initiative is rolled. Call this
     operation between rounds, while `encounter.tactical.round_open` in the player view is `false`, to build that
     command from choices the session accepts.
@@ -1650,7 +1672,11 @@ def preview_tactical_turn(
 
     **Exits.** `exits` lists the exits the member can leave the battle by. Build the path to an option's `square`
     as for a move, or send that square alone when the member stands on it, and send the option's `exit` as
-    `move_combatant`'s `exit`.
+    `move_combatant`'s `exit`. While the fight continues, `encounter.tactical.left` lists the members who've
+    left. Once one member has left and nobody still on the field can move, the party flees, carrying
+    those who can't move. On a hex, check `mode` and `travel` after `battle.ended.fled`. Successful evasion
+    returns the party to `traveling`, as does victory. If the monsters still pursue after a day of flight,
+    `mode` is `encounter`. Check `encounter.evade_rejections` before offering `evade` again.
 
     **Attacks.** `attacks` has one `TacticalAttackOption` for each monster the party sees and each weapon the member
     wields that can attack it. Send `take_tactical_action` with an `action` of `"attack"`, the option's `target_id`
@@ -1884,7 +1910,8 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
     - `explored`: the party's known map for each level. Each entry includes mapped `cells` and `edges`, entered
       `areas` with their names, descriptions, and walked cells, visible `features` with opaque `feature:` IDs,
       known `transitions` without destinations or gates, and `entrance` when that cell is known. A feature's
-      `emptied` is `true` once the party has emptied that authored cache, and `trap_state` on a feature or an area
+      `emptied` is `true` once the party empties that authored cache. A generated cache disappears instead.
+      Read `emptied` here in place of the old `emptied_caches` list. The `trap_state` of a feature or an area
       is the trap's state as the party knows it, including `"removed"` for a trap that a thief or a referee's
       `set_trap_state` disarmed. An edge's `trap_state` marks a known room trap beyond that edge, which can be a
       door or an open side, and shows `"sprung"` over `"found"` over `"removed"` when the edge has two. A door's
@@ -1927,7 +1954,7 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       `session.command.member_weakened` for a weakened thief's pick, inspection, or removal.
     - `encounter.tactical`: osrlib's `TacticalView` of a battle on a grid, and `null` in every other mode. It has
       the battlefield as the party knows it, each member and each monster on the field that isn't invisible with
-      its `square` and `facing`, the `bodies` of the fallen, `round_open`, the members who can act now in `acting`,
+      its `square` and `facing`, the `bodies` of fallen monsters and NPCs, `round_open`, who can act in `acting`,
       and each member's `movement_left` in movement points. `session_played` lists the confused members whose turns
       the session plays this round.
       A square is 5 feet across and is an `[x, y]` pair, where `x` grows to the east and `y` to the south. When the
@@ -1936,11 +1963,23 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       squares of the cells in the party's map memory, the squares of the combatants and the bodies, and the squares
       along each open line of sight from a member to a monster or a body, which leave `seen` when the line closes.
       `walls` lists the walls beside a seen square and each side of a seen square where the ground ends in rock or
-      at the end of the battlefield. A side that is also in `exits` is an exit, so read `exits` first. When a
-      referee supplies the field with `set_battlefield`, the view shows it whole and `seen` is `null`. While
-      `encounter.tactical` is set, each group's `distance_feet` in `encounter.groups` is the distance on the grid
-      from the nearest member to the nearest monster of the group that isn't invisible, and `null` while the group
-      has no such monster on the field. Light doesn't decide which monsters the view lists.
+      at the end of the battlefield. Read `exits` first, because an exit takes precedence over a wall.
+      On a referee's field or the open field of a wilderness hex, `seen` is `null`. Draw the full rectangle from
+      `width`, `height` and `origin`. The open field measures 37 by 25 squares from `[0, 0]`, with an exit on
+      every outer edge. Keys in `walls` and `exits` name a square's `north` or `west` side. On the open field,
+      `"37,12:west"` is the east edge of `[36, 12]` and `"6,25:north"` is the south edge of `[6, 24]`.
+      Use the turn preview's `square` and `exit` together. The view omits a campfire's square.
+      Read `lit` and `seen_by` on each group for lighting.
+    - `encounter.groups[].approaching` is `true` for a group on its way to the grid on a hex. Leave it out of
+      target lists. Its `distance_feet` measures the gap to where the party formed up. At 120 feet,
+      the group tries to enter on the next declaration. Otherwise `distance_feet` on a grid measures from the
+      nearest member to the nearest visible monster in the group, or is `null` if none is visible there.
+      A group that joins a grid within 120 feet on a hex or at any distance in a dungeon shows
+      `approaching: false` and `distance_feet: null` while it waits to enter. Arriving monsters try the east
+      edge first on the open field or the monsters' anchor first on other fields. Read `combatants` for
+      positions. Darkness doesn't hide monsters here. Keep declaring rounds and ending turns while `mode`
+      is `tactical`, even when the field looks empty. If no living monster is on the field or waiting to
+      enter, the nearest approaching group can advance to 120 feet in one round.
     - `take_items_rejections`: the rejections a `take_items` would get now, keyed by the member whose goods are
       taken and then by the member who takes them. Offer a member's goods to another member when the list is
       empty. The taker has to be able to act, and the source has to be dead, paralysed, or asleep.
@@ -1984,20 +2023,24 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       pieces in the middle of a sentence, with its article and its case, such as `"a silver altar candlestick"` or
       `"Ossor's Eye"`. A gem or piece of jewellery in a member's `inventory` has `authored_id`, the ID the
       adventure's author gave the piece, or `""` when the author gave it none.
-    - `encounter`: active encounter state, or `null`. Pass `declarers` to build `resolve_battle_round`, and pass a
+    - `encounter`: active encounter state, or `null`. In `battle` mode, use `declarers` to build
+      `resolve_battle_round`. Pass a
       group's `id` as `target_group_id` for attacks, `close`, thrown splash items, and spells whose usage names a
       group (such as `fire_ball` and `sleep`). Each group also has `members` with individual `"monster-NNNN"` or
       `"npc-NNNN"` IDs, coarse `status` values, and `helpless`, which is `true` in a battle when the players can see
       that the creature is asleep, paralysed, or turned to stone. A group that no member can see has empty
-      `visible_conditions` and `condition_counts`. Use an `"alive"` member's `id` in `targets` for a `single` or
-      `up_to_n` spell or scroll, or for an `attack`. `turn_undead_rejections` gives, for each member, the
+      `visible_conditions` and `condition_counts`. In `battle` mode, use an `"alive"` member's `id` in `targets`
+      for a `single` or `up_to_n` spell or scroll, or for an `attack`. In `tactical` mode, choose targets from
+      `GET /v1/sessions/{session_id}/tactical-turns/{character_id}/preview`.
+      `turn_undead_rejections` gives, for each member, the
       rejections a turning by that member would get now. `engage_rejections` gives the rejections an
       `engage_battle` would get now, such as `encounter.engage.nobody_able_to_act`. `ready_items` lists, for each
       member, each weapon, piece of gear with a combat use such as a torch, and shield in their pack as osrlib's
       `ReadyItemOption`: the `item_id` to send, the `rejections` the session would give the readying now, and
       `puts_away`, the equipped items it would put back in the pack first. `readying_takes_action` says how to send a
       readying. When it's `true`, the default, a readying takes the member's action: the `ready_item` command in
-      `encounter` mode, and a `ready_item` declaration in `battle` mode. When it's `false`, a readying is free: the
+      `encounter` mode, a `ready_item` declaration in `battle` or a `ready_item` action in `tactical`.
+      When it's `false`, a readying is free. Send the
       `ready_item` command in `encounter`, `battle`, or `tactical` mode. `ready_items` judges the form to send now,
       with an entry for every member in `encounter` mode, for each declarer in `battle` mode, and while readying is
       free for each member in `encounter.tactical.acting` in `tactical` mode. It's empty in every other case, and on
@@ -2005,8 +2048,11 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       `label`, `family_id`, and `categories` of the template it appears as until the creature dies.
       A group's `intro` is the description of the creature the players are shown, or `""` when it has none. For a
       monster the adventure bundles, that's the `player_intro` its author wrote.
-      `ranks` lists every row of living members toward the nearest group, nearest row first, each row in marching
-      order, and its first row is `front_rank`. To find catalog templates matching a group's `family_id`, search
+      In `tactical` mode, `ranks`, `front_rank`, `declarers`, `advance_feet`, `turn_undead_rejections`,
+      `can_hide`, `hiding` and `can_back_stab` are empty, as are each group's `member_distance_feet` and
+      `front_rank`. Use the turn preview for the member's choices. Outside `tactical` mode, `ranks` lists
+      the rows of living members toward the nearest group in marching order. Its first row is `front_rank`.
+      To find catalog templates matching a group's `family_id`, search
       `GET /v1/rules/monsters` with `q` and check `family_id` on `GET /v1/rules/monsters/{monster_id}`. In
       `encounter` mode, `evade_rejections` maps each `evade` `drop` value (`"none"`, `"treasure"`, and `"food"`) to
       the rejections the session would give that `evade` now, and an empty list means it would accept it. Read it to
@@ -2014,7 +2060,7 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       `encounter.evade.nobody_able_to_act` when no living member can act or `encounter.evade.cannot_move` when a
       member can't move. `encounter.evade.cannot_move` has a `reason` param, `"entangled"` or `"overloaded"`, and
       a `character` param with the first member in marching order that the reason applies to. The map is empty in
-      `battle` mode, where the session refuses every `evade`. While monsters pursue the party, `pursuit_gap_feet`
+      `battle` and `tactical`, where the session refuses `evade`. While monsters pursue the party, `pursuit_gap_feet`
       is the distance to the nearest pursuer, and each group's `distance_feet` follows the chase. A group's
       `pursuing` is `true` while it chases the party. A group that stops pursuing, such as one that fell more than
       120' behind, stays in `groups` with `pursuing` set to `false` and a `distance_feet` that grows as the party
@@ -2255,13 +2301,22 @@ def list_events(
     Pass `next_after` from the previous page as `after` to catch up after a reconnect. You have reached the end of
     the log when `next_after` equals `total`.
 
-    With `player` visibility, each event is osrlib's player copy of the logged event, the same copy that
-    `POST /v1/sessions/{session_id}/commands` returned for it, and `messages` is built from the copies. The copy
-    blanks each field that can contain an id the adventure's author wrote, such as a trap's `trap_ref` or a defeated
-    monster's `template_id`, and a defeated monster's `xp`. An entry that a newer osrlib wrote and this server's
-    osrlib has no class for comes back as a JSON object with only its `event_type`, `code`, and `visibility`. With
-    `referee` visibility, every event is as the log stores it. osrlib returns a copy for every player event, so
-    `after`, `next_after`, and `total` count the log's player events one for one.
+    With `player` visibility, you get osrlib's player copy of each player event in the loaded game.
+    `messages` uses the copies. Each copy blanks fields that can contain an id the adventure's author wrote,
+    such as a trap's `trap_ref` or a defeated monster's `template_id`. It also blanks a defeated monster's `xp`.
+    If a newer osrlib wrote an event this server doesn't recognize, the player gets only its `event_type`,
+    `code` and `visibility`. With `referee` visibility, you get every event from the loaded game with all its
+    fields. osrlib returns a copy for every player event, so `after`, `next_after` and `total` count the log's
+    player events one for one.
+
+    On a wilderness hex, `battlefield_set` with code `tactical.field.open` includes `width` and `height` even
+    for players. Visible placements follow. A `group_approached` event (`tactical.group.approached`) reports
+    `group_id` and `distance_feet` for a group still off the field. Refresh `encounter.tactical.combatants`
+    when a monster rises in place or becomes visible, because the event doesn't include its square.
+
+    The log uses the current event format even for an older save. Read `cause` on `game_over` and use the
+    matching line in `messages` for display. A purchase lists one id per unit in `item_acquired.item_ids`.
+    A command response with `Idempotent-Replayed: true` can still use the format from before an upgrade.
 
     Because `POST /v1/sessions/{session_id}/commands` already returns the events caused by each command, you only
     need this endpoint when reconnecting, syncing across multiple clients, or reading events from before a save was

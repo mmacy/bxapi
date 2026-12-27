@@ -14,7 +14,7 @@ from osrlib.core.ruleset import Ruleset
 from osrlib.core.tactical import distance_feet
 from osrlib.crawl import tactical
 from osrlib.crawl.adventure import Adventure, TownSpec
-from osrlib.crawl.commands import ALL_COMMAND_CLASSES, SessionMode, TacticalAction
+from osrlib.crawl.commands import ALL_COMMAND_CLASSES, SessionMode
 from osrlib.crawl.dungeon import DungeonSpec, Edge, EdgeKind, LevelSpec
 from osrlib.crawl.session import GameSession
 from osrlib.errors import ContentValidationError
@@ -32,7 +32,9 @@ from .support.tactical import (
     SEED,
     SPAWN_GOBLINS,
     TACTICAL,
+    area_preview,
     armed_party,
+    round_preview,
     session_url,
     start_fight,
     tactical_party,
@@ -80,21 +82,6 @@ def _in_battle(player: TestClient, referee: TestClient, *, ruleset: Ruleset = TA
     return scenario
 
 
-def _round_preview(scenario: Scenario) -> dict[str, Any]:
-    """Return the declaration preview, after checking it against osrlib's for the oracle."""
-    preview = ok(scenario.player.get(session_url(scenario, "/tactical-round/preview")))
-    assert preview == tactical.preview_tactical_declaration(scenario.oracle.game).model_dump(mode="json")
-    return preview
-
-
-def _area_preview(scenario: Scenario, action: dict[str, Any]) -> dict[str, Any]:
-    """Return an action's area preview, after checking it against osrlib's for the oracle."""
-    preview = ok(scenario.player.post(session_url(scenario, "/tactical-area/preview"), json=action))
-    expected = tactical.preview_tactical_area(scenario.oracle.game, TacticalAction.model_validate(action))
-    assert preview == expected.model_dump(mode="json")
-    return preview
-
-
 def _path(preview: dict[str, Any], square: list[int]) -> list[list[int]]:
     """Build the path to a square a turn preview offers, by following each `via` back to the member's square."""
     vias = {tuple(move["square"]): move["via"] for move in preview["moves"]}
@@ -129,7 +116,7 @@ def _next_command(scenario: Scenario) -> dict[str, Any]:
     """
     field = tactical_view(scenario)
     if not field["round_open"]:
-        _round_preview(scenario)
+        round_preview(scenario)
         return DECLARE
     monsters = [combatant["square"] for combatant in field["combatants"] if combatant["side"] == "monsters"]
     previews = [turn_preview(scenario, member_id) for member_id in field["acting"]]
@@ -317,14 +304,14 @@ def test_a_seeded_tactical_battle_plays_from_the_first_round_to_its_end(
 
 def test_the_declaration_preview_lists_each_members_choices(player: TestClient, referee: TestClient) -> None:
     scenario = _in_battle(player, referee)
-    preview = _round_preview(scenario)
+    preview = round_preview(scenario)
     assert preview["rejection"] is None
     assert [option["character_id"] for option in preview["members"]] == scenario.members
     assert preview["members"][0]["weapons"] == ["sword"]
     assert "avert_eyes" in preview["members"][0]["gaze_defenses"]
 
     scenario.accept(DECLARE)
-    during = _round_preview(scenario)
+    during = round_preview(scenario)
     assert during["rejection"]["code"] == "tactical.round.already_open" and during["members"] == []
 
 
@@ -389,23 +376,23 @@ def test_the_area_preview_shows_where_a_fire_ball_falls(player: TestClient, refe
     # A battlefield the referee supplies is shown whole, with its size.
     assert (field["width"], field["height"], field["seen"]) == (HALL["width"], HALL["height"], None)
 
-    assert {"spell_id": "fire_ball", "reversed": False} in _round_preview(scenario)["members"][1]["spells"]
+    assert {"spell_id": "fire_ball", "reversed": False} in round_preview(scenario)["members"][1]["spells"]
     scenario.accept(DECLARE | {"declarations": [{"character_id": mage, "spell_id": "fire_ball"}]})
     assert tactical_view(scenario)["casting"] == [mage]
     option = next(option for option in turn_preview(scenario, mage)["magic"] if option["action"] == "cast")
     assert option["aim"]["kind"] == "point" and option["rejection"] is None
     cast = {name: option[name] for name in ("action", "spell_id", "spell_mode", "reversed")} | {"character_id": mage}
 
-    near = _area_preview(scenario, cast | {"aim": [8, 1]})
-    far = _area_preview(scenario, cast | {"aim": [12, 1]})
+    near = area_preview(scenario, cast | {"aim": [8, 1]})
+    far = area_preview(scenario, cast | {"aim": [12, 1]})
     assert near["rejections"] == [] and far["rejections"] == []
     assert near["squares"] and [8, 1] in near["squares"] and [12, 1] in far["squares"]
     # Aimed beside the party, the blast takes the members too. Farther off, it takes only goblins.
     assert {fighter, mage} <= set(near["affected"])
     assert not {fighter, mage} & set(far["affected"])
-    missing = _area_preview(scenario, cast)
+    missing = area_preview(scenario, cast)
     assert rejection_codes(missing) == ["tactical.aim.missing"] and missing["squares"] == []
-    assert rejection_codes(_area_preview(scenario, cast | {"character_id": fighter, "aim": [8, 1]})) != []
+    assert rejection_codes(area_preview(scenario, cast | {"character_id": fighter, "aim": [8, 1]})) != []
 
     burned = scenario.accept({"command_type": "take_tactical_action", "action": cast | {"aim": [12, 1]}})
     assert event_codes(burned)[0][0] == "spell_cast"

@@ -10,7 +10,7 @@ from osrlib.core.ruleset import Ruleset
 from osrlib.core.spells import MemorizedSpell
 from osrlib.crawl import tactical
 from osrlib.crawl.adventure import Adventure, TownSpec
-from osrlib.crawl.commands import SessionMode
+from osrlib.crawl.commands import SessionMode, TacticalAction
 from osrlib.crawl.dungeon import DungeonSpec, Edge, EdgeKind, LevelSpec
 
 from tests.support.scenario import Scenario
@@ -22,7 +22,9 @@ __all__ = [
     "SEED",
     "SPAWN_GOBLINS",
     "TACTICAL",
+    "area_preview",
     "armed_party",
+    "round_preview",
     "session_url",
     "start_fight",
     "tactical_party",
@@ -116,4 +118,19 @@ def turn_preview(scenario: Scenario, member_id: str) -> dict[str, Any]:
     """Return a member's turn preview, after checking it against osrlib's for the oracle."""
     preview = ok(scenario.player.get(session_url(scenario, f"/tactical-turns/{member_id}/preview")))
     assert preview == tactical.preview_tactical_turn(scenario.oracle.game, member_id).model_dump(mode="json")
+    return preview
+
+
+def round_preview(scenario: Scenario) -> dict[str, Any]:
+    """Return the declaration preview, after checking it against osrlib's for the oracle."""
+    preview = ok(scenario.player.get(session_url(scenario, "/tactical-round/preview")))
+    assert preview == tactical.preview_tactical_declaration(scenario.oracle.game).model_dump(mode="json")
+    return preview
+
+
+def area_preview(scenario: Scenario, action: dict[str, Any]) -> dict[str, Any]:
+    """Return an action's area preview, after checking it against osrlib's for the oracle."""
+    preview = ok(scenario.player.post(session_url(scenario, "/tactical-area/preview"), json=action))
+    expected = tactical.preview_tactical_area(scenario.oracle.game, TacticalAction.model_validate(action))
+    assert preview == expected.model_dump(mode="json")
     return preview

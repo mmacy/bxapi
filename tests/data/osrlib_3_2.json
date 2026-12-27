@@ -1,0 +1,151 @@
+{
+  "ids": {
+    "fighter": "chr_-0Y-MjZc8ryGD-1mVZOO_g",
+    "cleric": "chr_plQLxSkFD-A_skJMgHmzHw",
+    "hall": "adv_g8T3PkZ5Ly9_fK0xp7zY8Q",
+    "vale": "set_r8s0odyugcp094jZcn5Rcg",
+    "purchase": "ses_OUHcyIQw9K1lQB9Rr6FR2w",
+    "purchase_save": "sav_TJ9wbOrh1R8necfen06Xfw",
+    "fallen": "ses_6CPRwwsoSoI7KQ42sLXy1w",
+    "fallen_save": "sav_pcfGOqciUlhf94-V891i_Q",
+    "cache": "ses_tLd8tB_ruw8HbbX8qK5kKA",
+    "cache_save": "sav_USXpUtAjE8LuKcSrjYh21w",
+    "hex": "ses_4VpQRA61Zdoz0LraithtbA",
+    "hex_opening_save": "sav_eHP7HEAkE7qJiys_dD_Zgw",
+    "hex_save": "sav_KpjiB8MUYlpHweHHRVUpmQ",
+    "distant": "ses_lPPL2a4hACE6OfQwpYGvuA",
+    "distant_save": "sav_VTtAzKkSQJ9WeqAyB5XFAw",
+    "dungeon": "ses_NyLVc2SDUTIjM6uvu_fyDQ",
+    "dungeon_save": "sav_zZ_9A0QLg0Iyan4dzIB1Eg",
+    "campaign": "cmp_Y3NxHZneEqwmcBlw-RP46g",
+    "visit": "ses_ztxMNotBu78x3WBUqk1CCA"
+  },
+  "rows": {
+    "characters": [
+      {
+        "id": "chr_-0Y-MjZc8ryGD-1mVZOO_g",
+        "client": "game",
+        "created_at": "2026-12-27T21:53:20Z",
+        "schema_version": 6
+      },
+      {
+        "id": "chr_plQLxSkFD-A_skJMgHmzHw",
+        "client": "game",
+        "created_at": "2026-12-27T21:53:20Z",
+        "schema_version": 6
+      }
+    ],
+    "adventures": [
+      {
+        "id": "adv_g8T3PkZ5Ly9_fK0xp7zY8Q",
+        "client": "game",
+        "created_at": "2026-12-27T21:53:20Z",
+        "schema_version": 6
+      }
+    ],
+    "settings": [
+      {
+        "id": "set_r8s0odyugcp094jZcn5Rcg",
+        "client": "game",
+        "created_at": "2026-12-27T21:53:20Z",
+        "schema_version": 6
+      }
+    ],
+    "campaigns": [
+      {
+        "id": "cmp_Y3NxHZneEqwmcBlw-RP46g",
+        "client": "game",
+        "created_at": "2026-12-27T21:53:20Z",
+        "schema_version": 6
+      }
+    ],
+    "sessions": [
+      {
+        "id": "ses_OUHcyIQw9K1lQB9Rr6FR2w",
+        "client": "game",
+        "created_at": "2026-12-27T21:53:20Z",
+        "schema_version": 6
+      },
+      {
+        "id": "ses_6CPRwwsoSoI7KQ42sLXy1w",
+        "client": "game",
+        "created_at": "2026-12-27T21:53:20Z",
+        "schema_version": 6
+      },
+      {
+        "id": "ses_tLd8tB_ruw8HbbX8qK5kKA",
+        "client": "game",
+        "created_at": "2026-12-27T21:53:20Z",
+        "schema_version": 6
+      },
+      {
+        "id": "ses_4VpQRA61Zdoz0LraithtbA",
+        "client": "game",
+        "created_at": "2026-12-27T21:53:20Z",
+        "schema_version": 6
+      },
+      {
+        "id": "ses_lPPL2a4hACE6OfQwpYGvuA",
+        "client": "game",
+        "created_at": "2026-12-27T21:53:20Z",
+        "schema_version": 6
+      },
+      {
+        "id": "ses_NyLVc2SDUTIjM6uvu_fyDQ",
+        "client": "game",
+        "created_at": "2026-12-27T21:53:20Z",
+        "schema_version": 6
+      },
+      {
+        "id": "ses_ztxMNotBu78x3WBUqk1CCA",
+        "client": "game",
+        "created_at": "2026-12-27T21:53:20Z",
+        "schema_version": 6
+      }
+    ],
+    "saves": [
+      {
+        "id": "sav_TJ9wbOrh1R8necfen06Xfw",
+        "client": "game",
+        "created_at": "2026-12-27T21:53:20Z",
+        "schema_version": 6
+      },
+      {
+        "id": "sav_pcfGOqciUlhf94-V891i_Q",
+        "client": "game",
+        "created_at": "2026-12-27T21:53:20Z",
+        "schema_version": 6
+      },
+      {
+        "id": "sav_USXpUtAjE8LuKcSrjYh21w",
+        "client": "game",
+        "created_at": "2026-12-27T21:53:20Z",
+        "schema_version": 6
+      },
+      {
+        "id": "sav_eHP7HEAkE7qJiys_dD_Zgw",
+        "client": "game",
+        "created_at": "2026-12-27T21:53:20Z",
+        "schema_version": 6
+      },
+      {
+        "id": "sav_KpjiB8MUYlpHweHHRVUpmQ",
+        "client": "game",
+        "created_at": "2026-12-27T21:53:20Z",
+        "schema_version": 6
+      },
+      {
+        "id": "sav_VTtAzKkSQJ9WeqAyB5XFAw",
+        "client": "game",
+        "created_at": "2026-12-27T21:53:20Z",
+        "schema_version": 6
+      },
+      {
+        "id": "sav_zZ_9A0QLg0Iyan4dzIB1Eg",
+        "client": "game",
+        "created_at": "2026-12-27T21:53:20Z",
+        "schema_version": 6
+      }
+    ]
+  }
+}

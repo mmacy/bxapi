@@ -305,7 +305,7 @@ def inspect_setting(document: Mapping[str, object]) -> SettingCheck:
         ```python
         from bxapi.maps import inspect_setting
 
-        document = {"kind": "setting", "schema_version": 6, "payload": {"id": "vale", "climate": "wet"}}
+        document = {"kind": "setting", "schema_version": 7, "payload": {"id": "vale", "climate": "wet"}}
         found = inspect_setting(document)
         assert found.setting is None and found.refusal is not None
         assert found.refusal.code == "content_invalid"

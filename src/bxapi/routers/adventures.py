@@ -624,7 +624,7 @@ def get_parsed_adventure(request: Request, principal: RefereePrincipal, adventur
     The session can have a different map and placement.
 
     Read `wins_on` on a concluding quest to check when the party wins. For schema version 5 and earlier,
-    osrlib sets it to `"completion"` even if the document says otherwise. In schema 6 it defaults to `"return"`.
+    osrlib sets it to `"completion"` even if the document says otherwise. In schemas 6 and 7 it defaults to `"return"`.
     Set it explicitly before you upgrade an older adventure if you want to keep its ending.
 
     Like the document, the response exposes dungeon maps, keyed monsters, treasure, triggers, quests, and the text
@@ -666,7 +666,9 @@ def review_adventure(
     referee the game doesn't have. The review finds problems that don't stop an adventure from loading, such as a last
     quest that nobody can complete, a flag that nothing sets, or text that only a referee would read. Send `referee`
     and `combat_mode` with the values of the `ruleset` you'll pass to `POST /v1/sessions`, because they're the only
-    options that the review reads. With `referee=absent`, the adventure plays with no referee when `unfinishable`,
+    options that the review reads. Only the quest check with `referee=absent` uses `combat_mode`. In a tactical
+    game it allows for monsters opening gated dungeon doors. Combat on hexes doesn't change the map checks.
+    With `referee=absent`, the adventure plays with no referee when `unfinishable`,
     `not_checked`, and `needs_referee` are all 0 in `summary`.
 
     Any role gets `summary`, which has only counts. A `referee` key also gets `findings`, each with osrlib's

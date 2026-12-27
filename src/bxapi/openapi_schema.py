@@ -469,9 +469,10 @@ also start in `traveling` on the road or `returning` while the game waits for `r
   `{"command_type": "move_party", "direction": "east"}`, which osrlib either accepts or refuses.
 - A *mode* is the current phase of play (`town`, `traveling`, `exploring`, `encounter`, `battle`,
   `tactical`, `returning`, `game_over`, `victory`, or `left`), which determines which commands are
-  legal. A fight is in `battle` mode, where the players declare a whole round at once and no map is
-  needed. When the session's ruleset has `combat_mode` set to `"tactical"`, a dungeon fight is in `tactical`
-  mode instead, on a grid of 5-foot squares where each member moves and acts in turn.
+  legal. Check `mode` after every command. In `battle` you declare a whole round at once. In `tactical`
+  each member moves and acts on a grid of 5-foot squares. With `combat_mode` set to `"tactical"`,
+  dungeon fights start on the grid. On a wilderness hex a fight starts there or switches from `battle`
+  to `tactical` when a group willing to fight comes within 120 feet of a living member.
 - An *event* is one recorded occurrence from a command, trigger, or quest, marked visible to all
   players (`player`) or to the referee alone (`referee`). A player gets osrlib's player copy of
   each player event, which blanks each field that can contain an id the adventure's author wrote.

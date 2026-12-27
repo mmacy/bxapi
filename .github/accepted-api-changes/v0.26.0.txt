@@ -1,0 +1,21 @@
+Changes to the API since v0.26.0 that oasdiff reports as errors and that this release makes on purpose.
+
+scripts/check-api-compatibility.sh reads this file only while v0.26.0 is the latest release. Each line that
+starts with a method and a path accepts one change, in oasdiff's words, and any other breaking change still fails.
+
+bxapi returns osrlib's models unchanged. osrlib 4.0.0 changes three parts of session responses.
+
+- The event log and the responses to commands and member additions can include a `GroupApproachedEvent` when
+  a monster group approaches a battlefield on a wilderness hex.
+- `GameOverEvent` drops `reason`. Read `cause` and display the corresponding line in `messages`.
+- `PlayerView` drops `emptied_caches`. Read `emptied` on each treasure cache in `explored[].features`.
+
+GET /v1/sessions/{session_id}/events added `#/components/schemas/GroupApproachedEvent` to the `events/items/anyOf[subschema #1]` response property `oneOf` list for the response status `200`
+GET /v1/sessions/{session_id}/events removed the required property `events/items/anyOf[subschema #1]/oneOf[subschema #94: GameOverEvent]/reason` from the response with the `200` status
+GET /v1/sessions/{session_id}/view removed the required property `emptied_caches` from the response with the `200` status
+POST /v1/sessions/{session_id}/commands added `#/components/schemas/GroupApproachedEvent` to the `events/items` response property `oneOf` list for the response status `200`
+POST /v1/sessions/{session_id}/commands removed the required property `events/items/oneOf[subschema #94: GameOverEvent]/reason` from the response with the `200` status
+POST /v1/sessions/{session_id}/commands removed the required property `view/emptied_caches` from the response with the `200` status
+POST /v1/sessions/{session_id}/members added `#/components/schemas/GroupApproachedEvent` to the `events/items` response property `oneOf` list for the response status `200`
+POST /v1/sessions/{session_id}/members removed the required property `events/items/oneOf[subschema #94: GameOverEvent]/reason` from the response with the `200` status
+POST /v1/sessions/{session_id}/members removed the required property `view/emptied_caches` from the response with the `200` status
