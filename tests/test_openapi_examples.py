@@ -6,7 +6,7 @@ The tests send all requests to one fresh server in order and compare each respon
 Each example gets request and resource ids based on its name. A fixed clock makes the timestamps repeatable.
 The server uses `SEED` for random seeds and `_PLAYER_HANDLE_KEY` for session keys so rolls and feature handles
 repeat across runs. Each request uses the API key for client `my-game` and the specified role, which defaults to
-`player`.
+`player`. `_STATES` prepares the server for the exchanges that start from a state that no earlier exchange reaches.
 
 Run this module to send the requests and record the responses again:
 
@@ -29,6 +29,7 @@ from typing import Any
 from unittest import mock
 
 from fastapi.testclient import TestClient
+from osrlib.crawl.commands import DamageMember, LeaveBehind
 
 from bxapi.app import create_app
 from bxapi.json_body import SMALL_BODY_BYTES
@@ -42,6 +43,9 @@ from bxapi.openapi_examples import (
     trim,
 )
 from bxapi.settings import ApiKey, Role
+
+from .support import campaigns as support
+from .support.sessions import ok, save
 
 SEED = 4127730658136791
 """The seed the server draws whenever a request has none."""
@@ -96,6 +100,49 @@ def _example_token_bytes(size: int) -> bytes:
     return _PLAYER_HANDLE_KEY if size == 32 else _REAL_TOKEN_BYTES(size)
 
 
+def _hidden_crypt(referee: TestClient, responses: dict[str, Any]) -> Any:
+    """Add an adventure that the players can't see to the campaign."""
+    path = f"/v1/campaigns/{responses['create_campaign']['id']}/adventures"
+    return ok(referee.post(path, json={"adventure_id": "builtin-barrow", "key": "crypt"}), 201)
+
+
+def _fallen_party(referee: TestClient, responses: dict[str, Any]) -> Any:
+    """Leave one member in town and kill the other, in the session of the open run."""
+    commands = (LeaveBehind(character_id="character-0002"), DamageMember(character_id="character-0001", amount=500))
+    support.play(referee, responses["return_to_adventure"]["session"]["id"], *commands)
+    return None
+
+
+def _another_run(referee: TestClient, responses: dict[str, Any]) -> Any:
+    ok(referee.post(f"/v1/campaigns/{responses['create_campaign']['id']}/runs", json={"key": "barrow"}), 201)
+    return None
+
+
+def _moved_run(referee: TestClient, _responses: dict[str, Any]) -> Any:
+    """Import a campaign with an open run and a save of the run, and restore the save."""
+    campaign = support.a_campaign(referee, name="The Long Road")
+    support.add(referee, campaign.id)
+    session = support.open_run(referee, campaign.id).session
+    manager, caller = support.campaigns_of(referee), support.principal_of(referee)
+    saved = ok(referee.get(f"/v1/saves/{save(referee, session.id)['id']}/document"))
+    document = manager.document(caller, campaign.id)
+    manager.delete(caller, campaign.id)
+    imported = manager.import_document(caller, document)
+    stored = ok(referee.post("/v1/saves/import", json=saved), 201)
+    restored = ok(referee.post(f"/v1/saves/{stored['id']}/restore"), 201)
+    return {"campaign": imported.model_dump(mode="json"), "session": restored}
+
+
+_STATES: dict[str, tuple[str, Callable[[TestClient, dict[str, Any]], Any]]] = {
+    "open_hidden_adventure": ("hidden_crypt", _hidden_crypt),
+    "close_run_after_party_fell": ("fallen_party", _fallen_party),
+    "abandon_run": ("another_run", _another_run),
+    "attach_session": ("moved_run", _moved_run),
+}
+"""For the first exchange that needs a state, the state's name and the function that prepares it as a referee. A
+template refers to what the function returns by that name, as it refers to a response."""
+
+
 def _replay() -> Iterator[tuple[dict[str, Any], dict[str, Any]]]:
     """Send every example request to a new server, and yield each example with what the server returned."""
     settings = _settings()
@@ -109,11 +156,6 @@ def _replay() -> Iterator[tuple[dict[str, Any], dict[str, Any]]]:
         clock.now.return_value = datetime(2026, 1, 1, tzinfo=UTC)
         for exchange in load_examples():
             request = exchange["request"]
-            sent: dict[str, Any] = {"method": request["method"], "path": _resolve(request["path"], responses)}
-            if "query" in request:
-                sent["query"] = _resolve(request["query"], responses)
-            if "body" in request:
-                sent["body"] = _resolve(request["body"], responses)
             key = _KEYS[Role(exchange.get("role", Role.PLAYER))]
             new_id = _example_ids(exchange["name"])
             with (
@@ -121,6 +163,15 @@ def _replay() -> Iterator[tuple[dict[str, Any], dict[str, Any]]]:
                 mock.patch("bxapi.campaign_manager.new_id", new_id),
                 mock.patch("bxapi.request_ids.new_id", new_id),
             ):
+                if exchange["name"] in _STATES:
+                    state, prepare = _STATES[exchange["name"]]
+                    referee = TestClient(client.app, headers={"Authorization": f"Bearer {_KEYS[Role.REFEREE]}"})
+                    responses[state] = prepare(referee, responses)
+                sent: dict[str, Any] = {"method": request["method"], "path": _resolve(request["path"], responses)}
+                if "query" in request:
+                    sent["query"] = _resolve(request["query"], responses)
+                if "body" in request:
+                    sent["body"] = _resolve(request["body"], responses)
                 response = client.request(
                     sent["method"],
                     sent["path"],

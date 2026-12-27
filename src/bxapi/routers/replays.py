@@ -1,6 +1,5 @@
 """Replaying saved games, to check that a save's command log still leads to its state."""
 
-import json
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -10,9 +9,9 @@ from pydantic.json_schema import SkipJsonSchema
 
 from bxapi.auth import RefereePrincipal
 from bxapi.db import Database
-from bxapi.errors import INTERNAL_ERROR, ApiError, not_found, problem_responses, validation_error
+from bxapi.errors import INTERNAL_ERROR, not_found, problem_responses
 from bxapi.idempotency import IdempotentRoute
-from bxapi.json_body import MAX_JSON_DEPTH, SMALL_BODY_BYTES
+from bxapi.json_body import MAX_JSON_DEPTH, SMALL_BODY_BYTES, refuse_body
 from bxapi.licensing import LINKS_LICENSE
 from bxapi.models import ApiModel, left_out_when_none
 from bxapi.replay import ReplayOutcome, replay_stored_save
@@ -30,28 +29,6 @@ _IncludeQuery = Annotated[
         "leave `view` out of the response."
     ),
 ]
-
-
-async def _refuse_body(request: Request) -> None:
-    """Refuse a request that has a body, with the errors that a body gets on an operation that takes one.
-
-    FastAPI never reads the body of a route that declares none, so without this check the server would ignore it.
-    `require_json_body` runs first, and answers a body that's too large or isn't declared as JSON.
-    """
-    if not await request.body():
-        return
-    try:
-        await request.json()
-    except json.JSONDecodeError as error:
-        raise validation_error(
-            [{"type": "json_invalid", "loc": ("body", error.pos), "msg": "JSON decode error"}]
-        ) from error
-    except (ValueError, RecursionError) as error:
-        raise ApiError(400, "bad_request", "There was an error parsing the body") from error
-    refused = validation_error([{"type": "extra_forbidden", "loc": ("body",), "msg": "The operation takes no body."}])
-    raise ApiError(
-        refused.status, refused.code, "The operation takes no body. Send the request without one.", **refused.extras
-    )
 
 
 class ReplayResult(ApiModel):
@@ -99,7 +76,7 @@ class ReplayResult(ApiModel):
 
 @router.post(
     "/{save_id}/replay",
-    dependencies=[LINKS_LICENSE, Depends(_refuse_body)],
+    dependencies=[LINKS_LICENSE, Depends(refuse_body)],
     summary="Replay a save",
     response_description="How the replay ended, and where its result differs from the save.",
     responses=problem_responses(

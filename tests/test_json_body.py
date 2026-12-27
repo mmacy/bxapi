@@ -3,14 +3,22 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from bxapi.adventures import builtin_adventures
 from bxapi.errors import PROBLEM_MEDIA_TYPE, content_too_large
 from bxapi.idempotency import IdempotentRoute
-from bxapi.json_body import MAX_JSON_DEPTH, SMALL_BODY_BYTES, accepts_document, accepts_import, body_limit, parse_json
+from bxapi.json_body import (
+    MAX_JSON_DEPTH,
+    SMALL_BODY_BYTES,
+    accepts_document,
+    accepts_import,
+    body_limit,
+    parse_json,
+    refuse_body,
+)
 from bxapi.openapi import build_openapi
 from bxapi.routers import V1_ROUTERS
 from bxapi.settings import Settings
@@ -265,3 +273,38 @@ def test_a_router_can_opt_in_to_larger_imports_and_document_patches(
     paths = build_openapi()["paths"]
     assert "507" in paths["/v1/example"]["patch"]["responses"]
     assert "507" not in paths["/v1/saves/{save_id}"]["patch"]["responses"]
+
+
+def test_a_route_that_takes_no_body_refuses_one_before_it_runs(
+    monkeypatch: pytest.MonkeyPatch, keyed_settings: Settings, make_client: Callable[..., TestClient]
+) -> None:
+    router = APIRouter(prefix="/bell", route_class=IdempotentRoute)
+    rung: list[str] = []
+
+    @router.post("", dependencies=[Depends(refuse_body)])
+    def ring_bell() -> str:
+        rung.append("dong")
+        return "dong"
+
+    monkeypatch.setattr("bxapi.app.V1_ROUTERS", (*V1_ROUTERS, router))
+    client = make_client(keyed_settings, PLAYER_KEY)
+    for content in (b"{}", b'{"bell": 1}', b"null", b"[]", b"0", b'"dong"'):
+        response = client.post("/v1/bell", headers=JSON, content=content)
+        assert (response.status_code, response.json()["code"]) == (422, "validation_error")
+        assert "takes no body" in response.json()["detail"]
+        assert [(error["loc"], error["type"]) for error in response.json()["errors"]] == [(["body"], "extra_forbidden")]
+    for content, headers in (
+        (b"{", JSON),
+        (b'{"x": NaN}', JSON),
+        (b'"\xff"', JSON),
+        (_nested(MAX_JSON_DEPTH + 1), JSON),
+        (b"{}", {"Content-Type": "text/plain"}),
+        (b" " * (SMALL_BODY_BYTES + 1), JSON),
+    ):
+        refused = client.post("/v1/bell", headers=headers, content=content)
+        elsewhere = client.post("/v1/dice/roll", headers=headers, content=content)
+        assert refused.status_code == elsewhere.status_code >= 400
+        assert problem_without_id(refused) == problem_without_id(elsewhere)
+    assert rung == []
+    assert client.post("/v1/bell").json() == client.post("/v1/bell", headers=JSON).json() == "dong"
+    assert rung == ["dong", "dong"]
