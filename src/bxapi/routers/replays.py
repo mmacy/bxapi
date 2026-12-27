@@ -96,10 +96,10 @@ class ReplayResult(ApiModel):
                 "seconds by default). Send the request without a body."
             ],
             409: [
-                "`replay_unavailable`: The game began before osrlib 3, so its save doesn't record the state the game "
-                "started from. No server can replay it. `POST /v1/saves/{save_id}/restore` still works.",
+                "`replay_unavailable`: The save lacks the opening needed for replay. You can still resume play with "
+                "`POST /v1/saves/{save_id}/restore`.",
                 "`replay_too_long`: The save's log is over one of the server's limits. `limit` is `commands` or "
-                "`work`, `value` is the log's, and `maximum` is the server's. Replay an earlier save of the "
+                "`work`. Compare `value` with `maximum`. Replay an earlier save of the "
                 "game, or ask the server's operator to raise `BXAPI_MAX_REPLAY_COMMANDS` or `BXAPI_MAX_REPLAY_WORK`.",
                 "`replay_busy`: The server is replaying another save. Wait the seconds in the `Retry-After` header "
                 "and retry.",
@@ -129,24 +129,23 @@ def replay_save(
 ) -> ReplayResult:
     """Requires a `referee` API key. Run a save's command log again from the start of its game and compare the results.
 
-    Use a replay to check that a save is what its commands lead to, to find out whether a newer osrlib plays a game
-    differently, or to reproduce a bug. To continue a game, call `POST /v1/saves/{save_id}/restore` instead. To replay a
-    session that's still running, first call `POST /v1/sessions/{session_id}/saves`, and pass the new save's `id` here.
-    The operation takes no body, and the server refuses a request that has one.
+    Replay a save to reproduce a bug or see whether a newer osrlib plays the game differently. Take the `id` from
+    `GET /v1/saves` or make a save with `POST /v1/sessions/{session_id}/saves`. Send no body. To continue playing,
+    call `POST /v1/saves/{save_id}/restore`.
 
     osrlib starts from the save's *opening*, the state, seed, and ruleset from before the first command, and runs every
     command in the log. The server then compares the replayed game with the save. All three values of `outcome` are 200
     responses, because a log that no longer runs is an answer too.
 
-    A replay changes nothing. The save and the session it was made from stay as they are, and the server stores nothing
-    unless you pass `Idempotency-Key`.
+    Replay leaves the save and session unchanged. The server stores the response only if you send `Idempotency-Key`.
 
-    A replay takes about as long as the game's commands took to run: usually up to several seconds, and longer for
-    battles between dozens of combatants. Two server settings limit it. `BXAPI_MAX_REPLAY_COMMANDS` (2,000 by default)
-    limits the commands in the log. `BXAPI_MAX_REPLAY_WORK` (50,000 by default) limits the work of the time that passes
-    in the game: the days since the opening, times the number of party members plus 16, which allows 2,500 days for a
-    party of 4. A save over either limit gets 409 `replay_too_long`. Each server process replays one save at a time and
-    never queues a second one: it answers 409 `replay_busy` at once, and you send the request again later.
+    Battles with many combatants can take several seconds to replay. `BXAPI_MAX_REPLAY_COMMANDS` limits the log
+    to 2,000 commands by default. `BXAPI_MAX_REPLAY_WORK` limits the cost of advancing the clock. The server
+    calculates `floor(elapsed rounds × (saved party size + 16) / rounds per day)` from the opening. The default
+    of 50,000 allows 2,500 days for a party of four. Exceeding either limit gets 409 `replay_too_long`.
+
+    Each server process runs one replay at a time. If you get 409 `replay_busy`, wait the number of seconds in
+    `Retry-After` before you try again.
     """
     db: Database = request.app.state.db
     settings: Settings = request.app.state.settings

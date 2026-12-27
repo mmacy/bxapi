@@ -222,7 +222,7 @@ _PARTY_FULL = (
 
 
 class Clock(ApiModel):
-    """Elapsed in-game time since the adventure began, preserved across saves and restores."""
+    """The party's elapsed game time across adventures, saves, and restores."""
 
     rounds: int
     """Total elapsed time in 10-second combat rounds."""
@@ -256,9 +256,11 @@ class SessionInfo(ApiModel):
     """Display name of the session. Defaults to `adventure_name` and can be updated via
     `PATCH /v1/sessions/{session_id}`."""
     campaign: CampaignLink | None
-    """The run that opened this session or that you restored from a save. `null` for a session with no link."""
+    """The run this session belongs to, including a link you restored from a save or a referee attached.
+    `null` for a session with no link."""
     adventure_id: str | None
-    """Adventure identifier that started the session, or `null` when restored from an imported save.
+    """Adventure identifier that started the session, or `null` for a session from an imported save
+    or an adventure in an imported campaign.
     Play continues unaffected if `adventure_id` is `null` or you deleted the original adventure,
     because each session embeds a copy of the adventure."""
     adventure_name: str
@@ -271,10 +273,10 @@ class SessionInfo(ApiModel):
     ended: bool
     """Whether the session is in a terminal mode (`game_over`, `victory`, or `left`)."""
     revision: int
-    """Count of accepted command requests in this session. Starts at 0 on `POST /v1/sessions` and on
-    `POST /v1/saves/{save_id}/restore`."""
+    """Count of accepted command requests in this session. Starts at 0 when you start a standalone game,
+    open a run, or restore a save."""
     clock: Clock
-    """Elapsed in-game time after the last accepted command."""
+    """The party's elapsed game time, including time in earlier runs."""
     schema_version: int
     """osrlib save document schema version of the stored session."""
     engine_version: str
@@ -305,8 +307,8 @@ class SaveInfo(ApiModel):
     campaign: CampaignLink | None
     """The session's campaign link when you saved it, or `null` for an unlinked session or an imported save."""
     adventure_id: str | None
-    """Source session's `adventure_id` when you saved the session (even if later deleted), or `null`
-    for an imported save or a save made from a session restored from an imported save."""
+    """The session's `adventure_id` when you saved it, even if you later deleted the adventure. An imported
+    save has `null`, as does a save from a session that has no `adventure_id`."""
     adventure_name: str
     """Title of the adventure embedded in the save."""
     label: str | None
@@ -338,7 +340,7 @@ class CreateSessionRequest(RequestModel):
     """Stored character `id` values from `POST /v1/characters` or `GET /v1/characters` (1 to 20
     entries), in marching order with the front rank first. Required unless `party_document` is set.
     Sessions copy each character, so listing the same `id` twice creates two independent copies with
-    distinct in-session ids."""
+    distinct member and item instance ids."""
     party_document: JsonObject | None = None
     """Referee only. Party document envelope (`kind` set to `"party"`, `schema_version`,
     `engine_version`, and `payload.characters` with 1 to 20 characters) as written by osrlib's
@@ -776,6 +778,9 @@ def create_session(request: Request, principal: CurrentPrincipal, body: CreateSe
     `GET /v1/sessions/{session_id}/commands` for legal actions, `POST /v1/sessions/{session_id}/commands` to act, and
     `GET /v1/sessions/{session_id}/view` to render the screen.
 
+    To return to the adventure in a later game, start with `POST /v1/campaigns`. Promoting this session with
+    `POST /v1/sessions/{session_id}/campaign` keeps only the party.
+
     Either role can play the adventure with any map it includes. A referee can supply a map by sending
     `setting_id` and `placement` together. A placement identifies the adventure's home town and dungeon entrances
     on that map. The pair replaces any map and placement in the adventure for this session and its saves.
@@ -1137,7 +1142,7 @@ def send_command(
       gets `encounter.part_ways.not_calm`. Monsters of a keyed area stay there and stay calm, and the view lists them
       in the area's `groups` while the party stands in it. `approach` opens the encounter with them again, and gets
       `encounter.approach.no_calm_group` when there are none.
-    - **Pursuits (`wait`):** A `wait` during a pursuit runs one round of it. Set `until_pursuit_ends` to `true` to run
+    - **Pursuits (`wait`):** In a dungeon chase, `wait` runs one round. Set `until_pursuit_ends` to `true` to run
       rounds until the pursuit ends or a round changes the chase. The party then gives up the chance to drop food or
       treasure between rounds. When `encounter.pursuit_gap_feet` is still set afterward, the pursuit goes on. With no
       pursuit, the command gets `encounter.wait.no_pursuit`.
@@ -1199,14 +1204,15 @@ def send_command(
       `town_offer_rejections` say ahead of time what the session would refuse. They don't count the server's limit
       on the party's size: when `marching_order` has `max_party_size` IDs or more (`GET /v1/meta`), an offer gets 422
       `party_invalid`.
-    - **Paying and losing retainers (`settle_retainers`, `dismiss_retainer`, `promote_retainer`):** After an adventure,
-      the session refuses `enter_dungeon` with `town.retainers.unsettled` until you send `settle_retainers`, which
-      pays what each retainer is owed and an optional bonus from `bonuses`. A retainer's pay is in `party[i].retainer`,
+    - **Paying and losing retainers (`settle_retainers`, `dismiss_retainer`, `promote_retainer`):** After a trip,
+      send `settle_retainers` in `town` or `traveling` to pay each retainer and any bonus you specify in `bonuses`.
+      Until you do, `enter_dungeon`, `set_out`, `travel`, and `enter_town` can get `town.retainers.unsettled`.
+      A retainer's pay is in `party[i].retainer`,
       whose `loyalty_bonus_cp` is the smallest bonus that makes them more loyal, or `null` when no bonus would.
       `dismiss_retainer` lets one go in town. When a player's character dies, `promote_retainer` makes one of that
       character's retainers a player character. While no player character stands, it accepts any retainer or companion
       who does. `promote_rejections` in the view answers for each member.
-    - **Replacing a fallen member (`roll_recruit`, `enrol_recruit`, `leave_behind`):** In town, `roll_recruit` spends a
+    - **Party changes (`roll_recruit`, `enrol_recruit`, `leave_behind`, `rejoin`):** In town, `roll_recruit` spends a
       day and rolls ability scores for a new player character, who waits in the view's `town_recruit`. A second
       `roll_recruit` replaces the one who waits. `enrol_recruit` takes a `name`, a `class_id`, an `alignment`, and the
       choices `town_recruit` lists for the class, and adds the character at the back of the marching order with gold
@@ -1215,27 +1221,37 @@ def send_command(
       stays with the party. `town_roll_recruit_rejections`, `town_enrol_recruit_rejections`, and
       `town_leave_behind_rejections` tell you what osrlib would refuse. They don't count the server's limits.
       Check the length of the view's `away` list. With 100 or more entries, `leave_behind` gets 422
-      `party_invalid` in preview and execution. Use `rejoin` to make room. When `party_fallen` is `true`,
-      departures are permanent and the waiting limit doesn't apply.
+      `party_invalid` in preview and execution. Send `rejoin` with a `character_id` from `away` to bring a member back,
+      even in a later run. On a map, return to the town where they wait. When `party_fallen` is `true`, departures
+      are permanent, the waiting limit doesn't apply, and `rejoin` gets `party.fallen`.
       An `enrol_recruit` or a `rejoin` for a party that already has `max_party_size` members gets 422 `party_invalid`.
-    - **Ending a trip and the adventure (`end_expedition`, `leave_adventure`, `carry_on`):** The view's
-      `expedition_open` is `true` while the party is on a trip whose treasure isn't shared out. Coming back to town with
-      `travel_to_town` or `enter_town` ends the trip. After a referee's `place_party` puts the party in town, it stays
-      open unless the command has `ends_expedition` set to `true`, and `leave_adventure` and the command that starts a
-      trip get `town.expedition.open` until you send `end_expedition`. That command is `enter_dungeon`, or `set_out` in
-      an adventure with a map. `leave_adventure` ends the session in `left` mode. When `party_fallen` is `true`, the
-      command that starts a trip gets `party.fallen` until a member who fell is restored, and `leave_adventure` gives
-      up, in `game_over` mode. In a session that has ended with a fallen party, `carry_on` replaces the party with the
-      characters in `character_ids`, who stayed in town and are in the view's `away`. The session stays in `game_over`
-      mode until a referee sends `place_party`, which puts the new party back in play. A `carry_on` that names more than
-      `max_party_size` characters gets 422 `party_invalid`.
+    - **Winning.** Show victory on `session.adventure.completed`. With `wins_on` set to `"return"`, the party
+      can get `session.quest.completed` before it returns to town and ends the trip. Unless the ruleset has
+      `winning_town` set to `"any"`, the party must return home.
+    - **Ending a trip (`end_expedition`).** While `expedition_open` is `true`, the party hasn't shared out the
+      treasure. `travel_to_town` and `enter_town` end the trip. If a referee sends `place_party` to move the party to
+      town without `ends_expedition: true`, send `end_expedition` there. Until you do, `leave_adventure` and the
+      command that starts a trip (`set_out` on a map or `enter_dungeon` without one) get `town.expedition.open`.
+    - **Leaving and returning (`leave_adventure`, `resume_adventure`).** Leaving ends the session in `left` mode,
+      or `game_over` if the party fell. In a standalone game, enter a town first. Leaving on the road ends the
+      session for good. You can't promote its party with `POST /v1/sessions/{session_id}/campaign`, even on the
+      same map. In a campaign, leave on the road to travel on. Close the run with
+      `POST /v1/campaigns/{campaign_id}/runs/{run}/close` and open the next with
+      `POST /v1/campaigns/{campaign_id}/runs`. The party continues from the same hex. In `returning` mode, send
+      `resume_adventure` first and check the new mode. Time away can give the party victory.
+    - **Continuing after a fall (`carry_on`).** While `party_fallen` is `true`, starting a trip or ending an
+      expedition gets `party.fallen` until a fallen member recovers. In any ended session with a fallen party,
+      `carry_on` permanently replaces the party with characters from `away`. Choose `character_ids` from one town.
+      More than `max_party_size` gets 422 `party_invalid`. The mode and `ended` stay the same. Close the run
+      or promote the standalone party. In `game_over`, a referee can also send `place_party` to resume play.
     - **Overland travel (`set_out`, `travel`, `enter_town`, `enter_dungeon`, `leave_dungeon`):** An adventure with a map
       is one whose document has a `setting` and a `placement`. Without a map, `enter_dungeon` works from town, and
       osrlib refuses the others. With one, `enter_dungeon` from town gets `travel.map.use_road`, and without one,
       `set_out` gets `travel.map.none`. Those two come before any other reason in town, even a fallen party. `set_out`
       takes the party from town to `traveling` mode, where each `travel` in a `direction` moves it toward the next hex.
       The view's `travel` has the map as the party knows it and the hex where the party believes it is. A lost party can
-      be somewhere else, and only the referee view's `journey` says where.
+      be somewhere else. The referee view's `journey` gives the true position. On the road, a night's rest lasts
+      eight hours or until dawn, whichever takes longer, unless something interrupts it.
     - **A normal human's class (`choose_class`):** A `normal_human` who has gained experience becomes a 1st-level
       cleric, fighter, magic-user, or thief. Read `class_choice_rejections` for the classes the session accepts. Send
       one first-level spell id in `spell_ids` for a magic-user, and none for the others.
@@ -1857,6 +1873,10 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       second has every kind. `town_services` is the author's free text and affects no command.
     - `town_sell_rejections`: in town, why `sell_treasure` would refuse each gem or piece of jewellery, keyed by its
       instance ID.
+    - `travel` shows the map as the party knows it, or `null` without a map. Use `travel.moves` for the next
+      step. `travel.at` shows where the party believes it is. On a map, `can_travel_to_town` is always `false`.
+    - `expedition_open` tells you whether the party still has a trip to settle. `away` lists the characters
+      waiting in town. Check `party_fallen` before you offer `rejoin` or `carry_on`.
     - `dungeons`: IDs and names of dungeons the party has entered. `can_travel_to_town` states whether
       `travel_to_town` is currently usable from the party's position. It's `false` for a party that can't walk,
       such as an overloaded one, and `exploration.move.cannot_move` refuses the step, the stairs, the trip, and
@@ -2176,6 +2196,9 @@ def get_referee_view(request: Request, principal: RefereePrincipal, session_id: 
     monsters with hit points and group `monster_ids`, active effects, trigger flags, `command_log`, and `event_log`.
     `command_log` has the one-day rests and one-round waits that a long `rest` or `wait` is made of, and the
     `conclude_rest` that closes a long rest, rather than the command you sent.
+    `away` includes the full records of characters waiting in town.
+    On a map, `journey` shows the party's true position. Keep it private. The player view's `travel.at` shows
+    where the party believes it is.
     `flag_rounds` has the round of each flag's most recent write, from which an adventure's `time_elapsed` trigger
     that names the flag counts its turns.
     The view omits the master seed, RNG state, and secret feature-handle key. `feature_handles` maps each feature to

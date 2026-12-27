@@ -274,6 +274,14 @@ def test_newer_map_and_adventure_schema_versions_are_check_results_but_block_ses
     setting = db.insert_setting("game", name="The Vale", info={}, document=vale() | newer)
     adventure = db.insert_adventure("game", name=MARSH.name, info={}, document=adventure_document(MARSH) | newer)
     characters = store_characters(referee)
+    headers = {"X-Request-Id": EXAMPLE_REQUEST_ID}
+    example = next(item for item in shared_problems() if item.name == "campaign_adventure_of_newer_schema_version")
+    for response in (
+        referee.get(f"/v1/adventures/{adventure.id}/parsed", headers=headers),
+        referee.get(f"/v1/adventures/{adventure.id}/review", headers=headers),
+        referee.post("/v1/characters/generate-party", json={"adventure_id": adventure.id}, headers=headers),
+    ):
+        assert problem(response, 409, "version_unsupported") == example.problem.model_dump(mode="json")
     for map_id, game_id in ((setting.id, adventure_id), (setting_id, adventure.id)):
         body = {"setting_id": map_id, "placement": placement()}
         checked = ok(referee.post(f"/v1/adventures/{game_id}/placement-checks", json=body))
@@ -307,7 +315,15 @@ def test_newer_party_and_character_schema_versions_block_session_creation_and_jo
         headers={"X-Request-Id": EXAMPLE_REQUEST_ID},
     )
     example = next(item for item in shared_problems() if item.name == "stored_character_newer_schema")
-    assert problem(response, 409, "version_unsupported") == example.problem.model_dump(mode="json")
+    headers = {"X-Request-Id": EXAMPLE_REQUEST_ID}
+    path = f"/v1/characters/{character.id}"
+    for result in (
+        response,
+        referee.get(path, headers=headers),
+        referee.patch(path, json={"name": "Hild"}, headers=headers),
+        referee.post("/v1/characters/generate-party", json={"character_ids": [character.id]}, headers=headers),
+    ):
+        assert problem(result, 409, "version_unsupported") == example.problem.model_dump(mode="json")
     assert ok(referee.get(f"{SESSIONS}/{session['id']}")) == session
 
 

@@ -619,4 +619,6 @@ A member who casts a spell or reads a scroll that covers an area aims it at a sq
 
 To see a whole battle screen built on these responses, read osrlib's [tactical battle example](https://mmacy.github.io/osrlib-python/front-ends/tactical-battle/). It's a terminal program in Python that calls osrlib directly, and it draws the battlefield from the same `TacticalView` that the player view has in `encounter.tactical` and offers the player only what the same previews allow.
 
+To take the party to another adventure, follow [Play a campaign](play-a-campaign.md).
+
 Read [Build a client](client-guide.md) next for key topologies, safe retries (`Idempotency-Key` and `expected_revision`), `ETag` polling, custom adventures, and referee tools, or inspect [`examples/play_barrow.py`](../examples/README.md) to see both battle loops automated in Python.

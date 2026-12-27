@@ -692,6 +692,11 @@ def create_character(request: Request, principal: CurrentPrincipal, body: Charac
                 "`resource` is `adventure` or `character`, and `id` identifies the missing entry. Check "
                 "`GET /v1/adventures` and `GET /v1/characters`."
             ],
+            409: [
+                "`version_unsupported`: The stored adventure or a character in `character_ids` uses a newer schema "
+                "version than `GET /v1/meta` reports. Choose another adventure, omit that id, or ask the operator "
+                "to upgrade the server."
+            ],
             422: [
                 VALIDATION_ERROR + " A `count` of 0 without `character_ids`, or a name of only spaces, returns this "
                 "code too.",
@@ -879,6 +884,10 @@ def list_characters(request: Request, principal: CurrentPrincipal, page: PageQue
     return Page(items=items, total=rows.total, limit=page.limit, offset=page.offset)
 
 
+_STORED_VERSION_UNSUPPORTED = (
+    "`version_unsupported`: The stored character uses a newer schema version than `GET /v1/meta` reports. "
+    "Choose another character or ask the operator to upgrade the server."
+)
 _STORED_CHARACTER_REFUSED = (
     "`content_invalid`: The server's osrlib refuses the stored character, which an older osrlib version "
     "accepted, such as a character whose custom class casts from two spell lists. `detail` has osrlib's "
@@ -897,6 +906,7 @@ _STORED_CHARACTER_REFUSED = (
             404: [
                 "`not_found`: Your client has no character with this id. `GET /v1/characters` lists your characters."
             ],
+            409: [_STORED_VERSION_UNSUPPORTED],
             422: [_STORED_CHARACTER_REFUSED],
         }
     ),
@@ -927,6 +937,7 @@ def get_character(request: Request, principal: CurrentPrincipal, character_id: C
             404: [
                 "`not_found`: Your client has no character with this id. `GET /v1/characters` lists your characters."
             ],
+            409: [_STORED_VERSION_UNSUPPORTED],
             422: [VALIDATION_ERROR, _STORED_CHARACTER_REFUSED],
         }
     ),

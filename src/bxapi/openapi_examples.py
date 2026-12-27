@@ -305,7 +305,7 @@ def shared_problems() -> tuple[SharedProblem, ...]:
         ),
         shared(
             "stored_character_newer_schema",
-            "Add a character with an unsupported schema version",
+            "Use a stored character with an unsupported schema version",
             "The stored character's schema version exceeds the version in `GET /v1/meta`.",
             ApiError(
                 409,
@@ -313,6 +313,8 @@ def shared_problems() -> tuple[SharedProblem, ...]:
                 f"document schema_version {SCHEMA_VERSION + 1} is newer than the supported {SCHEMA_VERSION}",
             ),
             "add_session_member",
+            "get_character",
+            "rename_character",
         ),
         shared(
             "stored_character_invalid",
@@ -368,7 +370,7 @@ def shared_problems() -> tuple[SharedProblem, ...]:
         ),
         shared(
             "campaign_adventure_of_newer_schema_version",
-            "Add an adventure with a newer schema version",
+            "Use a stored adventure with a newer schema version",
             "The response when the stored adventure's schema version is newer than the server supports.",
             ApiError(
                 409,
@@ -376,6 +378,9 @@ def shared_problems() -> tuple[SharedProblem, ...]:
                 f"document schema_version {SCHEMA_VERSION + 1} is newer than the supported {SCHEMA_VERSION}",
             ),
             "add_campaign_adventure",
+            "get_parsed_adventure",
+            "review_adventure",
+            "generate_party",
         ),
         shared(
             "promote_newer_map",

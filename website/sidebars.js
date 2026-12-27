@@ -6,6 +6,7 @@ const sidebars = {
   guides: [
     { type: "doc", id: "README", label: "Get started" },
     "docs/play-a-game",
+    "docs/play-a-campaign",
     "docs/client-guide",
     "docs/configuration",
     { type: "doc", id: "examples/README", label: "Example client" },

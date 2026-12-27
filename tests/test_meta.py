@@ -128,6 +128,35 @@ def test_no_text_in_the_document_has_a_documentation_link(client: TestClient) ->
     assert re.findall(r"\[`[^`\]]+`\]\[[\w.]*\]", text) == []
 
 
+def test_tag_overviews_list_exactly_their_operations(client: TestClient) -> None:
+    schema = client.get("/openapi.json").json()
+    expected: dict[str, set[str]] = {}
+    for path, operations in schema["paths"].items():
+        for method, operation in operations.items():
+            for tag in operation["tags"]:
+                expected.setdefault(tag, set()).add(f"{method.upper()} {path}")
+    listed = {tag["name"]: set(re.findall(r"`([A-Z]+ /[^`]+)`", tag["description"])) for tag in schema["tags"]}
+    assert listed == expected
+
+
+def test_retry_after_identifies_the_errors_that_send_it(client: TestClient) -> None:
+    paths = client.get("/openapi.json").json()["paths"]
+    for path, operations in paths.items():
+        if not path.startswith("/v1/"):
+            continue
+        for method, operation in operations.items():
+            responses = operation["responses"]
+            for status in ("409", "503"):
+                response = responses.get(status, {})
+                # problem_responses puts each code and its retry advice on one line.
+                expected = set(re.findall(r"^- `(\w+)`: .*Retry-After", response.get("description", ""), re.MULTILINE))
+                if status == "503" or method == "post":
+                    assert expected, (method, path, status)
+                header = response.get("headers", {}).get("Retry-After", {})
+                listed = set(re.findall(r"`(\w+)`", header.get("description", "")))
+                assert listed == expected, (method, path, status)
+
+
 def test_every_path_parameter_has_a_description(client: TestClient) -> None:
     paths = client.get("/openapi.json").json()["paths"]
     checked = 0

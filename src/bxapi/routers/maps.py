@@ -188,7 +188,8 @@ def upload_setting(request: Request, principal: RefereePrincipal, document: Sett
     upload a new document. Each upload gets a separate `id`, even if the map's `key` stays the same.
 
     Pass `id` as `setting_id` with a placement to `POST /v1/adventures/{adventure_id}/placement-checks` before
-    you start a session. To check the map alone without storing it, use `POST /v1/settings/validate`.
+    you start a session or add an adventure to a campaign. To check the map without storing it,
+    use `POST /v1/settings/validate`.
     """
     setting = parse_setting(document)
     fields, count = unknown_map_fields(document["payload"], "setting")
@@ -234,7 +235,8 @@ def list_settings(request: Request, principal: RefereePrincipal, page: PageQuery
     """Use a referee key to list your client's uploaded hex maps, newest first.
 
     Choose a map by name and dimensions. Use its `id` to read `GET /v1/settings/{setting_id}/document` for
-    town ids and terrain, or as `setting_id` to check a placement or start a session.
+    town ids and terrain. Pass it as `setting_id` to `POST /v1/adventures/{adventure_id}/placement-checks`,
+    `POST /v1/sessions`, or `POST /v1/campaigns`.
     """
     rows = _db(request).list_settings(principal.client, limit=page.limit, offset=page.offset)
     return Page(items=[_stored_info(row) for row in rows.items], total=rows.total, limit=page.limit, offset=page.offset)
@@ -286,7 +288,7 @@ def get_setting_document(request: Request, principal: RefereePrincipal, setting_
 def delete_setting(request: Request, principal: RefereePrincipal, setting_id: SettingId) -> Response:
     """Use a referee key to delete a map from `GET /v1/settings` and free its storage.
 
-    Existing sessions, saves and campaigns have their own copies. New requests for this id get 404 `not_found`,
+    Existing sessions, saves, and campaigns have their own copies. New requests for this id get 404 `not_found`,
     including a second delete. Download `GET /v1/settings/{setting_id}/document` first if you need a copy.
     """
     if not _db(request).delete_setting(principal.client, setting_id):
@@ -328,7 +330,9 @@ def check_placement(
 
     Check `unknown_fields` whether the placement is valid or invalid.
     For example, osrlib ignores `chated: false`, so players could see a hidden site. Fix any unknown fields
-    before sending the same `setting_id` and `placement` to `POST /v1/sessions`, which refuses them.
+    before sending `setting_id` and `placement` to `POST /v1/sessions`. To share the map across adventures,
+    send `setting_id` to `POST /v1/campaigns` and `placement` to `POST /v1/campaigns/{campaign_id}/adventures`.
+    Both standalone sessions and campaigns reject unknown placement fields.
     """
     sent = body.placement
     found = inspect_placement(

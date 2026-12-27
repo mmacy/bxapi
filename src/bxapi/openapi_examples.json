@@ -34401,7 +34401,7 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "That session isn't a session of this run. Name a session whose campaign is this run.",
+        "detail": "The session you chose doesn't belong to this run. Choose a session with the matching campaign id and run number.",
         "code": "campaign_conflict",
         "request_id": "req_GA_F9kBkdQs1iBcqoYuSNA",
         "reason": "other_session"

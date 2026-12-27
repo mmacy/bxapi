@@ -142,7 +142,10 @@ ReplayLimit = Literal["commands", "work"]
 _CAMPAIGN_CONFLICTS: dict[str, str] = {
     "run_open": "The campaign has an open run. Close or abandon the run, then send the request again.",
     "run_not_open": "That run isn't the campaign's open run. Read open_run and last_run in the campaign's info.",
-    "other_session": "That session isn't a session of this run. Name a session whose campaign is this run.",
+    "other_session": (
+        "The session you chose doesn't belong to this run. "
+        "Choose a session with the matching campaign id and run number."
+    ),
     "state_invalid": (
         "osrlib can't read back what this request would store, so nothing changed. If you're closing a run, restore "
         "another save of the run and close the run with its session, or abandon the run. If you're opening one, open "
@@ -153,7 +156,7 @@ _CAMPAIGN_CONFLICTS: dict[str, str] = {
         "reserves the keys of its earlier adventures."
     ),
     "adventures_full": (
-        "The campaign has the most adventures that osrlib allows. To play more adventures, a referee starts another "
+        "The campaign has reached its adventure limit. To play more adventures, a referee starts another "
         "campaign with the party state of the session that closed the last run."
     ),
     "document_full": (
@@ -165,9 +168,7 @@ _CAMPAIGN_CONFLICTS: dict[str, str] = {
         "The adventure bundles a map that isn't the campaign's. Send a placement for the campaign's map, or start a "
         "campaign with the adventure's map."
     ),
-    "already_opened": (
-        "A run of the adventure was opened, so its placement can't change. Add the adventure under another key."
-    ),
+    "already_opened": "The first run fixes the adventure's placement. Add the adventure under another key.",
 }
 
 _MAX_TEXT_SHOWN = 128
@@ -249,8 +250,9 @@ class Problem(BaseModel):
     The server omits the other members unless the specific `code` adds them:
 
     - `validation_error` adds `errors` and `error_count`.
-    - `content_invalid` adds `errors` and `error_count` when the `payload` of an adventure document doesn't fit
-      osrlib's `Adventure` schema. Only a referee sees these fields for stored content.
+    - `content_invalid` adds `errors` and `error_count` for an invalid adventure or setting payload or unknown
+      placement fields. Only a referee sees these fields for stored content. If osrlib refuses to start a game
+      for a reason other than the party, `content_invalid` adds `rejections`.
     - `party_invalid` adds `rejections` when osrlib refuses to start a game with the party.
     - `not_found` adds `resource` and `id`.
     - `revision_conflict` and `session_busy` add `revision`.
@@ -283,9 +285,8 @@ class Problem(BaseModel):
     """Request identifier matching the `X-Request-Id` response header, logged by the server.
     Include it when reporting an error to the server's operator."""
     errors: list[FieldError] | SkipJsonSchema[None] = left_out_when_none()
-    """Present on `validation_error`: the first 20 validation failures in the request. Present on `content_invalid`
-    when the `payload` of an adventure document doesn't fit osrlib's `Adventure` schema: the first 20 problems
-    in the payload. Only a referee sees these problems for stored content."""
+    """First 20 request problems for `validation_error`. For `content_invalid`, the first 20 problems in an
+    adventure or setting payload or unknown fields in a placement. Only a referee sees problems in stored content."""
     error_count: int | SkipJsonSchema[None] = left_out_when_none()
     """Present with `errors`: total number of validation failures, including any omitted from `errors`."""
     resource: str | SkipJsonSchema[None] = left_out_when_none()
@@ -325,11 +326,12 @@ class Problem(BaseModel):
     campaign_id: str | SkipJsonSchema[None] = left_out_when_none()
     """Present on `session_in_campaign`: the `id` of the campaign that the session belongs to."""
     reason: CampaignConflictReason | SkipJsonSchema[None] = left_out_when_none()
-    """Present on `campaign_conflict`: what rules the change out.
+    """Present on `campaign_conflict`: why the server refused the change.
 
     - `run_open`: The campaign has an open run. Close or abandon the run, then change the ruleset.
     - `run_not_open`: The run in the path isn't the open one. Read `open_run` and `last_run` in the campaign's info.
-    - `other_session`: The session isn't one of this run. Send the id of a session whose `campaign` is this run.
+    - `other_session`: The session you chose doesn't belong to this run. Choose a session with the matching
+      campaign id and run number.
     - `state_invalid`: osrlib can't read back the campaign or the session that the request would store, for example
       because the save of the game was edited. Nothing changed. To end the run, restore another save of it and close
       the run with its session, or abandon the run. When the request opens a run, open another adventure.
@@ -342,11 +344,11 @@ class Problem(BaseModel):
     - `no_map`: The campaign has no map. Create the campaign with a setting to use a placement or this adventure's map.
     - `other_map`: The adventure bundles a map that isn't the campaign's. Send a `placement`, or start a campaign with
       the adventure's map.
-    - `already_opened`: A run of the adventure was opened, so its placement can't change. Add the adventure under
+    - `already_opened`: The first run fixes the adventure's placement. Add the adventure under
       another key."""
     limit: ReplayLimit | SkipJsonSchema[None] = left_out_when_none()
     """Present on `replay_too_long`: the limit that the save exceeds. `commands` is the number of commands in its log,
-    and `work` is the game days since the game began, multiplied by the number of party members plus 16."""
+    and `work` is `floor(elapsed rounds × (saved party size + 16) / rounds per day)` from the opening."""
     value: int | SkipJsonSchema[None] = left_out_when_none()
     """Present on `replay_too_long`: the save's own number for `limit`, which is more than `maximum`."""
     maximum: int | SkipJsonSchema[None] = left_out_when_none()
@@ -604,8 +606,7 @@ def replay_unavailable() -> ApiError:
     """
     return conflict(
         "replay_unavailable",
-        "The game began before osrlib 3, so its save has no record of the party and the seed it started with, and "
-        "the server can't replay it. You can still restore the save.",
+        "This save lacks the opening needed for replay. You can still restore it.",
     )
 
 
@@ -623,7 +624,7 @@ def replay_too_long(limit: str, value: int, maximum: int) -> ApiError:
     """
     return conflict(
         "replay_too_long",
-        f"The game is too long for this server to replay. Its `{limit}` is {value}, and the most is {maximum}.",
+        f"Replay exceeds the `{limit}` limit ({value} of {maximum}). Try an earlier save.",
         limit=limit,
         value=value,
         maximum=maximum,
@@ -642,7 +643,7 @@ def replay_busy(retry_after: int = 1) -> ApiError:
     return ApiError(
         409,
         "replay_busy",
-        "The server is running another replay, and it runs one at a time. Send the request again.",
+        "Another replay is running. Wait the number of seconds in Retry-After before you retry.",
         headers={"Retry-After": str(retry_after)},
     )
 

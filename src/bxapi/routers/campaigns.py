@@ -241,10 +241,10 @@ def _party(request: Request, principal: Principal, body: CreateCampaignRequest) 
 def create_campaign(request: Request, principal: CurrentPrincipal, body: CreateCampaignRequest) -> CampaignInfo:
     """Start a campaign, which takes one party through several adventures, and return its info at revision 0.
 
-    Take `character_ids` from `POST /v1/characters` or `GET /v1/characters`. The campaign copies each character. It
-    starts with no adventures, so next a referee adds one with `POST /v1/campaigns/{campaign_id}/adventures`, and then
-    either role opens a run of it with `POST /v1/campaigns/{campaign_id}/runs`. A player key can't add adventures, so a
-    client that has only a player key can't fill a campaign.
+    Either role can start with `character_ids` from `POST /v1/characters` or `GET /v1/characters`. The campaign
+    copies each character and starts without adventures. A referee adds one with
+    `POST /v1/campaigns/{campaign_id}/adventures`. Either role can then open a published adventure with
+    `POST /v1/campaigns/{campaign_id}/runs`.
 
     Create the campaign before the first adventure if the party might return to that adventure. Starting a campaign from
     a session that has ended, with `POST /v1/sessions/{session_id}/campaign`, brings only the party along, and the
@@ -281,9 +281,9 @@ def create_campaign(request: Request, principal: CurrentPrincipal, body: CreateC
 def list_campaigns(request: Request, principal: CurrentPrincipal, page: PageQuery) -> Page[CampaignInfo]:
     """Return a page of your client's campaigns, ordered newest first.
 
-    Any role may list them, whichever role created them. Use this list for a campaign menu. `open_run` says whether a
-    game is in progress and which session it's in, and `over` says whether the campaign has ended. To list the sessions
-    of one campaign, pass its `id` as `campaign_id` to `GET /v1/sessions`.
+    Either role can list campaigns. Use `over` to mark finished campaigns. If `open_run` is `null`, choose an
+    adventure from `GET /v1/campaigns/{campaign_id}/adventures`. Otherwise, pass the campaign's `id` and the run's
+    `number` as `campaign_id` and `campaign_run` to `GET /v1/sessions` to find sessions you can continue.
     """
     return _campaigns(request).list_campaigns(principal, page)
 
@@ -297,10 +297,12 @@ def list_campaigns(request: Request, principal: CurrentPrincipal, page: PageQuer
 def get_campaign(request: Request, principal: CurrentPrincipal, campaign_id: CampaignId) -> CampaignInfo:
     """Return metadata for one campaign, including its revision, its ruleset, its map, and its open and last runs.
 
-    Any role may read it, because it has nothing that the players shouldn't know. Call it to find your place again after
-    a lost response: `open_run` has the number, the adventure's key, and the session of the run in progress, and
-    `last_run` has those of the run that ended most recently. Pass `revision` as `expected_revision` to refuse a change
-    that's based on old information.
+    Either role can use the `id` from `GET /v1/campaigns` to recover after a lost response. Check `open_run` for
+    the run in progress and `last_run` for the most recent result. `open_run.session_id` names the session this
+    server created when it opened the run. It can be gone or `null` after import. Restoring or attaching a session
+    doesn't change it. Filter `GET /v1/sessions` by `campaign_id` and `campaign_run` to find those sessions.
+
+    Pass `revision` as `expected_revision` to guard against another client changing the campaign first.
 
     To show the party between games, call `GET /v1/campaigns/{campaign_id}/view`. During a run, the party is in the
     run's session, so call `GET /v1/sessions/{session_id}/view` instead.
@@ -336,9 +338,10 @@ def update_campaign(
 ) -> CampaignInfo:
     """Change a campaign's `name`, its `ruleset`, or both, and raise its `revision` by 1.
 
-    Any role may rename a campaign, also while a run is open. Only a referee may change the ruleset, because it can
-    change what the players see of a companion, and only between runs. The new rules apply to the runs you open
-    afterward, and the session of an earlier run keeps the rules it started with.
+    Read `GET /v1/campaigns/{campaign_id}` for the current revision. Either role can rename a campaign, even
+    during a run. Only a referee can change the ruleset, and only between runs, because it can reveal details
+    about companions. The rules apply from the next `POST /v1/campaigns/{campaign_id}/runs`. Existing sessions
+    keep their rules.
 
     The server makes both changes or neither. A client at its storage limit can still call this operation.
     """
@@ -365,9 +368,9 @@ def update_campaign(
 def delete_campaign(request: Request, principal: CurrentPrincipal, campaign_id: CampaignId) -> Response:
     """Delete a campaign, even one with an open run, and reclaim its bytes in your client's storage quota.
 
-    Any role may delete a campaign, so a player can delete one that a referee set up, also while a run is open. The
-    party between games and the progress in each adventure go with the campaign, and you can't undo the delete. To
-    keep a copy, a referee exports it first with `GET /v1/campaigns/{campaign_id}/document`.
+    Either role can delete a campaign, even one a referee created. You lose the party between runs and the
+    progress in each adventure. You can't undo this. To keep a copy, have a referee export it first with
+    `GET /v1/campaigns/{campaign_id}/document`.
 
     The campaign's sessions and saves stay. If a run is open, you can still play its session to the end, but
     you can't close the run, so no campaign gets the party back. Each session and save keeps the deleted campaign's id
@@ -388,18 +391,17 @@ def delete_campaign(request: Request, principal: CurrentPrincipal, campaign_id: 
 def get_campaign_view(request: Request, principal: CurrentPrincipal, campaign_id: CampaignId) -> CampaignView:
     """Return osrlib's `CampaignView` of what the players know: the party, the history of runs, and the map.
 
-    Render the screen between games from it. The party and the map are as they were when the last run closed, or when
-    the campaign started. While `run_open` is `true`, the live party is in the session of the open run, so read
-    `GET /v1/sessions/{session_id}/view` with the `open_run.session_id` from `GET /v1/campaigns/{campaign_id}`.
+    Either role can read this view at any time. Use it between runs. During a run (`run_open: true`), it still
+    shows the party and map from before the run. Read `GET /v1/sessions/{session_id}/view` for current play.
+    If you lost the session id, filter `GET /v1/sessions` by `campaign_id` and `campaign_run`.
 
     `adventures` lists only the adventures that somebody opened. For the ones that a player can open, including new ones
     that a referee published, call `GET /v1/campaigns/{campaign_id}/adventures`.
 
-    In a campaign with a map, `at` and `chart` show where the party *believes* it is. A lost party is somewhere else.
+    In a campaign with a map, `at` and `chart` show where the party *believes* it is. A lost party can be elsewhere.
     A referee gets the same players' view here.
 
-    The view's `id` is the `document_id` of the campaign's info. Pass the `cmp_` id from the info to the API, and never
-    this one.
+    The view's `id` is the campaign's `document_id`. Use the `cmp_` id from `GET /v1/campaigns` in API paths.
     """
     return _campaigns(request).view(principal, campaign_id, Visibility.PLAYER)
 
@@ -423,16 +425,14 @@ def get_campaign_view(request: Request, principal: CurrentPrincipal, campaign_id
 def get_campaign_referee_view(request: Request, principal: RefereePrincipal, campaign_id: CampaignId) -> CampaignView:
     """Requires a `referee` API key. Return osrlib's `CampaignView` with every adventure of the campaign.
 
-    It has the players' view and, in `adventures`, the adventures that nobody has opened. Use it to follow a campaign's
-    progress. To see which adventures the players may open and which have a place on the map, call
-    `GET /v1/campaigns/{campaign_id}/adventures`.
+    This view adds unopened adventures to `GET /v1/campaigns/{campaign_id}/view`. Check publication and placement
+    with `GET /v1/campaigns/{campaign_id}/adventures`.
 
-    The party and the map are the players' versions here too. An unidentified item stays unidentified, and `at` and
-    `chart` show where a lost party *believes* it is. Its true position is only in the campaign document, from
-    `GET /v1/campaigns/{campaign_id}/document`.
+    Both views hide unidentified items' identities. On a map, `at` and `chart` show where the party believes it
+    is. For its true position between runs, read `GET /v1/campaigns/{campaign_id}/document`. During a run, read
+    `journey` in `GET /v1/sessions/{session_id}/referee-view`.
 
-    The view's `id` is the `document_id` of the campaign's info. Pass the `cmp_` id from the info to the API, and never
-    this one.
+    The view's `id` is the campaign's `document_id`. Use the `cmp_` id from `GET /v1/campaigns` in API paths.
     """
     return _campaigns(request).view(principal, campaign_id, Visibility.REFEREE)
 
@@ -451,11 +451,11 @@ def list_campaign_adventures(
 ) -> Page[CampaignAdventureInfo]:
     """Return a page of the campaign's adventures that you may see, in the order a referee added them.
 
-    A player gets the adventures that a referee published and the ones that were opened before, whether they're still
-    published or not. `total` counts only those, so it doesn't show that others exist. A referee gets every adventure.
+    Choose a campaign from `GET /v1/campaigns`. A player sees published adventures and any adventure someone
+    has opened, even in an abandoned run. `total` counts only those adventures. A referee sees them all.
 
-    Pass an entry's `key` to `POST /v1/campaigns/{campaign_id}/runs` to play the adventure, or to return to one that was
-    opened before. In a campaign with a map, only an adventure whose `placed` is `true` can be opened.
+    Pass `key` to `POST /v1/campaigns/{campaign_id}/runs` to visit or return. On a map, check for `placed: true`
+    first.
     """
     return _campaigns(request).list_adventures(principal, campaign_id, page)
 
@@ -514,7 +514,7 @@ def add_campaign_adventure(
 
     In a campaign with a map, an adventure needs a place on the map before anyone can open it:
 
-    - Send a `placement` to choose the place.
+    - Check the `placement` with `POST /v1/adventures/{adventure_id}/placement-checks`, then send it here.
     - Leave `placement` out for an adventure that includes the same map as the campaign, and osrlib uses the placement
       that the adventure includes. The response then has `placed: true`, although you sent no placement.
     - Leave `placement` out for an adventure with no map, and the response has `placed: false`. Place the adventure
@@ -523,9 +523,8 @@ def add_campaign_adventure(
     The server refuses a placement with a field that osrlib doesn't define, wherever the placement came from, because a
     misspelled `charted` or `shown_when` would show a hidden dungeon to the players.
 
-    Players can't add adventures, not even built-in ones or in a game with no referee. An adventure's text and
-    conditions can depend on what the party carries and where it is, and so would tell the author of the adventure what
-    the player view hides.
+    Only a referee can add adventures, including built-in ones, even with `referee` set to `"absent"`.
+    An author can write conditions that reveal an unidentified item or a lost party's true position.
 
     A campaign can have 100 adventures. Adding the same adventure under a second key gives it progress of its own. If
     you get no response, send the request again with the same `Idempotency-Key`. Without one, a repeated request that
@@ -583,6 +582,9 @@ def update_campaign_adventure(
     body: UpdateCampaignAdventureRequest,
 ) -> CampaignAdventureInfo:
     """Requires a `referee` API key. Set an adventure's place on the campaign's map, publish it, or hide it again.
+
+    Take `key` from `GET /v1/campaigns/{campaign_id}/adventures`. If you still have the source adventure and
+    setting, test a new placement with `POST /v1/adventures/{adventure_id}/placement-checks` first.
 
     Send `published: true` when the players may learn of the adventure. A player can then list it with
     `GET /v1/campaigns/{campaign_id}/adventures` and open it with `POST /v1/campaigns/{campaign_id}/runs`. Sending
