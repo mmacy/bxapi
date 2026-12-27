@@ -90,8 +90,8 @@ def promote_session(
     Check `ended` in `GET /v1/sessions/{session_id}` first. To return to an adventure, start with
     `POST /v1/campaigns` before you play it. Promotion preserves the party,
     what it carries, its clock, and who waits in town. You lose the adventure's progress, the town's state, and
-    the map. Only a referee can choose a map or override the rules here. Have a referee add adventures under
-    fresh keys with `POST /v1/campaigns/{campaign_id}/adventures`.
+    the map. Only a referee can choose a map or override the rules here. Have a referee add adventures with
+    `POST /v1/campaigns/{campaign_id}/adventures`. If you add the adventure you just played, it starts over.
 
     Enter a town before you send `leave_adventure`. Leaving on the road ends a standalone session for good.
     Even on the same map, the party can't start another game. Only an earlier save lets you try again.

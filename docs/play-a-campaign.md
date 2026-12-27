@@ -2,17 +2,19 @@
 
 A *campaign* lets the same party leave one adventure, play another, then come back to the first. Each visit is a *run*. You play it as a session, just as in [Play a game](play-a-game.md). When you close the run, the campaign records the party and the adventure's progress. Only one run can be open at a time.
 
-**Create the campaign before the first visit if you want to return.** You can [promote a standalone session](#keep-a-standalone-party) later, but only the party comes with you.
+**Create the campaign before the first visit if you want to return.** You can [promote a standalone session](#keep-a-standalone-party) later to start a campaign with its party. The adventure's progress stays behind.
 
 ## Choose the keys
 
 Use a player key and a referee key for the same client. A player can upload an adventure with a map and choose it for a standalone session. A new party has no history for the adventure to reveal. A player can also validate a map, create a campaign from stored characters, choose its initial rules, promote a party, and open, play, close, or abandon runs.
 
-You need a referee key to start with a party document or party state, replay a save, transfer documents between servers, or attach a restored session to an imported run. Only a referee can change the rules between runs or override them on promotion because those choices can reveal details about companions.
+Only a referee can choose a stored map for a standalone session. Send `setting_id` together with a *placement*, which locates the adventure's home town and dungeon entrances on the map. In a campaign, only a referee chooses the map and adds adventures, even built-in ones. That includes choosing a map when you promote a party.
 
-Only a referee chooses a campaign's adventures, even built-in ones. A referee also manages stored maps, chooses maps for campaigns and promotions, and checks and supplies placements. Even a placement check can tell you which hexes contain water. Conditions in town descriptions or at dungeon entrances can test items, party members, flags, and position. An author could reveal a cursed sword or a lost party's true location. These restrictions apply from the start, even with `referee` set to `"absent"` in the ruleset.
+A referee manages stored maps and checks and supplies placements. Even a placement check can tell you which hexes contain water. Conditions in town descriptions or at dungeon entrances can test items, party members, position, and *flags*, named values that record what happened in the game. An author could reveal a cursed sword or a lost party's true location. These restrictions apply from the start, even with `referee` set to `"absent"` in the ruleset.
 
-Use Bash, curl 7.82 or later, and jq. For a local test, start bxapi with both example keys. In a deployed client, send referee requests only from a trusted backend.
+Only a referee can change the rules between runs or override them on promotion. Those choices can reveal details about *companions*, characters who join the party through the story. You also need a referee key to start with a party document or a *party state*, which records the party's members, possessions, clock, and current trip. A referee can replay a save, move a campaign and its saves to another server, and link a restored session to the imported run so it can close that run.
+
+Use curl 7.82 or later and jq. If you still have the server from [Play a game](play-a-game.md) running on port 8640, stop it first. Start bxapi with both example keys. In a deployed client, send referee requests only from a trusted backend.
 
 ```text
 BXAPI_API_KEYS='[{"client":"my-game","key":"player-key-0123456789","role":"player"},{"client":"my-game","key":"referee-key-0123456789","role":"referee"}]' uv run bxapi
@@ -25,9 +27,9 @@ base=http://127.0.0.1:8640/v1
 player=player-key-0123456789
 referee=referee-key-0123456789
 bx_request() {
-  local key=$1 method=$2 path=$3
+  local key=$1 method=$2 route=$3
   shift 3
-  curl -sS -X "$method" "$base/$path" -H "Authorization: Bearer $key" "$@"
+  curl -sS -X "$method" "$base/$route" -H "Authorization: Bearer $key" "$@"
 }
 send_move() {
   bx_request "$player" POST "sessions/$session/commands?include=view" --json "$1"
@@ -150,7 +152,7 @@ close_run | jq '{outcome:.last_run.outcome,over}'
 
 ## Travel between adventures
 
-A *setting* is a hex map with towns. A *placement* locates an adventure's home town and dungeon entrances. Choose the map when you create the campaign. You can't add or replace it later.
+A *setting* is a hex map with towns. Choose the map when you create the campaign. You can't add or replace it later.
 
 Make a map with two towns one hex apart. Either key can check the document with [`POST /v1/settings/validate`](https://mmacy.github.io/bxapi/reference/endpoint/settings#operation-validate_setting). Check `valid` and `unknown_fields` even on a 200 response, then upload it with the referee key.
 
@@ -167,7 +169,7 @@ campaign=$(bx_request "$referee" POST campaigns --json \
 
 To use a map that an adventure includes, supply its id in `map_adventure_id` instead of `setting_id`. You still need to add the adventure. If its map matches the campaign's, you can omit `placement` to use its bundled placement. Check for `placed: true` before opening a run.
 
-Check each placement with [`POST /v1/adventures/{adventure_id}/placement-checks`](https://mmacy.github.io/bxapi/reference/endpoint/settings#operation-check_placement) and read the findings before adding the adventure. Fix unknown fields first. A misspelling of `charted` could reveal a hidden site.
+Check each placement with [`POST /v1/adventures/{adventure_id}/placement-checks`](https://mmacy.github.io/bxapi/reference/endpoint/settings#operation-check_placement) and read the findings before adding the adventure. The check can report a misspelling such as `chated` for `charted` in `unknown_fields` even with `valid: true`. Fix every unknown field first. Otherwise, adding the adventure gets 422 `content_invalid` and the campaign stays unchanged.
 
 ```sh
 place_adventure() {
@@ -183,30 +185,36 @@ place_adventure builtin-barrow barrow '{"town":"mill","dungeons":{"barrow":{"at"
 place_adventure "$vault" vault '{"town":"hill","dungeons":{"vault":{"at":"0201"}}}'
 ```
 
-Start at Millford. Only a referee can choose a run's seed. Use 1 here to repeat the march, then play with the player key. Follow `view.travel.moves` and check the mode after each step. A march can stop for an encounter. The player view and both campaign views show where the party thinks it is. A referee can check `journey` in the session's referee view during play or export the campaign document between runs for the true position.
+Start at Millford. Only a referee can choose a run's seed. Use 1 here to repeat the march, then play with the player key. After each step, check both `mode` and `view.travel.at`. If an encounter interrupts the march, resolve it before you continue.
+
+Even with `accepted: true` and `mode: "traveling"`, the party can stray. If `view.travel.at` differs from the intended hex (`0201` for Hilltop), the party may have lost its way. Pick a direction toward Hilltop from `view.travel.moves` with no `rejections` and travel again. Wait until `view.travel.town_id` is `"hill"` before leaving this adventure. In the next run, check that `travel.enter_town_rejections` in the session view is empty before sending `enter_town`.
+
+The player view and both campaign views show where the party thinks it is. A referee can check `journey` in the session's referee view during play or export the campaign document between runs for the true position.
 
 ```sh
 opened=$(bx_request "$referee" POST "campaigns/$campaign/runs" --json '{"key":"barrow","seed":1}')
 run=$(jq -er .run <<<"$opened")
 session=$(jq -er .session.id <<<"$opened")
 send_move '{"command_type":"set_out"}' | jq .mode
-send_move '{"command_type":"travel","direction":"north"}' | jq '{mode,at:.view.travel.at}'
+send_move '{"command_type":"travel","direction":"north"}' | jq '{mode,at:.view.travel.at,town:.view.travel.town_id}'
 send_move '{"command_type":"leave_adventure"}' | jq .mode
 close_run | jq .last_run.outcome
 open_run vault
+bx_request "$player" GET "sessions/$session/view" | jq .travel.enter_town_rejections
 send_move '{"command_type":"enter_town"}' | jq '{mode,at:.view.travel.at,open:.view.expedition_open}'
 ```
 
 ```text
 "traveling"
-{"mode":"traveling","at":"0201"}
+{"mode":"traveling","at":"0201","town":"hill"}
 "left"
 "left"
 {"run":2,"mode":"traveling","revision":0}
+[]
 {"mode":"town","at":"0201","open":false}
 ```
 
-Leaving on the road lets the next run continue on the same hex. Entering Hilltop settles the trip. To visit a dungeon, send `set_out`, travel to its entrance, then send `enter_dungeon`. Use `leave_dungeon` to return to the road.
+Leaving on the road lets the next run continue on the same hex. Entering Hilltop ends the trip, awards any remaining experience, and makes the retainers' shares due. To visit a dungeon, send `set_out`, travel to its entrance, then send `enter_dungeon`. Use `leave_dungeon` to return to the road.
 
 ## Keep a standalone party
 
@@ -226,7 +234,7 @@ bx_request "$player" POST "sessions/$solo/campaign" --json '{"name":"The Survivo
 {"name":"The Survivors","run_count":0}
 ```
 
-The party brings its possessions, clock, and characters waiting in town. The campaign starts without the adventure's progress, town state, or map. Have the referee add and publish adventures under fresh keys, then open the first run.
+The party brings its possessions, clock, and characters waiting in town. The campaign starts without the adventure's progress, town state, or map. Have the referee add and publish adventures, then open the first run. If you play the barrow again, it starts over.
 
 ## Recover an open run
 
