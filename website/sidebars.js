@@ -22,6 +22,7 @@ const sidebars = {
     "reference/endpoint/adventures",
     "reference/endpoint/sessions",
     "reference/endpoint/saves",
+    "reference/endpoint/campaigns",
   ],
 };
 

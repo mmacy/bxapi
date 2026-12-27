@@ -31747,5 +31747,2447 @@
         "error_count": 1
       }
     }
+  },
+  {
+    "name": "upload_vale_mine",
+    "operation": "upload_adventure",
+    "summary": "Upload an adventure that includes a map",
+    "request": {
+      "method": "POST",
+      "path": "/v1/adventures",
+      "body": {
+        "kind": "adventure",
+        "schema_version": "{meta.schema_version}",
+        "engine_version": "{meta.engine_version}",
+        "payload": {
+          "name": "The Vale Mine",
+          "description": "The miners of Alder stopped sending ore a month ago.",
+          "town": {
+            "name": "Alder"
+          },
+          "dungeons": [
+            {
+              "id": "mine",
+              "name": "The Vale Mine",
+              "levels": [
+                {
+                  "number": 1,
+                  "width": 2,
+                  "height": 1,
+                  "entrance": [
+                    0,
+                    0
+                  ],
+                  "edges": {
+                    "1,0:west": {
+                      "kind": "open"
+                    }
+                  },
+                  "areas": [
+                    {
+                      "id": "gallery",
+                      "name": "Gallery",
+                      "description": "Two kobolds pick through a spoil heap.",
+                      "cells": [
+                        [
+                          1,
+                          0
+                        ]
+                      ],
+                      "encounter": {
+                        "monsters": [
+                          {
+                            "template_id": "kobold",
+                            "count_fixed": 2
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "setting": {
+            "id": "vale",
+            "name": "The Green Vale",
+            "region": {
+              "rows": [
+                "PPHH",
+                "PPPH",
+                "FFPP"
+              ],
+              "legend": {
+                "P": "clear",
+                "H": "hills",
+                "F": "forest"
+              }
+            },
+            "towns": [
+              {
+                "id": "alder",
+                "at": "0101",
+                "town": {
+                  "name": "Alder",
+                  "description": "A market town on the old road."
+                }
+              }
+            ]
+          },
+          "placement": {
+            "town": "alder",
+            "dungeons": {
+              "mine": {
+                "at": "0302"
+              }
+            }
+          }
+        }
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/adventures",
+      "body": {
+        "kind": "adventure",
+        "schema_version": 6,
+        "engine_version": "3.2.0",
+        "payload": {
+          "name": "The Vale Mine",
+          "description": "The miners of Alder stopped sending ore a month ago.",
+          "town": {
+            "name": "Alder"
+          },
+          "dungeons": [
+            {
+              "id": "mine",
+              "name": "The Vale Mine",
+              "levels": [
+                {
+                  "number": 1,
+                  "width": 2,
+                  "height": 1,
+                  "entrance": [
+                    0,
+                    0
+                  ],
+                  "edges": {
+                    "1,0:west": {
+                      "kind": "open"
+                    }
+                  },
+                  "areas": [
+                    {
+                      "id": "gallery",
+                      "name": "Gallery",
+                      "description": "Two kobolds pick through a spoil heap.",
+                      "cells": [
+                        [
+                          1,
+                          0
+                        ]
+                      ],
+                      "encounter": {
+                        "monsters": [
+                          {
+                            "template_id": "kobold",
+                            "count_fixed": 2
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "setting": {
+            "id": "vale",
+            "name": "The Green Vale",
+            "region": {
+              "rows": [
+                "PPHH",
+                "PPPH",
+                "FFPP"
+              ],
+              "legend": {
+                "P": "clear",
+                "H": "hills",
+                "F": "forest"
+              }
+            },
+            "towns": [
+              {
+                "id": "alder",
+                "at": "0101",
+                "town": {
+                  "name": "Alder",
+                  "description": "A market town on the old road."
+                }
+              }
+            ]
+          },
+          "placement": {
+            "town": "alder",
+            "dungeons": {
+              "mine": {
+                "at": "0302"
+              }
+            }
+          }
+        }
+      },
+      "status": 201,
+      "response": {
+        "name": "The Vale Mine",
+        "description": "The miners of Alder stopped sending ore a month ago.",
+        "hooks": [],
+        "party": null,
+        "town": {
+          "name": "Alder",
+          "description": "A market town on the old road."
+        },
+        "dungeons": [
+          {
+            "id": "mine",
+            "name": "The Vale Mine"
+          }
+        ],
+        "size": "small",
+        "author": "",
+        "based_on": "",
+        "license_notice": "",
+        "document_version": "",
+        "cover": "",
+        "id": "adv_NCSJPH9UZ5PJv1e5k9h2wA",
+        "builtin": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "review": {
+          "referee": "present",
+          "combat_mode": "abstract",
+          "summary": {
+            "unfinishable": 0,
+            "not_checked": 0,
+            "never_happens": 0,
+            "needs_referee": 1
+          },
+          "findings": [
+            {
+              "finding": {
+                "code": "review.dungeon.hard_to_find",
+                "severity": "needs_referee",
+                "path": [
+                  "placement",
+                  "dungeons",
+                  "mine"
+                ],
+                "params": {
+                  "dungeon_id": "mine"
+                },
+                "location": "placement.dungeons.mine"
+              },
+              "message": "A lost party may miss dungeon mine. Add a landmark, a route, or a guide."
+            }
+          ]
+        },
+        "length": {
+          "size": "small",
+          "level_count": 1,
+          "area_count": 1,
+          "keyed_encounter_count": 1
+        },
+        "unknown_fields": [],
+        "unknown_field_count": 0
+      }
+    }
+  },
+  {
+    "name": "create_campaign",
+    "operation": "create_campaign",
+    "summary": "Create a campaign with stored characters",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns",
+      "body": {
+        "name": "The Salt Road",
+        "character_ids": [
+          "{house_rules_character.id}",
+          "{mage.id}"
+        ]
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns",
+      "body": {
+        "name": "The Salt Road",
+        "character_ids": [
+          "chr_6ESIvFPBVTcSHwR-bkt4tg",
+          "chr_cXt0saJ371Xl2saO1EIfZg"
+        ]
+      },
+      "status": 201,
+      "response": {
+        "id": "cmp_V8_orR1AISBCQU81Cv56_w",
+        "document_id": "cmp_V8_orR1AISBCQU81Cv56_w",
+        "name": "The Salt Road",
+        "revision": 0,
+        "ruleset": {
+          "hp_reroll_at_first_level": false,
+          "max_hp_at_first_level": false,
+          "ability_score_method": "3d6",
+          "encumbrance": "basic",
+          "variable_weapon_damage": true,
+          "individual_initiative": false,
+          "thac0_arithmetic": false,
+          "weapon_reload": false,
+          "hd5_counts_as_magical": false,
+          "magic_item_death_save": true,
+          "xp_award_timing": "on_return",
+          "deprivation_penalties": false,
+          "aoe_friendly_fire": true,
+          "formation_width_limit": true,
+          "failed_trap_removal_springs": true,
+          "back_stab_engaged_foe": true,
+          "back_stab_needs_both_skills": true,
+          "combat_mode": "abstract",
+          "tactical_side_turns": "phases",
+          "readying_takes_action": true,
+          "retainer_xp_pct": 50,
+          "retainer_peril_checks": true,
+          "companion_control": "referee",
+          "referee": "present",
+          "retainer_adventure_checks": true,
+          "forced_doors_stay_unstuck": false
+        },
+        "setting": null,
+        "open_run": null,
+        "last_run": null,
+        "run_count": 0,
+        "over": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "create_campaign_on_a_map",
+    "operation": "create_campaign",
+    "summary": "Create a campaign on the map that an adventure includes",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns",
+      "body": {
+        "name": "The Green Vale",
+        "character_ids": [
+          "{house_rules_character.id}",
+          "{mage.id}"
+        ],
+        "map_adventure_id": "{upload_vale_mine.id}",
+        "ruleset": {
+          "combat_mode": "tactical"
+        }
+      }
+    },
+    "role": "referee",
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns",
+      "body": {
+        "name": "The Green Vale",
+        "character_ids": [
+          "chr_6ESIvFPBVTcSHwR-bkt4tg",
+          "chr_cXt0saJ371Xl2saO1EIfZg"
+        ],
+        "map_adventure_id": "adv_NCSJPH9UZ5PJv1e5k9h2wA",
+        "ruleset": {
+          "combat_mode": "tactical"
+        }
+      },
+      "status": 201,
+      "response": {
+        "id": "cmp_Vj4lmBSjpwtoTj-UZWUlog",
+        "document_id": "cmp_Vj4lmBSjpwtoTj-UZWUlog",
+        "name": "The Green Vale",
+        "revision": 0,
+        "ruleset": {
+          "hp_reroll_at_first_level": false,
+          "max_hp_at_first_level": false,
+          "ability_score_method": "3d6",
+          "encumbrance": "basic",
+          "variable_weapon_damage": true,
+          "individual_initiative": false,
+          "thac0_arithmetic": false,
+          "weapon_reload": false,
+          "hd5_counts_as_magical": false,
+          "magic_item_death_save": true,
+          "xp_award_timing": "on_return",
+          "deprivation_penalties": false,
+          "aoe_friendly_fire": true,
+          "formation_width_limit": true,
+          "failed_trap_removal_springs": true,
+          "back_stab_engaged_foe": true,
+          "back_stab_needs_both_skills": true,
+          "combat_mode": "tactical",
+          "tactical_side_turns": "phases",
+          "readying_takes_action": true,
+          "retainer_xp_pct": 50,
+          "retainer_peril_checks": true,
+          "companion_control": "referee",
+          "referee": "present",
+          "retainer_adventure_checks": true,
+          "forced_doors_stay_unstuck": false
+        },
+        "setting": {
+          "name": "The Green Vale",
+          "width": 4,
+          "height": 3
+        },
+        "open_run": null,
+        "last_run": null,
+        "run_count": 0,
+        "over": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "campaigns",
+    "operation": "list_campaigns",
+    "summary": "List your campaigns",
+    "request": {
+      "method": "GET",
+      "path": "/v1/campaigns",
+      "query": {
+        "limit": 10
+      }
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/campaigns",
+      "query": {
+        "limit": 10
+      },
+      "status": 200,
+      "response": {
+        "items": [
+          {
+            "id": "cmp_Vj4lmBSjpwtoTj-UZWUlog",
+            "document_id": "cmp_Vj4lmBSjpwtoTj-UZWUlog",
+            "name": "The Green Vale",
+            "revision": 0,
+            "ruleset": {
+              "hp_reroll_at_first_level": false,
+              "max_hp_at_first_level": false,
+              "ability_score_method": "3d6",
+              "encumbrance": "basic",
+              "variable_weapon_damage": true,
+              "individual_initiative": false,
+              "thac0_arithmetic": false,
+              "weapon_reload": false,
+              "hd5_counts_as_magical": false,
+              "magic_item_death_save": true,
+              "xp_award_timing": "on_return",
+              "deprivation_penalties": false,
+              "aoe_friendly_fire": true,
+              "formation_width_limit": true,
+              "failed_trap_removal_springs": true,
+              "back_stab_engaged_foe": true,
+              "back_stab_needs_both_skills": true,
+              "combat_mode": "tactical",
+              "tactical_side_turns": "phases",
+              "readying_takes_action": true,
+              "retainer_xp_pct": 50,
+              "retainer_peril_checks": true,
+              "companion_control": "referee",
+              "referee": "present",
+              "retainer_adventure_checks": true,
+              "forced_doors_stay_unstuck": false
+            },
+            "setting": {
+              "name": "The Green Vale",
+              "width": 4,
+              "height": 3
+            },
+            "open_run": null,
+            "last_run": null,
+            "run_count": 0,
+            "over": false,
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z"
+          },
+          {
+            "id": "cmp_V8_orR1AISBCQU81Cv56_w",
+            "document_id": "cmp_V8_orR1AISBCQU81Cv56_w",
+            "name": "The Salt Road",
+            "revision": 0,
+            "ruleset": {
+              "hp_reroll_at_first_level": false,
+              "max_hp_at_first_level": false,
+              "ability_score_method": "3d6",
+              "encumbrance": "basic",
+              "variable_weapon_damage": true,
+              "individual_initiative": false,
+              "thac0_arithmetic": false,
+              "weapon_reload": false,
+              "hd5_counts_as_magical": false,
+              "magic_item_death_save": true,
+              "xp_award_timing": "on_return",
+              "deprivation_penalties": false,
+              "aoe_friendly_fire": true,
+              "formation_width_limit": true,
+              "failed_trap_removal_springs": true,
+              "back_stab_engaged_foe": true,
+              "back_stab_needs_both_skills": true,
+              "combat_mode": "abstract",
+              "tactical_side_turns": "phases",
+              "readying_takes_action": true,
+              "retainer_xp_pct": 50,
+              "retainer_peril_checks": true,
+              "companion_control": "referee",
+              "referee": "present",
+              "retainer_adventure_checks": true,
+              "forced_doors_stay_unstuck": false
+            },
+            "setting": null,
+            "open_run": null,
+            "last_run": null,
+            "run_count": 0,
+            "over": false,
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z"
+          }
+        ],
+        "total": 2,
+        "limit": 10,
+        "offset": 0
+      }
+    }
+  },
+  {
+    "name": "campaign",
+    "operation": "get_campaign",
+    "summary": "Get a campaign",
+    "request": {
+      "method": "GET",
+      "path": "/v1/campaigns/{create_campaign.id}"
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w",
+      "status": 200,
+      "response": {
+        "id": "cmp_V8_orR1AISBCQU81Cv56_w",
+        "document_id": "cmp_V8_orR1AISBCQU81Cv56_w",
+        "name": "The Salt Road",
+        "revision": 0,
+        "ruleset": {
+          "hp_reroll_at_first_level": false,
+          "max_hp_at_first_level": false,
+          "ability_score_method": "3d6",
+          "encumbrance": "basic",
+          "variable_weapon_damage": true,
+          "individual_initiative": false,
+          "thac0_arithmetic": false,
+          "weapon_reload": false,
+          "hd5_counts_as_magical": false,
+          "magic_item_death_save": true,
+          "xp_award_timing": "on_return",
+          "deprivation_penalties": false,
+          "aoe_friendly_fire": true,
+          "formation_width_limit": true,
+          "failed_trap_removal_springs": true,
+          "back_stab_engaged_foe": true,
+          "back_stab_needs_both_skills": true,
+          "combat_mode": "abstract",
+          "tactical_side_turns": "phases",
+          "readying_takes_action": true,
+          "retainer_xp_pct": 50,
+          "retainer_peril_checks": true,
+          "companion_control": "referee",
+          "referee": "present",
+          "retainer_adventure_checks": true,
+          "forced_doors_stay_unstuck": false
+        },
+        "setting": null,
+        "open_run": null,
+        "last_run": null,
+        "run_count": 0,
+        "over": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "rename_campaign",
+    "operation": "update_campaign",
+    "summary": "Rename a campaign",
+    "request": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/{create_campaign.id}",
+      "body": {
+        "name": "The Long Salt Road"
+      }
+    },
+    "recorded": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w",
+      "body": {
+        "name": "The Long Salt Road"
+      },
+      "status": 200,
+      "response": {
+        "id": "cmp_V8_orR1AISBCQU81Cv56_w",
+        "document_id": "cmp_V8_orR1AISBCQU81Cv56_w",
+        "name": "The Long Salt Road",
+        "revision": 1,
+        "ruleset": {
+          "hp_reroll_at_first_level": false,
+          "max_hp_at_first_level": false,
+          "ability_score_method": "3d6",
+          "encumbrance": "basic",
+          "variable_weapon_damage": true,
+          "individual_initiative": false,
+          "thac0_arithmetic": false,
+          "weapon_reload": false,
+          "hd5_counts_as_magical": false,
+          "magic_item_death_save": true,
+          "xp_award_timing": "on_return",
+          "deprivation_penalties": false,
+          "aoe_friendly_fire": true,
+          "formation_width_limit": true,
+          "failed_trap_removal_springs": true,
+          "back_stab_engaged_foe": true,
+          "back_stab_needs_both_skills": true,
+          "combat_mode": "abstract",
+          "tactical_side_turns": "phases",
+          "readying_takes_action": true,
+          "retainer_xp_pct": 50,
+          "retainer_peril_checks": true,
+          "companion_control": "referee",
+          "referee": "present",
+          "retainer_adventure_checks": true,
+          "forced_doors_stay_unstuck": false
+        },
+        "setting": null,
+        "open_run": null,
+        "last_run": null,
+        "run_count": 0,
+        "over": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "change_campaign_ruleset",
+    "operation": "update_campaign",
+    "summary": "Change the rules of the next runs",
+    "request": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/{create_campaign.id}",
+      "body": {
+        "ruleset": {
+          "individual_initiative": true
+        },
+        "expected_revision": 1
+      }
+    },
+    "role": "referee",
+    "recorded": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w",
+      "body": {
+        "ruleset": {
+          "individual_initiative": true
+        },
+        "expected_revision": 1
+      },
+      "status": 200,
+      "response": {
+        "id": "cmp_V8_orR1AISBCQU81Cv56_w",
+        "document_id": "cmp_V8_orR1AISBCQU81Cv56_w",
+        "name": "The Long Salt Road",
+        "revision": 2,
+        "ruleset": {
+          "hp_reroll_at_first_level": false,
+          "max_hp_at_first_level": false,
+          "ability_score_method": "3d6",
+          "encumbrance": "basic",
+          "variable_weapon_damage": true,
+          "individual_initiative": true,
+          "thac0_arithmetic": false,
+          "weapon_reload": false,
+          "hd5_counts_as_magical": false,
+          "magic_item_death_save": true,
+          "xp_award_timing": "on_return",
+          "deprivation_penalties": false,
+          "aoe_friendly_fire": true,
+          "formation_width_limit": true,
+          "failed_trap_removal_springs": true,
+          "back_stab_engaged_foe": true,
+          "back_stab_needs_both_skills": true,
+          "combat_mode": "abstract",
+          "tactical_side_turns": "phases",
+          "readying_takes_action": true,
+          "retainer_xp_pct": 50,
+          "retainer_peril_checks": true,
+          "companion_control": "referee",
+          "referee": "present",
+          "retainer_adventure_checks": true,
+          "forced_doors_stay_unstuck": false
+        },
+        "setting": null,
+        "open_run": null,
+        "last_run": null,
+        "run_count": 0,
+        "over": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "add_campaign_adventure",
+    "operation": "add_campaign_adventure",
+    "summary": "Add and publish a built-in adventure",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/{create_campaign.id}/adventures",
+      "body": {
+        "adventure_id": "builtin-barrow",
+        "key": "barrow",
+        "published": true
+      }
+    },
+    "role": "referee",
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/adventures",
+      "body": {
+        "adventure_id": "builtin-barrow",
+        "key": "barrow",
+        "published": true
+      },
+      "status": 201,
+      "response": {
+        "key": "barrow",
+        "name": "The Barrow of the Forgotten King",
+        "adventure_id": "builtin-barrow",
+        "placed": false,
+        "opened": false,
+        "published": true
+      }
+    }
+  },
+  {
+    "name": "add_adventure_that_includes_its_place",
+    "operation": "add_campaign_adventure",
+    "summary": "Add an adventure that includes its place on the campaign's map",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/{create_campaign_on_a_map.id}/adventures",
+      "body": {
+        "adventure_id": "{upload_vale_mine.id}",
+        "key": "mine",
+        "published": true
+      }
+    },
+    "role": "referee",
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_Vj4lmBSjpwtoTj-UZWUlog/adventures",
+      "body": {
+        "adventure_id": "adv_NCSJPH9UZ5PJv1e5k9h2wA",
+        "key": "mine",
+        "published": true
+      },
+      "status": 201,
+      "response": {
+        "key": "mine",
+        "name": "The Vale Mine",
+        "adventure_id": "adv_NCSJPH9UZ5PJv1e5k9h2wA",
+        "placed": true,
+        "opened": false,
+        "published": true
+      }
+    }
+  },
+  {
+    "name": "add_adventure_at_a_place",
+    "operation": "add_campaign_adventure",
+    "summary": "Add an adventure at a place on the campaign's map",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/{create_campaign_on_a_map.id}/adventures",
+      "body": {
+        "adventure_id": "builtin-barrow",
+        "key": "barrow",
+        "placement": {
+          "town": "alder",
+          "dungeons": {
+            "barrow": {
+              "at": "0203",
+              "charted": false
+            }
+          }
+        }
+      }
+    },
+    "role": "referee",
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_Vj4lmBSjpwtoTj-UZWUlog/adventures",
+      "body": {
+        "adventure_id": "builtin-barrow",
+        "key": "barrow",
+        "placement": {
+          "town": "alder",
+          "dungeons": {
+            "barrow": {
+              "at": "0203",
+              "charted": false
+            }
+          }
+        }
+      },
+      "status": 201,
+      "response": {
+        "key": "barrow",
+        "name": "The Barrow of the Forgotten King",
+        "adventure_id": "builtin-barrow",
+        "placed": true,
+        "opened": false,
+        "published": false
+      }
+    }
+  },
+  {
+    "name": "publish_campaign_adventure",
+    "operation": "update_campaign_adventure",
+    "summary": "Let the players see an adventure",
+    "request": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/{create_campaign_on_a_map.id}/adventures/barrow",
+      "body": {
+        "published": true
+      }
+    },
+    "role": "referee",
+    "recorded": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/cmp_Vj4lmBSjpwtoTj-UZWUlog/adventures/barrow",
+      "body": {
+        "published": true
+      },
+      "status": 200,
+      "response": {
+        "key": "barrow",
+        "name": "The Barrow of the Forgotten King",
+        "adventure_id": "builtin-barrow",
+        "placed": true,
+        "opened": false,
+        "published": true
+      }
+    }
+  },
+  {
+    "name": "move_campaign_adventure",
+    "operation": "update_campaign_adventure",
+    "summary": "Move an adventure to another hex",
+    "request": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/{create_campaign_on_a_map.id}/adventures/barrow",
+      "body": {
+        "placement": {
+          "town": "alder",
+          "dungeons": {
+            "barrow": {
+              "at": "0103",
+              "charted": false
+            }
+          }
+        },
+        "expected_revision": 3
+      }
+    },
+    "role": "referee",
+    "recorded": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/cmp_Vj4lmBSjpwtoTj-UZWUlog/adventures/barrow",
+      "body": {
+        "placement": {
+          "town": "alder",
+          "dungeons": {
+            "barrow": {
+              "at": "0103",
+              "charted": false
+            }
+          }
+        },
+        "expected_revision": 3
+      },
+      "status": 200,
+      "response": {
+        "key": "barrow",
+        "name": "The Barrow of the Forgotten King",
+        "adventure_id": "builtin-barrow",
+        "placed": true,
+        "opened": false,
+        "published": true
+      }
+    }
+  },
+  {
+    "name": "campaign_adventures",
+    "operation": "list_campaign_adventures",
+    "summary": "List the adventures that the players may open",
+    "request": {
+      "method": "GET",
+      "path": "/v1/campaigns/{create_campaign_on_a_map.id}/adventures"
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/campaigns/cmp_Vj4lmBSjpwtoTj-UZWUlog/adventures",
+      "status": 200,
+      "response": {
+        "items": [
+          {
+            "key": "mine",
+            "name": "The Vale Mine",
+            "adventure_id": "adv_NCSJPH9UZ5PJv1e5k9h2wA",
+            "placed": true,
+            "opened": false,
+            "published": true
+          },
+          {
+            "key": "barrow",
+            "name": "The Barrow of the Forgotten King",
+            "adventure_id": "builtin-barrow",
+            "placed": true,
+            "opened": false,
+            "published": true
+          }
+        ],
+        "total": 2,
+        "limit": 50,
+        "offset": 0
+      }
+    }
+  },
+  {
+    "name": "campaign_view",
+    "operation": "get_campaign_view",
+    "summary": "Get what the players know of a campaign",
+    "request": {
+      "method": "GET",
+      "path": "/v1/campaigns/{create_campaign_on_a_map.id}/view"
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/campaigns/cmp_Vj4lmBSjpwtoTj-UZWUlog/view",
+      "status": 200,
+      "response": {
+        "id": "cmp_Vj4lmBSjpwtoTj-UZWUlog",
+        "name": "The Green Vale",
+        "party": {
+          "members": [
+            {
+              "id": "character-0001",
+              "name": "Brenna",
+              "class_id": "fighter",
+              "class_name": "Fighter",
+              "level": 1,
+              "current_hp": 8,
+              "max_hp": 8,
+              "conditions": [],
+              "inventory": {
+                "items": [],
+                "purse": {
+                  "pp": 0,
+                  "gp": 100,
+                  "ep": 0,
+                  "sp": 0,
+                  "cp": 0
+                },
+                "valuables": [],
+                "worn_armour": null,
+                "shield": null,
+                "wielded": [],
+                "rings": []
+              },
+              "memorized_spells": [],
+              "encounter_rate_feet": 40,
+              "race": "human",
+              "alignment": "lawful",
+              "title": "Veteran",
+              "xp": 0,
+              "xp_next_level": 2000,
+              "scores": {
+                "str": 12,
+                "int": 11,
+                "wis": 15,
+                "dex": 12,
+                "con": 10,
+                "cha": 15
+              },
+              "effective_strength": 12,
+              "melee_modifier": 0,
+              "missile_modifier": 0,
+              "initiative_modifier": 0,
+              "hit_point_modifier": 0,
+              "magic_save_modifier": 1,
+              "npc_reaction_modifier": 1,
+              "open_doors_chance": 2,
+              "thac0": 19,
+              "attack_bonus": 0,
+              "armour_class": 9,
+              "armour_class_ascending": 10,
+              "saves": {
+                "death": 12,
+                "wands": 13,
+                "paralysis": 14,
+                "breath": 15,
+                "spells": 16
+              },
+              "movement_rate_feet": 120,
+              "encumbrance": {
+                "mode": "basic",
+                "carried_coins": 100,
+                "max_load_coins": 1600,
+                "movement_bands": [],
+                "carrying_treasure": false,
+                "treasure_room_coins": 1500
+              },
+              "languages": [
+                "alignment_lawful",
+                "common"
+              ],
+              "spell_book": [],
+              "spell_slots": [],
+              "preparable_spells": [],
+              "learnable_spells": [],
+              "missile_counts": {},
+              "reversed_missile_counts": {},
+              "mode_missile_counts": {},
+              "reversed_mode_missile_counts": {},
+              "reverses_at": null,
+              "can_prepare_now": false,
+              "needs_sleep_to_prepare": false,
+              "thief_skills": {},
+              "kind": "player_character",
+              "controller_id": "character-0001",
+              "ordered_by": null,
+              "retainer": null,
+              "retainer_limit": 5,
+              "reputation": 0
+            },
+            {
+              "id": "character-0002",
+              "name": "Wren",
+              "class_id": "magic_user",
+              "class_name": "Magic-User",
+              "level": 1,
+              "current_hp": 4,
+              "max_hp": 4,
+              "conditions": [],
+              "inventory": {
+                "items": [],
+                "purse": {
+                  "pp": 0,
+                  "gp": 110,
+                  "ep": 0,
+                  "sp": 0,
+                  "cp": 0
+                },
+                "valuables": [],
+                "worn_armour": null,
+                "shield": null,
+                "wielded": [],
+                "rings": []
+              },
+              "memorized_spells": [],
+              "encounter_rate_feet": 40,
+              "race": "human",
+              "alignment": "neutral",
+              "title": "Medium",
+              "xp": 0,
+              "xp_next_level": 2500,
+              "scores": {
+                "str": 9,
+                "int": 9,
+                "wis": 12,
+                "dex": 15,
+                "con": 12,
+                "cha": 5
+              },
+              "effective_strength": 9,
+              "melee_modifier": 0,
+              "missile_modifier": 1,
+              "initiative_modifier": 1,
+              "hit_point_modifier": 0,
+              "magic_save_modifier": 0,
+              "npc_reaction_modifier": -1,
+              "open_doors_chance": 2,
+              "thac0": 19,
+              "attack_bonus": 0,
+              "armour_class": 8,
+              "armour_class_ascending": 11,
+              "saves": {
+                "death": 13,
+                "wands": 14,
+                "paralysis": 13,
+                "breath": 16,
+                "spells": 15
+              },
+              "movement_rate_feet": 120,
+              "encumbrance": {
+                "mode": "basic",
+                "carried_coins": 110,
+                "max_load_coins": 1600,
+                "movement_bands": [],
+                "carrying_treasure": false,
+                "treasure_room_coins": 1490
+              },
+              "languages": [
+                "alignment_neutral",
+                "common"
+              ],
+              "spell_book": [
+                "sleep"
+              ],
+              "spell_slots": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "preparable_spells": [],
+              "learnable_spells": [],
+              "missile_counts": {},
+              "reversed_missile_counts": {},
+              "mode_missile_counts": {},
+              "reversed_mode_missile_counts": {},
+              "reverses_at": "memorize",
+              "can_prepare_now": false,
+              "needs_sleep_to_prepare": true,
+              "thief_skills": {},
+              "kind": "player_character",
+              "controller_id": "character-0002",
+              "ordered_by": null,
+              "retainer": null,
+              "retainer_limit": 2,
+              "reputation": 0
+            }
+          ],
+          "companions": [],
+          "marching_order": [
+            "character-0001",
+            "character-0002"
+          ],
+          "away": [],
+          "effects": [],
+          "deprivation": {},
+          "clock_rounds": 0,
+          "hour": 8,
+          "start_hour": 8,
+          "fallen": false,
+          "spell_names": {
+            "sleep": "Sleep"
+          },
+          "reversed_spell_names": {},
+          "item_names": {},
+          "item_names_plural": {},
+          "valuable_names": {},
+          "valuable_phrases": {}
+        },
+        "runs": [],
+        "run_open": false,
+        "over": false,
+        "adventures": [],
+        "chart": {
+          "setting_id": "vale",
+          "name": "The Green Vale",
+          "width": 4,
+          "height": 3,
+          "hexes": [],
+          "sites": [],
+          "piles": []
+        }
+      }
+    }
+  },
+  {
+    "name": "campaign_referee_view",
+    "operation": "get_campaign_referee_view",
+    "summary": "Get every adventure of a campaign and its party",
+    "request": {
+      "method": "GET",
+      "path": "/v1/campaigns/{create_campaign_on_a_map.id}/referee-view"
+    },
+    "role": "referee",
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/campaigns/cmp_Vj4lmBSjpwtoTj-UZWUlog/referee-view",
+      "status": 200,
+      "response": {
+        "id": "cmp_Vj4lmBSjpwtoTj-UZWUlog",
+        "name": "The Green Vale",
+        "party": {
+          "members": [
+            {
+              "id": "character-0001",
+              "name": "Brenna",
+              "class_id": "fighter",
+              "class_name": "Fighter",
+              "level": 1,
+              "current_hp": 8,
+              "max_hp": 8,
+              "conditions": [],
+              "inventory": {
+                "items": [],
+                "purse": {
+                  "pp": 0,
+                  "gp": 100,
+                  "ep": 0,
+                  "sp": 0,
+                  "cp": 0
+                },
+                "valuables": [],
+                "worn_armour": null,
+                "shield": null,
+                "wielded": [],
+                "rings": []
+              },
+              "memorized_spells": [],
+              "encounter_rate_feet": 40,
+              "race": "human",
+              "alignment": "lawful",
+              "title": "Veteran",
+              "xp": 0,
+              "xp_next_level": 2000,
+              "scores": {
+                "str": 12,
+                "int": 11,
+                "wis": 15,
+                "dex": 12,
+                "con": 10,
+                "cha": 15
+              },
+              "effective_strength": 12,
+              "melee_modifier": 0,
+              "missile_modifier": 0,
+              "initiative_modifier": 0,
+              "hit_point_modifier": 0,
+              "magic_save_modifier": 1,
+              "npc_reaction_modifier": 1,
+              "open_doors_chance": 2,
+              "thac0": 19,
+              "attack_bonus": 0,
+              "armour_class": 9,
+              "armour_class_ascending": 10,
+              "saves": {
+                "death": 12,
+                "wands": 13,
+                "paralysis": 14,
+                "breath": 15,
+                "spells": 16
+              },
+              "movement_rate_feet": 120,
+              "encumbrance": {
+                "mode": "basic",
+                "carried_coins": 100,
+                "max_load_coins": 1600,
+                "movement_bands": [],
+                "carrying_treasure": false,
+                "treasure_room_coins": 1500
+              },
+              "languages": [
+                "alignment_lawful",
+                "common"
+              ],
+              "spell_book": [],
+              "spell_slots": [],
+              "preparable_spells": [],
+              "learnable_spells": [],
+              "missile_counts": {},
+              "reversed_missile_counts": {},
+              "mode_missile_counts": {},
+              "reversed_mode_missile_counts": {},
+              "reverses_at": null,
+              "can_prepare_now": false,
+              "needs_sleep_to_prepare": false,
+              "thief_skills": {},
+              "kind": "player_character",
+              "controller_id": "character-0001",
+              "ordered_by": null,
+              "retainer": null,
+              "retainer_limit": 5,
+              "reputation": 0
+            },
+            {
+              "id": "character-0002",
+              "name": "Wren",
+              "class_id": "magic_user",
+              "class_name": "Magic-User",
+              "level": 1,
+              "current_hp": 4,
+              "max_hp": 4,
+              "conditions": [],
+              "inventory": {
+                "items": [],
+                "purse": {
+                  "pp": 0,
+                  "gp": 110,
+                  "ep": 0,
+                  "sp": 0,
+                  "cp": 0
+                },
+                "valuables": [],
+                "worn_armour": null,
+                "shield": null,
+                "wielded": [],
+                "rings": []
+              },
+              "memorized_spells": [],
+              "encounter_rate_feet": 40,
+              "race": "human",
+              "alignment": "neutral",
+              "title": "Medium",
+              "xp": 0,
+              "xp_next_level": 2500,
+              "scores": {
+                "str": 9,
+                "int": 9,
+                "wis": 12,
+                "dex": 15,
+                "con": 12,
+                "cha": 5
+              },
+              "effective_strength": 9,
+              "melee_modifier": 0,
+              "missile_modifier": 1,
+              "initiative_modifier": 1,
+              "hit_point_modifier": 0,
+              "magic_save_modifier": 0,
+              "npc_reaction_modifier": -1,
+              "open_doors_chance": 2,
+              "thac0": 19,
+              "attack_bonus": 0,
+              "armour_class": 8,
+              "armour_class_ascending": 11,
+              "saves": {
+                "death": 13,
+                "wands": 14,
+                "paralysis": 13,
+                "breath": 16,
+                "spells": 15
+              },
+              "movement_rate_feet": 120,
+              "encumbrance": {
+                "mode": "basic",
+                "carried_coins": 110,
+                "max_load_coins": 1600,
+                "movement_bands": [],
+                "carrying_treasure": false,
+                "treasure_room_coins": 1490
+              },
+              "languages": [
+                "alignment_neutral",
+                "common"
+              ],
+              "spell_book": [
+                "sleep"
+              ],
+              "spell_slots": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "preparable_spells": [],
+              "learnable_spells": [],
+              "missile_counts": {},
+              "reversed_missile_counts": {},
+              "mode_missile_counts": {},
+              "reversed_mode_missile_counts": {},
+              "reverses_at": "memorize",
+              "can_prepare_now": false,
+              "needs_sleep_to_prepare": true,
+              "thief_skills": {},
+              "kind": "player_character",
+              "controller_id": "character-0002",
+              "ordered_by": null,
+              "retainer": null,
+              "retainer_limit": 2,
+              "reputation": 0
+            }
+          ],
+          "companions": [],
+          "marching_order": [
+            "character-0001",
+            "character-0002"
+          ],
+          "away": [],
+          "effects": [],
+          "deprivation": {},
+          "clock_rounds": 0,
+          "hour": 8,
+          "start_hour": 8,
+          "fallen": false,
+          "spell_names": {
+            "sleep": "Sleep"
+          },
+          "reversed_spell_names": {},
+          "item_names": {},
+          "item_names_plural": {},
+          "valuable_names": {},
+          "valuable_phrases": {}
+        },
+        "runs": [],
+        "run_open": false,
+        "over": false,
+        "adventures": [
+          {
+            "key": "mine",
+            "name": "The Vale Mine",
+            "status": "new"
+          },
+          {
+            "key": "barrow",
+            "name": "The Barrow of the Forgotten King",
+            "status": "new"
+          }
+        ],
+        "chart": {
+          "setting_id": "vale",
+          "name": "The Green Vale",
+          "width": 4,
+          "height": 3,
+          "hexes": [],
+          "sites": [],
+          "piles": []
+        }
+      }
+    }
+  },
+  {
+    "name": "player_campaign_map",
+    "operation": "create_campaign",
+    "summary": "A player chooses a campaign's map",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns",
+      "body": {
+        "name": "The Green Vale",
+        "character_ids": [
+          "{mage.id}"
+        ],
+        "map_adventure_id": "{upload_vale_mine.id}"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns",
+      "body": {
+        "name": "The Green Vale",
+        "character_ids": [
+          "chr_cXt0saJ371Xl2saO1EIfZg"
+        ],
+        "map_adventure_id": "adv_NCSJPH9UZ5PJv1e5k9h2wA"
+      },
+      "status": 403,
+      "response": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "Only an API key with the referee role can choose a campaign's map.",
+        "code": "referee_required",
+        "request_id": "req_KOE4YKQF4IBsdaaBnuwRfg"
+      }
+    }
+  },
+  {
+    "name": "campaign_with_deleted_character",
+    "operation": "create_campaign",
+    "summary": "Create a campaign with a deleted character",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns",
+      "body": {
+        "name": "The Salt Road",
+        "character_ids": [
+          "{import_aldric.id}"
+        ]
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns",
+      "body": {
+        "name": "The Salt Road",
+        "character_ids": [
+          "chr__nGocml5f0Bb7qaC7wlHUg"
+        ]
+      },
+      "status": 404,
+      "response": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "No character has the id 'chr__nGocml5f0Bb7qaC7wlHUg'.",
+        "code": "not_found",
+        "request_id": "req_QIhEGtmA2_63UXmr3zd4PA",
+        "resource": "character",
+        "id": "chr__nGocml5f0Bb7qaC7wlHUg"
+      }
+    }
+  },
+  {
+    "name": "campaign_from_newer_party",
+    "operation": "create_campaign",
+    "summary": "Create a campaign from a party document with a newer schema version",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns",
+      "body": {
+        "name": "The Salt Road",
+        "party_document": {
+          "kind": "party",
+          "schema_version": 99,
+          "engine_version": "{meta.engine_version}",
+          "payload": {
+            "characters": [
+              "{mage.character}"
+            ]
+          }
+        }
+      }
+    },
+    "role": "referee",
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns",
+      "body": {
+        "name": "The Salt Road",
+        "party_document": {
+          "kind": "party",
+          "schema_version": 99,
+          "engine_version": "3.2.0",
+          "payload": {
+            "characters": [
+              {
+                "id": null,
+                "name": "Wren",
+                "class_id": "magic_user",
+                "custom_class": null,
+                "race": "human",
+                "level": 1,
+                "xp": 0,
+                "scores": {
+                  "str": 9,
+                  "int": 9,
+                  "wis": 12,
+                  "dex": 15,
+                  "con": 12,
+                  "cha": 5
+                },
+                "alignment": "neutral",
+                "extra_languages": [],
+                "max_hp": 4,
+                "current_hp": 4,
+                "nonregen_damage": 0,
+                "inventory": {
+                  "items": [],
+                  "purse": {
+                    "pp": 0,
+                    "gp": 110,
+                    "ep": 0,
+                    "sp": 0,
+                    "cp": 0
+                  },
+                  "valuables": [],
+                  "worn_armour": null,
+                  "shield": null,
+                  "wielded": [],
+                  "rings": []
+                },
+                "carrying_treasure": false,
+                "conditions": [],
+                "stat_modifiers": [],
+                "spell_book": [
+                  "sleep"
+                ],
+                "memorized_spells": []
+              }
+            ]
+          }
+        }
+      },
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "document schema_version 99 is newer than the supported 6",
+        "code": "version_unsupported",
+        "request_id": "req_QMlGr6Ogu5vzra_o9sBlbQ"
+      }
+    }
+  },
+  {
+    "name": "campaign_with_no_party_members",
+    "operation": "create_campaign",
+    "summary": "Create a campaign from an empty party document",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns",
+      "body": {
+        "name": "The Salt Road",
+        "party_document": {
+          "kind": "party",
+          "schema_version": "{meta.schema_version}",
+          "engine_version": "{meta.engine_version}",
+          "payload": {
+            "characters": []
+          }
+        }
+      }
+    },
+    "role": "referee",
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns",
+      "body": {
+        "name": "The Salt Road",
+        "party_document": {
+          "kind": "party",
+          "schema_version": 6,
+          "engine_version": "3.2.0",
+          "payload": {
+            "characters": []
+          }
+        }
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "The characters can't form a party. List should have at least 1 item after validation, not 0",
+        "code": "party_invalid",
+        "request_id": "req_CMIn_LpZcMFXBVAMkHT56w"
+      }
+    }
+  },
+  {
+    "name": "campaign_map_of_adventure_without_one",
+    "operation": "create_campaign",
+    "summary": "Name an adventure that has no map",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns",
+      "body": {
+        "name": "The Salt Road",
+        "character_ids": [
+          "{mage.id}"
+        ],
+        "map_adventure_id": "builtin-barrow"
+      }
+    },
+    "role": "referee",
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns",
+      "body": {
+        "name": "The Salt Road",
+        "character_ids": [
+          "chr_cXt0saJ371Xl2saO1EIfZg"
+        ],
+        "map_adventure_id": "builtin-barrow"
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "The adventure has no map. Name an adventure that includes a setting.",
+        "code": "content_invalid",
+        "request_id": "req_j6PK6f4-LNRDA1A5a6i55A"
+      }
+    }
+  },
+  {
+    "name": "campaign_with_two_parties",
+    "operation": "create_campaign",
+    "summary": "Send two parties for one campaign",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns",
+      "body": {
+        "name": "The Salt Road",
+        "character_ids": [
+          "{mage.id}"
+        ],
+        "party_document": {
+          "kind": "party",
+          "schema_version": "{meta.schema_version}",
+          "engine_version": "{meta.engine_version}",
+          "payload": {
+            "characters": [
+              "{mage.character}"
+            ]
+          }
+        }
+      }
+    },
+    "role": "referee",
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns",
+      "body": {
+        "name": "The Salt Road",
+        "character_ids": [
+          "chr_cXt0saJ371Xl2saO1EIfZg"
+        ],
+        "party_document": {
+          "kind": "party",
+          "schema_version": 6,
+          "engine_version": "3.2.0",
+          "payload": {
+            "characters": [
+              {
+                "id": null,
+                "name": "Wren",
+                "class_id": "magic_user",
+                "custom_class": null,
+                "race": "human",
+                "level": 1,
+                "xp": 0,
+                "scores": {
+                  "str": 9,
+                  "int": 9,
+                  "wis": 12,
+                  "dex": 15,
+                  "con": 12,
+                  "cha": 5
+                },
+                "alignment": "neutral",
+                "extra_languages": [],
+                "max_hp": 4,
+                "current_hp": 4,
+                "nonregen_damage": 0,
+                "inventory": {
+                  "items": [],
+                  "purse": {
+                    "pp": 0,
+                    "gp": 110,
+                    "ep": 0,
+                    "sp": 0,
+                    "cp": 0
+                  },
+                  "valuables": [],
+                  "worn_armour": null,
+                  "shield": null,
+                  "wielded": [],
+                  "rings": []
+                },
+                "carrying_treasure": false,
+                "conditions": [],
+                "stat_modifiers": [],
+                "spell_book": [
+                  "sleep"
+                ],
+                "memorized_spells": []
+              }
+            ]
+          }
+        }
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "The request failed validation. See `errors` for each field.",
+        "code": "validation_error",
+        "request_id": "req_1PH1CX6DeARGkYH6O17tUg",
+        "errors": [
+          {
+            "loc": [
+              "body"
+            ],
+            "msg": "Value error, send exactly one of character_ids, party_document, and party_state_document",
+            "type": "value_error"
+          }
+        ],
+        "error_count": 1
+      }
+    }
+  },
+  {
+    "name": "player_campaign_ruleset",
+    "operation": "update_campaign",
+    "summary": "A player changes a campaign's rules",
+    "request": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/{create_campaign.id}",
+      "body": {
+        "ruleset": {
+          "individual_initiative": true
+        }
+      }
+    },
+    "recorded": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w",
+      "body": {
+        "ruleset": {
+          "individual_initiative": true
+        }
+      },
+      "status": 403,
+      "response": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "Only an API key with the referee role can change the ruleset of a campaign.",
+        "code": "referee_required",
+        "request_id": "req_2aN6LCDVrs1ipPVxzaAZhg"
+      }
+    }
+  },
+  {
+    "name": "stale_campaign_revision",
+    "operation": "update_campaign",
+    "summary": "Change a campaign that somebody else changed first",
+    "request": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/{create_campaign.id}",
+      "body": {
+        "name": "The Salt Road",
+        "expected_revision": 0
+      }
+    },
+    "recorded": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w",
+      "body": {
+        "name": "The Salt Road",
+        "expected_revision": 0
+      },
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "The campaign is at revision 3, not 0. Read the campaign and decide whether to send the change again.",
+        "code": "revision_conflict",
+        "request_id": "req_cz-4BaDdxMtGzAOI7xBfYA",
+        "revision": 3
+      }
+    }
+  },
+  {
+    "name": "player_campaign_adventure",
+    "operation": "add_campaign_adventure",
+    "summary": "A player adds an adventure to a campaign",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/{create_campaign.id}/adventures",
+      "body": {
+        "adventure_id": "builtin-barrow",
+        "key": "barrow-again"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/adventures",
+      "body": {
+        "adventure_id": "builtin-barrow",
+        "key": "barrow-again"
+      },
+      "status": 403,
+      "response": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "This request needs an API key with the referee role.",
+        "code": "referee_required",
+        "request_id": "req_u7wjBEIVUr3DC1Ha7CfbBQ"
+      }
+    }
+  },
+  {
+    "name": "add_missing_adventure",
+    "operation": "add_campaign_adventure",
+    "summary": "Add an adventure that doesn't exist",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/{create_campaign.id}/adventures",
+      "body": {
+        "adventure_id": "{deleted_adventure.id}",
+        "key": "well"
+      }
+    },
+    "role": "referee",
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/adventures",
+      "body": {
+        "adventure_id": "adv_4Hgk6lWLKSPHlxCcgBZjFg",
+        "key": "well"
+      },
+      "status": 404,
+      "response": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "No adventure has the id 'adv_4Hgk6lWLKSPHlxCcgBZjFg'.",
+        "code": "not_found",
+        "request_id": "req_ESSZ544YiQfDfXUtMXFUqQ",
+        "resource": "adventure",
+        "id": "adv_4Hgk6lWLKSPHlxCcgBZjFg"
+      }
+    }
+  },
+  {
+    "name": "add_adventure_under_a_taken_key",
+    "operation": "add_campaign_adventure",
+    "summary": "Add an adventure under a key in use",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/{create_campaign.id}/adventures",
+      "body": {
+        "adventure_id": "builtin-barrow",
+        "key": "barrow"
+      }
+    },
+    "role": "referee",
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/adventures",
+      "body": {
+        "adventure_id": "builtin-barrow",
+        "key": "barrow"
+      },
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "The campaign can't use that key for another adventure. Send another key. A party promoted from a session reserves the keys of its earlier adventures.",
+        "code": "campaign_conflict",
+        "request_id": "req_N1an6CNB0p4z1bfJRq1ihg",
+        "reason": "key_taken"
+      }
+    }
+  },
+  {
+    "name": "add_adventure_with_a_map_to_a_campaign_without_one",
+    "operation": "add_campaign_adventure",
+    "summary": "Add an adventure that includes a map to a campaign without one",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/{create_campaign.id}/adventures",
+      "body": {
+        "adventure_id": "{upload_vale_mine.id}",
+        "key": "mine"
+      }
+    },
+    "role": "referee",
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/adventures",
+      "body": {
+        "adventure_id": "adv_NCSJPH9UZ5PJv1e5k9h2wA",
+        "key": "mine"
+      },
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "The campaign has no map. To use a placement or an adventure's map, create a campaign with a setting.",
+        "code": "campaign_conflict",
+        "request_id": "req_9bNf_GvIvrXEwDG2oY0-2w",
+        "reason": "no_map"
+      }
+    }
+  },
+  {
+    "name": "add_adventure_with_a_misspelled_placement",
+    "operation": "add_campaign_adventure",
+    "summary": "Misspell a field of a placement",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/{create_campaign_on_a_map.id}/adventures",
+      "body": {
+        "adventure_id": "builtin-barrow",
+        "key": "second-barrow",
+        "placement": {
+          "town": "alder",
+          "dungeons": {
+            "barrow": {
+              "at": "0203",
+              "chated": false
+            }
+          }
+        }
+      }
+    },
+    "role": "referee",
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_Vj4lmBSjpwtoTj-UZWUlog/adventures",
+      "body": {
+        "adventure_id": "builtin-barrow",
+        "key": "second-barrow",
+        "placement": {
+          "town": "alder",
+          "dungeons": {
+            "barrow": {
+              "at": "0203",
+              "chated": false
+            }
+          }
+        }
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "The placement has fields that osrlib doesn't define and would ignore. Correct or remove each one, and send the request again. The fields: dungeons.barrow.chated",
+        "code": "content_invalid",
+        "request_id": "req_Hl90kZECYfznRDFwgwFx6w",
+        "errors": [
+          {
+            "loc": [
+              "dungeons",
+              "barrow",
+              "chated"
+            ],
+            "msg": "osrlib's SitePlacement has no field with this name.",
+            "type": "extra_forbidden"
+          }
+        ],
+        "error_count": 1
+      }
+    }
+  },
+  {
+    "name": "add_adventure_under_a_malformed_key",
+    "operation": "add_campaign_adventure",
+    "summary": "Send a key that isn't in lowercase",
+    "request": {
+      "method": "POST",
+      "path": "/v1/campaigns/{create_campaign.id}/adventures",
+      "body": {
+        "adventure_id": "builtin-barrow",
+        "key": "The Barrow"
+      }
+    },
+    "role": "referee",
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/adventures",
+      "body": {
+        "adventure_id": "builtin-barrow",
+        "key": "The Barrow"
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "The request failed validation. See `errors` for each field.",
+        "code": "validation_error",
+        "request_id": "req_qvOIKf5aEFZg5fdh-lzs2g",
+        "errors": [
+          {
+            "loc": [
+              "body",
+              "key"
+            ],
+            "msg": "String should match pattern '^[a-z0-9][a-z0-9_-]{0,39}$'",
+            "type": "string_pattern_mismatch"
+          }
+        ],
+        "error_count": 1
+      }
+    }
+  },
+  {
+    "name": "player_publishes_adventure",
+    "operation": "update_campaign_adventure",
+    "summary": "A player publishes an adventure",
+    "request": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/{create_campaign.id}/adventures/barrow",
+      "body": {
+        "published": true
+      }
+    },
+    "recorded": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/adventures/barrow",
+      "body": {
+        "published": true
+      },
+      "status": 403,
+      "response": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "This request needs an API key with the referee role.",
+        "code": "referee_required",
+        "request_id": "req_K9SIuVAAuR_gH_LVwvlhmA"
+      }
+    }
+  },
+  {
+    "name": "place_adventure_in_a_campaign_without_a_map",
+    "operation": "update_campaign_adventure",
+    "summary": "Place an adventure in a campaign without a map",
+    "request": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/{create_campaign.id}/adventures/barrow",
+      "body": {
+        "placement": {
+          "town": "alder",
+          "dungeons": {
+            "barrow": {
+              "at": "0203"
+            }
+          }
+        }
+      }
+    },
+    "role": "referee",
+    "recorded": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/adventures/barrow",
+      "body": {
+        "placement": {
+          "town": "alder",
+          "dungeons": {
+            "barrow": {
+              "at": "0203"
+            }
+          }
+        }
+      },
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "The campaign has no map. To use a placement or an adventure's map, create a campaign with a setting.",
+        "code": "campaign_conflict",
+        "request_id": "req_VQ1JBVcOLM7a3DLh0oLPHQ",
+        "reason": "no_map"
+      }
+    }
+  },
+  {
+    "name": "stale_campaign_adventure_revision",
+    "operation": "update_campaign_adventure",
+    "summary": "Change an adventure of a campaign that somebody else changed first",
+    "request": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/{create_campaign_on_a_map.id}/adventures/barrow",
+      "body": {
+        "published": false,
+        "expected_revision": 2
+      }
+    },
+    "role": "referee",
+    "recorded": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/cmp_Vj4lmBSjpwtoTj-UZWUlog/adventures/barrow",
+      "body": {
+        "published": false,
+        "expected_revision": 2
+      },
+      "status": 409,
+      "response": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "detail": "The campaign is at revision 4, not 2. Read the campaign and decide whether to send the change again.",
+        "code": "revision_conflict",
+        "request_id": "req_9mmwnExP65biVoYdoIKEKQ",
+        "revision": 4
+      }
+    }
+  },
+  {
+    "name": "place_adventure_off_the_map",
+    "operation": "update_campaign_adventure",
+    "summary": "Place an adventure off the map",
+    "request": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/{create_campaign_on_a_map.id}/adventures/barrow",
+      "body": {
+        "placement": {
+          "town": "alder",
+          "dungeons": {
+            "barrow": {
+              "at": "0909"
+            }
+          }
+        }
+      }
+    },
+    "role": "referee",
+    "recorded": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/cmp_Vj4lmBSjpwtoTj-UZWUlog/adventures/barrow",
+      "body": {
+        "placement": {
+          "town": "alder",
+          "dungeons": {
+            "barrow": {
+              "at": "0909"
+            }
+          }
+        }
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "placement validation failed:\nsite of dungeon 'barrow': off the map: 0909",
+        "code": "content_invalid",
+        "request_id": "req_K7wUyqZK42JY2PkNiynecg"
+      }
+    }
+  },
+  {
+    "name": "update_missing_campaign_adventure",
+    "operation": "update_campaign_adventure",
+    "summary": "Publish an adventure that the campaign doesn't have",
+    "request": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/{create_campaign.id}/adventures/tomb",
+      "body": {
+        "published": true
+      }
+    },
+    "role": "referee",
+    "recorded": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/adventures/tomb",
+      "body": {
+        "published": true
+      },
+      "status": 404,
+      "response": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "No adventure in the campaign has the id 'tomb'.",
+        "code": "not_found",
+        "request_id": "req_TBwG9QuTiU-2b2RFFzZdUw",
+        "resource": "adventure",
+        "id": "tomb"
+      }
+    }
+  },
+  {
+    "name": "player_campaign_referee_view",
+    "operation": "get_campaign_referee_view",
+    "summary": "A player reads the referee's view of a campaign",
+    "request": {
+      "method": "GET",
+      "path": "/v1/campaigns/{create_campaign.id}/referee-view"
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/referee-view",
+      "status": 403,
+      "response": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "This request needs an API key with the referee role.",
+        "code": "referee_required",
+        "request_id": "req_owe6QwXb-KkE8ehhPqN3FQ"
+      }
+    }
+  },
+  {
+    "name": "delete_campaign",
+    "operation": "delete_campaign",
+    "summary": "Delete a campaign",
+    "request": {
+      "method": "DELETE",
+      "path": "/v1/campaigns/{create_campaign.id}"
+    },
+    "recorded": {
+      "method": "DELETE",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w",
+      "status": 204,
+      "response": null
+    }
+  },
+  {
+    "name": "deleted_campaign",
+    "operation": "get_campaign",
+    "summary": "Get a deleted campaign",
+    "request": {
+      "method": "GET",
+      "path": "/v1/campaigns/{create_campaign.id}"
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w",
+      "status": 404,
+      "response": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "No campaign has the id 'cmp_V8_orR1AISBCQU81Cv56_w'.",
+        "code": "not_found",
+        "request_id": "req_PcfdQtoo9T9goNT8C17b5g",
+        "resource": "campaign",
+        "id": "cmp_V8_orR1AISBCQU81Cv56_w"
+      }
+    }
+  },
+  {
+    "name": "rename_deleted_campaign",
+    "operation": "update_campaign",
+    "summary": "Rename a deleted campaign",
+    "request": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/{create_campaign.id}",
+      "body": {
+        "name": "The Salt Road"
+      }
+    },
+    "recorded": {
+      "method": "PATCH",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w",
+      "body": {
+        "name": "The Salt Road"
+      },
+      "status": 404,
+      "response": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "No campaign has the id 'cmp_V8_orR1AISBCQU81Cv56_w'.",
+        "code": "not_found",
+        "request_id": "req_8YW8si7UYbKACxexnRZzpg",
+        "resource": "campaign",
+        "id": "cmp_V8_orR1AISBCQU81Cv56_w"
+      }
+    }
+  },
+  {
+    "name": "delete_deleted_campaign",
+    "operation": "delete_campaign",
+    "summary": "Delete a campaign a second time",
+    "request": {
+      "method": "DELETE",
+      "path": "/v1/campaigns/{create_campaign.id}"
+    },
+    "recorded": {
+      "method": "DELETE",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w",
+      "status": 404,
+      "response": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "No campaign has the id 'cmp_V8_orR1AISBCQU81Cv56_w'.",
+        "code": "not_found",
+        "request_id": "req_vzAppOaubtARHHLWS_3AMw",
+        "resource": "campaign",
+        "id": "cmp_V8_orR1AISBCQU81Cv56_w"
+      }
+    }
+  },
+  {
+    "name": "view_of_deleted_campaign",
+    "operation": "get_campaign_view",
+    "summary": "Get the players' view of a deleted campaign",
+    "request": {
+      "method": "GET",
+      "path": "/v1/campaigns/{create_campaign.id}/view"
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/view",
+      "status": 404,
+      "response": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "No campaign has the id 'cmp_V8_orR1AISBCQU81Cv56_w'.",
+        "code": "not_found",
+        "request_id": "req_y9RakMaXVWckiay_ExPU5Q",
+        "resource": "campaign",
+        "id": "cmp_V8_orR1AISBCQU81Cv56_w"
+      }
+    }
+  },
+  {
+    "name": "referee_view_of_deleted_campaign",
+    "operation": "get_campaign_referee_view",
+    "summary": "Get the referee's view of a deleted campaign",
+    "request": {
+      "method": "GET",
+      "path": "/v1/campaigns/{create_campaign.id}/referee-view"
+    },
+    "role": "referee",
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/referee-view",
+      "status": 404,
+      "response": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "No campaign has the id 'cmp_V8_orR1AISBCQU81Cv56_w'.",
+        "code": "not_found",
+        "request_id": "req_n6RlsmKQc4uPvuo5bx6hYw",
+        "resource": "campaign",
+        "id": "cmp_V8_orR1AISBCQU81Cv56_w"
+      }
+    }
+  },
+  {
+    "name": "adventures_of_deleted_campaign",
+    "operation": "list_campaign_adventures",
+    "summary": "List the adventures of a deleted campaign",
+    "request": {
+      "method": "GET",
+      "path": "/v1/campaigns/{create_campaign.id}/adventures"
+    },
+    "recorded": {
+      "method": "GET",
+      "path": "/v1/campaigns/cmp_V8_orR1AISBCQU81Cv56_w/adventures",
+      "status": 404,
+      "response": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "No campaign has the id 'cmp_V8_orR1AISBCQU81Cv56_w'.",
+        "code": "not_found",
+        "request_id": "req_ddqFUhHu_mZtO6U9KEaBhQ",
+        "resource": "campaign",
+        "id": "cmp_V8_orR1AISBCQU81Cv56_w"
+      }
+    }
   }
 ]
