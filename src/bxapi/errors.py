@@ -78,6 +78,7 @@ __all__ = [
     "invalid",
     "is_reported_error",
     "not_found",
+    "player_rejections",
     "problem_response",
     "problem_responses",
     "replay_busy",
@@ -87,6 +88,7 @@ __all__ = [
     "session_in_campaign",
     "shorten",
     "storage_full",
+    "stored_content_error",
     "unsupported_media_type",
     "validation_error",
 ]
@@ -709,12 +711,55 @@ def content_invalid(error: ContentValidationError) -> ApiError:
         assert content_invalid(refused).problem().error_count == 1
         ```
     """
-    extras: dict[str, Any] = {}
+    return _content_error(error, "content_invalid")
+
+
+def _content_error(error: ContentValidationError, code: str) -> ApiError:
     if isinstance(error, PayloadValidationError):
-        extras = {"errors": error.errors, "error_count": error.error_count}
-    elif isinstance(error, StartRefused):
-        extras = {"rejections": list(error.rejections)}
-    return ApiError(422, "content_invalid", str(error), **extras)
+        return invalid(code, str(error), errors=error.errors, error_count=error.error_count)
+    if isinstance(error, StartRefused):
+        return invalid(code, str(error), rejections=list(error.rejections))
+    return invalid(code, str(error))
+
+
+def player_rejections(rejections: Sequence[Rejection]) -> list[Rejection]:
+    """Return osrlib's reasons in order without exposing a reserved id from stored content.
+
+    Args:
+        rejections: The reasons osrlib gave for refusing a start, hand-off, or run.
+
+    Returns:
+        The same reasons with only `params.id` of `session.hand_off.reserved_id` omitted.
+        The original reasons stay intact for the referee.
+    """
+    visible = []
+    for rejection in rejections:
+        if rejection.code == "session.hand_off.reserved_id":
+            params = {key: value for key, value in rejection.params.items() if key != "id"}
+            rejection = rejection.model_copy(update={"params": params})
+        visible.append(rejection)
+    return visible
+
+
+def stored_content_error(error: ContentValidationError, *, referee: bool, code: str = "content_invalid") -> ApiError:
+    """Log osrlib's full message and build a 422 for invalid stored content.
+
+    Args:
+        error: The failure while reading or checking a stored adventure, map, or campaign.
+        referee: Whether the caller may see the message, field errors, and all rejection parameters.
+        code: The problem code, such as `party_invalid` for a party osrlib refuses.
+
+    Returns:
+        An [`ApiError`][bxapi.errors.ApiError]. Players get a fixed message and any reasons
+        from [`player_rejections`][bxapi.errors.player_rejections].
+    """
+    _log.warning("osrlib refused stored content (%s): %s", code, error)
+    if referee:
+        return _content_error(error, code)
+    detail = "The server can't use the stored content. Ask the referee to check it."
+    if isinstance(error, StartRefused):
+        return invalid(code, detail, rejections=player_rejections(error.rejections))
+    return invalid(code, detail)
 
 
 def internal_error() -> ApiError:
