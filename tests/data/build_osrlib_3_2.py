@@ -6,8 +6,9 @@ Run this script from a checkout of bxapi 0.26.0 with its locked dependencies ins
 uv run --no-sync python /path/to/this/repository/tests/data/build_osrlib_3_2.py
 ```
 
-The server writes every row through its HTTP API. The two hex saves bracket an abstract round that
-osrlib 4 plays on a grid. The campaign party leaves the hall adventure on the road and closes its run.
+The server writes every row through its HTTP API. Two hex saves bracket an abstract round that
+osrlib 4 plays on a grid. A third starts with the orc still 420 feet away. The campaign party
+leaves the hall adventure on the road and closes its run.
 """
 
 import contextlib
@@ -104,6 +105,11 @@ def _build(client: TestClient) -> dict[str, str]:
     save(road, "hex_opening")
     assert play(road, "resolve_battle_round", declarations=[{"character_id": HILD, "action": "hold"}]) == "battle"
     save(road, "hex")
+
+    distant = start("distant", ruleset=rules, setting_id=ids["vale"], placement=PLACEMENT)
+    play(distant, "set_out")
+    assert play(distant, "spawn_monsters", distance_feet=420, **ATTACKERS) == "battle"
+    save(distant, "distant")
 
     dungeon = start("dungeon", ruleset=rules)
     play(dungeon, "enter_dungeon", dungeon_id="hall")

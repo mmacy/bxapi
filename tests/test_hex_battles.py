@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from osrlib.core.effects import Condition, EffectDefinition
+from osrlib.core.events import Visibility
 from osrlib.core.ruleset import EncumbranceMode, Ruleset
 from osrlib.crawl import tactical
 from osrlib.crawl.battle import preview_battle_round
@@ -14,7 +15,7 @@ from osrlib.persistence import save_game
 from tests.support.adventures import MARSH
 from tests.support.combat import battle_round, equip, goblins, grant
 from tests.support.scenario import Scenario, event_codes
-from tests.support.sessions import ENGAGE, Oracle, ok, problem, save
+from tests.support.sessions import ENGAGE, Oracle, ok, problem, save, split_handles
 from tests.support.tactical import (
     DECLARE,
     area_preview,
@@ -73,6 +74,8 @@ def test_closing_opens_the_field_and_changes_the_numbers_and_previews(player: Te
     view = outcome["view"]
     assert view["encounter"]["in_battle"] and view["encounter"]["groups"][0]["distance_feet"] == 120
     assert (view["party"][0]["encounter_rate_feet"], _bow_range(view)) == (40, 150)
+    referee_view = ok(referee.get(session_url(play, "/referee-view")))
+    assert split_handles(referee_view) == split_handles(play.oracle.view(Visibility.REFEREE))
     grid = view["encounter"]["tactical"]
     assert (grid["round"], grid["round_open"]) == (2, False)
     assert (grid["width"], grid["height"], grid["origin"], grid["seen"]) == (37, 25, [0, 0], None)

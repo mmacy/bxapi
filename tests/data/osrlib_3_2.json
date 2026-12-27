@@ -1,135 +1,149 @@
 {
   "ids": {
-    "fighter": "chr_mx0vGbzInW0weep7v-Dwkg",
-    "cleric": "chr_t4HYB7eMa8MW8Zmu3fLxug",
-    "hall": "adv_gpD32x0GquHfHnAoDpwYuw",
-    "vale": "set_wmhzUbrmV9RR_jvbO2pkhg",
-    "purchase": "ses_q-JZe9rLxN61w-JssQFbRw",
-    "purchase_save": "sav_5eKjE01EZZeLp-nHbFfo6w",
-    "fallen": "ses_s69WKzlteRQ6AsANUDBlPw",
-    "fallen_save": "sav_EBx4j5xjDuf7BMeYScod3w",
-    "cache": "ses_yP3kQkbX_nAMIb_SRU_kjg",
-    "cache_save": "sav_uVn_Z-2m_k2rX5wI60zXDQ",
-    "hex": "ses_2uVZ5uGmU3ziXyF8QuDKNw",
-    "hex_opening_save": "sav_GkeWCF2Bt5eZl65QF-uw4A",
-    "hex_save": "sav_7x1XEYFmaYQNUoYw6wdGLg",
-    "dungeon": "ses_QJCu_U9LWbk8AlgjRrLFKA",
-    "dungeon_save": "sav_5rDH65JREvTY1JN-NyBVjg",
-    "campaign": "cmp_pEPPdDnMgWcBmssHxEoYxg",
-    "visit": "ses_GePWPe4O6EKGJEqvc-7LSw"
+    "fighter": "chr_-0Y-MjZc8ryGD-1mVZOO_g",
+    "cleric": "chr_plQLxSkFD-A_skJMgHmzHw",
+    "hall": "adv_g8T3PkZ5Ly9_fK0xp7zY8Q",
+    "vale": "set_r8s0odyugcp094jZcn5Rcg",
+    "purchase": "ses_OUHcyIQw9K1lQB9Rr6FR2w",
+    "purchase_save": "sav_TJ9wbOrh1R8necfen06Xfw",
+    "fallen": "ses_6CPRwwsoSoI7KQ42sLXy1w",
+    "fallen_save": "sav_pcfGOqciUlhf94-V891i_Q",
+    "cache": "ses_tLd8tB_ruw8HbbX8qK5kKA",
+    "cache_save": "sav_USXpUtAjE8LuKcSrjYh21w",
+    "hex": "ses_4VpQRA61Zdoz0LraithtbA",
+    "hex_opening_save": "sav_eHP7HEAkE7qJiys_dD_Zgw",
+    "hex_save": "sav_KpjiB8MUYlpHweHHRVUpmQ",
+    "distant": "ses_lPPL2a4hACE6OfQwpYGvuA",
+    "distant_save": "sav_VTtAzKkSQJ9WeqAyB5XFAw",
+    "dungeon": "ses_NyLVc2SDUTIjM6uvu_fyDQ",
+    "dungeon_save": "sav_zZ_9A0QLg0Iyan4dzIB1Eg",
+    "campaign": "cmp_Y3NxHZneEqwmcBlw-RP46g",
+    "visit": "ses_ztxMNotBu78x3WBUqk1CCA"
   },
   "rows": {
     "characters": [
       {
-        "id": "chr_mx0vGbzInW0weep7v-Dwkg",
+        "id": "chr_-0Y-MjZc8ryGD-1mVZOO_g",
         "client": "game",
-        "created_at": "2026-12-27T21:01:49Z",
+        "created_at": "2026-12-27T21:53:20Z",
         "schema_version": 6
       },
       {
-        "id": "chr_t4HYB7eMa8MW8Zmu3fLxug",
+        "id": "chr_plQLxSkFD-A_skJMgHmzHw",
         "client": "game",
-        "created_at": "2026-12-27T21:01:49Z",
+        "created_at": "2026-12-27T21:53:20Z",
         "schema_version": 6
       }
     ],
     "adventures": [
       {
-        "id": "adv_gpD32x0GquHfHnAoDpwYuw",
+        "id": "adv_g8T3PkZ5Ly9_fK0xp7zY8Q",
         "client": "game",
-        "created_at": "2026-12-27T21:01:49Z",
+        "created_at": "2026-12-27T21:53:20Z",
         "schema_version": 6
       }
     ],
     "settings": [
       {
-        "id": "set_wmhzUbrmV9RR_jvbO2pkhg",
+        "id": "set_r8s0odyugcp094jZcn5Rcg",
         "client": "game",
-        "created_at": "2026-12-27T21:01:49Z",
+        "created_at": "2026-12-27T21:53:20Z",
         "schema_version": 6
       }
     ],
     "campaigns": [
       {
-        "id": "cmp_pEPPdDnMgWcBmssHxEoYxg",
+        "id": "cmp_Y3NxHZneEqwmcBlw-RP46g",
         "client": "game",
-        "created_at": "2026-12-27T21:01:49Z",
+        "created_at": "2026-12-27T21:53:20Z",
         "schema_version": 6
       }
     ],
     "sessions": [
       {
-        "id": "ses_q-JZe9rLxN61w-JssQFbRw",
+        "id": "ses_OUHcyIQw9K1lQB9Rr6FR2w",
         "client": "game",
-        "created_at": "2026-12-27T21:01:49Z",
+        "created_at": "2026-12-27T21:53:20Z",
         "schema_version": 6
       },
       {
-        "id": "ses_s69WKzlteRQ6AsANUDBlPw",
+        "id": "ses_6CPRwwsoSoI7KQ42sLXy1w",
         "client": "game",
-        "created_at": "2026-12-27T21:01:49Z",
+        "created_at": "2026-12-27T21:53:20Z",
         "schema_version": 6
       },
       {
-        "id": "ses_yP3kQkbX_nAMIb_SRU_kjg",
+        "id": "ses_tLd8tB_ruw8HbbX8qK5kKA",
         "client": "game",
-        "created_at": "2026-12-27T21:01:49Z",
+        "created_at": "2026-12-27T21:53:20Z",
         "schema_version": 6
       },
       {
-        "id": "ses_2uVZ5uGmU3ziXyF8QuDKNw",
+        "id": "ses_4VpQRA61Zdoz0LraithtbA",
         "client": "game",
-        "created_at": "2026-12-27T21:01:49Z",
+        "created_at": "2026-12-27T21:53:20Z",
         "schema_version": 6
       },
       {
-        "id": "ses_QJCu_U9LWbk8AlgjRrLFKA",
+        "id": "ses_lPPL2a4hACE6OfQwpYGvuA",
         "client": "game",
-        "created_at": "2026-12-27T21:01:49Z",
+        "created_at": "2026-12-27T21:53:20Z",
         "schema_version": 6
       },
       {
-        "id": "ses_GePWPe4O6EKGJEqvc-7LSw",
+        "id": "ses_NyLVc2SDUTIjM6uvu_fyDQ",
         "client": "game",
-        "created_at": "2026-12-27T21:01:49Z",
+        "created_at": "2026-12-27T21:53:20Z",
+        "schema_version": 6
+      },
+      {
+        "id": "ses_ztxMNotBu78x3WBUqk1CCA",
+        "client": "game",
+        "created_at": "2026-12-27T21:53:20Z",
         "schema_version": 6
       }
     ],
     "saves": [
       {
-        "id": "sav_5eKjE01EZZeLp-nHbFfo6w",
+        "id": "sav_TJ9wbOrh1R8necfen06Xfw",
         "client": "game",
-        "created_at": "2026-12-27T21:01:49Z",
+        "created_at": "2026-12-27T21:53:20Z",
         "schema_version": 6
       },
       {
-        "id": "sav_EBx4j5xjDuf7BMeYScod3w",
+        "id": "sav_pcfGOqciUlhf94-V891i_Q",
         "client": "game",
-        "created_at": "2026-12-27T21:01:49Z",
+        "created_at": "2026-12-27T21:53:20Z",
         "schema_version": 6
       },
       {
-        "id": "sav_uVn_Z-2m_k2rX5wI60zXDQ",
+        "id": "sav_USXpUtAjE8LuKcSrjYh21w",
         "client": "game",
-        "created_at": "2026-12-27T21:01:49Z",
+        "created_at": "2026-12-27T21:53:20Z",
         "schema_version": 6
       },
       {
-        "id": "sav_GkeWCF2Bt5eZl65QF-uw4A",
+        "id": "sav_eHP7HEAkE7qJiys_dD_Zgw",
         "client": "game",
-        "created_at": "2026-12-27T21:01:49Z",
+        "created_at": "2026-12-27T21:53:20Z",
         "schema_version": 6
       },
       {
-        "id": "sav_7x1XEYFmaYQNUoYw6wdGLg",
+        "id": "sav_KpjiB8MUYlpHweHHRVUpmQ",
         "client": "game",
-        "created_at": "2026-12-27T21:01:49Z",
+        "created_at": "2026-12-27T21:53:20Z",
         "schema_version": 6
       },
       {
-        "id": "sav_5rDH65JREvTY1JN-NyBVjg",
+        "id": "sav_VTtAzKkSQJ9WeqAyB5XFAw",
         "client": "game",
-        "created_at": "2026-12-27T21:01:49Z",
+        "created_at": "2026-12-27T21:53:20Z",
+        "schema_version": 6
+      },
+      {
+        "id": "sav_zZ_9A0QLg0Iyan4dzIB1Eg",
+        "client": "game",
+        "created_at": "2026-12-27T21:53:20Z",
         "schema_version": 6
       }
     ]
