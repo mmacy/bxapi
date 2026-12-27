@@ -1,5 +1,6 @@
 """Opening, closing, and abandoning a campaign's runs, and attaching a session to one, through the API."""
 
+import itertools
 import json
 import threading
 from collections.abc import Callable, Iterator
@@ -24,6 +25,7 @@ from osrlib.crawl.session import GameSession
 from osrlib.crawl.triggers import TimeElapsedPattern
 from osrlib.errors import ContentValidationError
 from osrlib.persistence import save_campaign
+from osrlib.versioning import SCHEMA_VERSION
 
 from bxapi.campaign_models import CampaignInfo
 from bxapi.idempotency import IDEMPOTENCY_KEY_HEADER, REPLAYED_HEADER
@@ -501,7 +503,12 @@ def test_a_run_moved_from_another_server_goes_on_once_its_session_is_attached(
     assert [item["id"] for item in listed] == [session_id]
 
     # A new save has the link, and the imported one never gets it.
-    assert save(player, session_id)["campaign"] == {"id": imported.id, "run": 1}
+    linked = save(player, session_id)
+    assert linked["campaign"] == {"id": imported.id, "run": 1}
+    found = ok(player.get("/v1/saves", params={"campaign_id": imported.id, "campaign_run": 1}))["items"]
+    assert [item["id"] for item in found] == [linked["id"]]
+    from_linked = ok(player.get(f"/v1/sessions/{restored(player, linked['id'])}"))
+    assert from_linked["campaign"] == {"id": imported.id, "run": 1}
     assert ok(player.get(f"/v1/saves/{save_id}"))["campaign"] is None
     again = restored(referee, save_id)
     assert ok(player.get(f"/v1/sessions/{again}"))["campaign"] is None
@@ -596,7 +603,7 @@ def test_another_clients_campaign_and_session_do_not_exist(
     assert stored(player, campaign.id) == before
 
 
-def test_a_malformed_request_changes_nothing(player: TestClient, campaign: CampaignInfo) -> None:
+def test_a_malformed_request_changes_nothing(player: TestClient, referee: TestClient, campaign: CampaignInfo) -> None:
     before = stored(player, campaign.id)
     for body in (
         {},
@@ -607,6 +614,13 @@ def test_a_malformed_request_changes_nothing(player: TestClient, campaign: Campa
         {"key": "barrow", "adventure_id": BARROW_ID},
     ):
         problem(player.post(runs_of(campaign.id), json=body), 422, "validation_error")
+    # Revision 1 is the campaign's, so a value read as 1 would open the run.
+    for field, value in itertools.product(("expected_revision", "seed"), (True, "1", 1.5)):
+        refused_type = problem(
+            referee.post(runs_of(campaign.id), json={"key": "barrow", field: value}), 422, "validation_error"
+        )
+        assert [error["loc"] for error in refused_type["errors"]] == [["body", field]], value
+    assert stored(player, campaign.id) == before
     problem(close(player, campaign.id, 0, "ses_x"), 422, "validation_error")
     problem(player.post(f"{runs_of(campaign.id)}/1/close", json={}), 422, "validation_error")
     # A client that sends a session means to close the run, so the server doesn't throw the game away.
@@ -744,6 +758,13 @@ def test_a_stored_campaign_or_session_that_osrlib_cannot_load_is_reported(
     ):
         problem(response, 500, "campaign_unreadable")
         assert "crypt" not in response.text
+
+    # A document from a server with a newer osrlib is the server's to report, and not the client's to change.
+    broken["document"] = row.document | {"schema_version": SCHEMA_VERSION + 1}
+    database(referee).update_campaign(
+        "game", campaign.id, expected_revision=row.revision + 1, needs_room=False, **broken
+    )
+    problem(open_run(player, campaign.id), 500, "campaign_unreadable")
 
 
 # Repeats, races, and stopping halfway
@@ -959,6 +980,23 @@ def test_a_refused_close_runs_again_with_its_key(player: TestClient, campaign: C
     assert ok(close(player, campaign.id, 1, session_id, headers=key))["open_run"] is None
 
 
+def test_a_key_repeats_the_first_response_and_no_key_reads_the_campaign_again(
+    player: TestClient, campaign: CampaignInfo
+) -> None:
+    session_id = opened(player, campaign.id, "barrow", LEAVE)
+    key = idempotency_key("the-close")
+    closed = ok(close(player, campaign.id, 1, session_id, headers=key))
+    opened(player, campaign.id)
+    assert ok(close(player, campaign.id, 1, session_id, headers=key)) == closed
+    assert ok(close(player, campaign.id, 1, session_id)) == info_of(player, campaign.id) != closed
+
+    key = idempotency_key("the-abandon")
+    abandoned = ok(abandon(player, campaign.id, 2, headers=key))
+    opened(player, campaign.id)
+    assert ok(abandon(player, campaign.id, 2, headers=key)) == abandoned
+    assert ok(abandon(player, campaign.id, 2)) == info_of(player, campaign.id) != abandoned
+
+
 # The storage limit
 
 
@@ -978,11 +1016,30 @@ def test_a_client_at_its_limit_finishes_runs_and_opens_none(
     assert ok(player.get("/v1/sessions"))["total"] == 0
 
     session_id = opened(player, campaign.id, "barrow", LEAVE)
+    before = stored(player, campaign.id)
     problem(close(at_limit, campaign.id, 1, session_id, headers=idempotency_key("close")), 507, "storage_full")
-    assert ok(close(at_limit, campaign.id, 1, session_id))["open_run"] is None
+    assert stored(player, campaign.id) == before
+    closed = ok(close(at_limit, campaign.id, 1, session_id))
+    assert (closed["open_run"], closed["revision"]) == (None, before.revision + 1)
+
     opened(player, campaign.id)
+    before = stored(player, campaign.id)
     problem(abandon(at_limit, campaign.id, 2, headers=idempotency_key("abandon")), 507, "storage_full")
-    assert ok(abandon(at_limit, campaign.id, 2))["open_run"] is None
+    assert stored(player, campaign.id) == before
+    abandoned = ok(abandon(at_limit, campaign.id, 2))
+    assert (abandoned["open_run"], abandoned["revision"]) == (None, before.revision + 1)
+
+
+def test_an_open_counts_the_new_session_toward_the_limit(
+    player: TestClient, campaign: CampaignInfo, keyed_settings: Settings, make_client: Callable[..., TestClient]
+) -> None:
+    used = ok(player.get("/v1/meta"))["storage"]["used_bytes"]
+    almost_full = make_client(keyed_settings.model_copy(update={"max_client_bytes": used + 1}), PLAYER_KEY)
+    before = stored(player, campaign.id)
+    body = problem(open_run(almost_full, campaign.id), 507, "storage_full")
+    assert body["used_bytes"] == used < body["max_bytes"]
+    assert stored(player, campaign.id) == before
+    assert ok(player.get("/v1/sessions"))["total"] == 0
 
 
 def test_a_client_at_its_limit_attaches_a_session(

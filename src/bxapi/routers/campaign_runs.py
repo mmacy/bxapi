@@ -70,10 +70,10 @@ class OpenRunRequest(RequestModel):
     name: NameText | None = Field(default=None, min_length=1, max_length=NAME_MAX_LENGTH)
     """Optional display name for the run's session, 1 to 200 characters without control characters. Defaults to the
     adventure's name when omitted or `null`."""
-    seed: Seed | None = None
+    seed: Annotated[Seed, Field(strict=True)] | None = None
     """Referee only. Master random seed (0 to 2^53 - 1) for every roll in the run. Omit to let the server draw a random
     seed. Never returned outside a referee save document."""
-    expected_revision: int | None = Field(default=None, ge=0)
+    expected_revision: Annotated[int, Field(strict=True, ge=0)] | None = None
     """Campaign `revision` that you last read. If another request has changed the campaign since, the server opens
     nothing and returns 409 `revision_conflict`. Omit to open the run at any revision."""
 
@@ -85,8 +85,9 @@ class OpenedRun(ApiModel):
     """Number of the run in the campaign, starting at 1. Pass it as `run` in the paths that close and abandon the run,
     and as `campaign_run` to `GET /v1/sessions` and `GET /v1/saves`."""
     session: SessionInfo
-    """The new session, at revision 0. Send commands to its `id`. `mode` is `returning` when the party has played the
-    adventure before, `traveling` when the party is on the road on the campaign's map, and otherwise `town`."""
+    """The new session, at revision 0. Send commands to its `id`. `mode` is `returning` when the adventure has a
+    closed run, wherever the party is. Otherwise it's `traveling` when the party is on the road on the campaign's map,
+    and `town` when it isn't. An abandoned run doesn't count as closed."""
     campaign: CampaignInfo
     """The campaign with the run open. Until the run closes, the campaign still has the party as it was before the
     run."""
@@ -181,10 +182,11 @@ def open_campaign_run(
     long as the run is open. To find every session or save of the run, such as a session that you restored from a save,
     pass `campaign_id` and `campaign_run` to `GET /v1/sessions` or `GET /v1/saves`.
 
-    The server stores the session and the campaign together, or neither, and counts both toward your storage limit. If
-    you lose the response, read `open_run` in `GET /v1/campaigns/{campaign_id}`, or send the request again with the same
-    `Idempotency-Key`. The server forgets the key of a refused open, so after you fix the cause, you can send the same
-    request with the same key.
+    The server stores the session and the campaign together, or neither, and counts both toward your storage limit. The
+    check includes the new session's document, so you can get 507 `storage_full` while `storage.used_bytes` in
+    `GET /v1/meta` is still below `storage.max_bytes`. If you lose the response, read `open_run` in
+    `GET /v1/campaigns/{campaign_id}`, or send the request again with the same `Idempotency-Key`. The server forgets the
+    key of a refused open, so after you fix the cause, you can send the same request with the same key.
     """
     opened = _campaigns(request).open_run(
         principal,
@@ -200,7 +202,8 @@ def open_campaign_run(
 @router.post(
     "/{campaign_id}/runs/{run}/close",
     summary="Close a run",
-    response_description="The campaign with the party that came back, and no open run.",
+    response_description="The campaign with the party that came back, and no open run. When you repeat a close without "
+    "an `Idempotency-Key`, the campaign as it is now.",
     responses=problem_responses(
         {
             404: [_NOT_FOUND],
@@ -254,9 +257,16 @@ def close_campaign_run(
     saves, pass `campaign_id` and `campaign_run` to `GET /v1/sessions` and `GET /v1/saves`. If the session is gone,
     restore a save of the run and close with the new session. If you have no save, abandon the run.
 
+    **When the run came from another server:** An imported save has no link to the run, so `GET /v1/saves` with
+    `campaign_id` and `campaign_run` doesn't list it, and a session restored from it can't close the run until a referee
+    links it with `PUT /v1/campaigns/{campaign_id}/runs/{run}/session`. If `open_run.session_id` is `null`, look for an
+    imported save in `GET /v1/saves` without those filters before you give the run up. To avoid the search, make a save
+    of the attached session. That save has the link, and so does a session restored from it.
+
     **Repeating a close is safe.** If the session in the request already closed this run, the server changes nothing
-    and returns 200 with the campaign as it is now, even if you've deleted the session or opened another run since. So
-    after a lost response, send the request again.
+    and returns 200, even if you've deleted the session or opened another run since. After a lost response, send the
+    request again without an `Idempotency-Key` to get the campaign as it is now. With the key of the first request, you
+    get the first response again, which doesn't show a run that you opened since.
 
     **At the storage limit,** a close still works, and never gets 507 `storage_full` when you send it without an
     `Idempotency-Key`. With a key that the server hasn't seen, it gets 507 before it runs, because the server would have
@@ -269,7 +279,8 @@ def close_campaign_run(
     "/{campaign_id}/runs/{run}/abandon",
     dependencies=[Depends(refuse_body)],
     summary="Abandon a run",
-    response_description="The campaign with the party as it was before the run, and no open run.",
+    response_description="The campaign with the party as it was before the run, and no open run. When you repeat an "
+    "abandon without an `Idempotency-Key`, the campaign as it is now.",
     responses=problem_responses(
         {
             400: [
@@ -313,13 +324,20 @@ def abandon_campaign_run(
     `GET /v1/saves?campaign_id=&campaign_run=`, restore it, and close the run with the new session. The operation takes
     no body, and the server refuses a request that has one.
 
+    Before you abandon a run that came from another server, look for its imported save. `open_run.session_id` is `null`
+    for such a run, and the filters don't find the save, because an imported save has no link to the run. Find it in
+    `GET /v1/saves` without the filters, restore it, and have a referee attach the new session with
+    `PUT /v1/campaigns/{campaign_id}/runs/{run}/session`. Then that session can close the run. A save that you make of
+    an attached session has the link, so the filters find it.
+
     The run stays in the campaign's history with the outcome `abandoned`, and `last_run.session_id` is `null`. The
     adventure counts as opened, so a player can open it again even if a referee hasn't published it. The run's sessions
     and saves stay, and you can still play them, but none of them can close the run.
 
-    Repeating an abandon is safe. If the run is already abandoned, the server changes nothing and returns 200 with the
-    campaign as it is now, even if you've opened another run since. The path names the run, so a request that arrives
-    late never abandons a later run.
+    Repeating an abandon is safe. If the run is already abandoned, the server changes nothing and returns 200, even if
+    you've opened another run since. After a lost response, send the request again without an `Idempotency-Key` to get
+    the campaign as it is now. With the key of the first request, you get the first response again, which doesn't show a
+    run that you opened since. The path names the run, so a request that arrives late never abandons a later run.
 
     At the storage limit, an abandon still works, and never gets 507 `storage_full` when you send it without an
     `Idempotency-Key`. With a key that the server hasn't seen, it gets 507 before it runs, because the server would have
@@ -367,12 +385,15 @@ def attach_campaign_session(
     2. Here, send them to `POST /v1/campaigns/import` and `POST /v1/saves/import`.
     3. Restore the save with `POST /v1/saves/{save_id}/restore`.
     4. Attach the new session with this operation. `run` is `open_run.number` in the imported campaign.
-    5. Play on in the session, and close the run with it when the game has ended.
+    5. Save the attached session with `POST /v1/sessions/{session_id}/saves`. If you lose the session, this save is the
+       one that you can find and restore without a referee.
+    6. Play on in the session, and close the run with it when the game has ended.
 
     The server compares the game with the run, and links only a game that the run opened. The game can still be in play.
-    Afterward, the session's `campaign` is this run, and so is the `campaign` of each save that you make of the session.
-    The imported save itself stays without a link. If you have to recover from it again, restore it and attach the new
-    session too.
+    Afterward, the session's `campaign` is this run, and so is the `campaign` of each save that you make of the session
+    and of each session restored from such a save. `GET /v1/saves` with `campaign_id` and `campaign_run` lists those
+    saves. The imported save itself stays without a link, so the filters never list it. If you have to recover from it
+    again, find it by its `id`, restore it, and attach the new session too.
 
     Only the session's link changes. The game, the session's `revision`, and the campaign stay as they are.
     `open_run.session_id` stays `null` in an imported campaign, because it's the session that opened the run on this
