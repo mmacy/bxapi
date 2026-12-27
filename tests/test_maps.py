@@ -96,8 +96,11 @@ def test_a_stored_setting_that_osrlib_refuses_tells_only_a_referee_why(
     with caplog.at_level(logging.WARNING, logger="bxapi"):
         told = refused(lambda: find_setting(db, REFEREE, row.id), 422, "content_invalid")
         kept = refused(lambda: find_setting(db, PLAYER, row.id), 422, "content_invalid")
-    assert "0909" in told.detail and "0909" in caplog.text
-    assert "0909" not in kept.model_dump_json() and "alder" not in kept.model_dump_json()
+    assert "0909" in told.detail
+    assert len(caplog.messages) == 2
+    assert all(f"setting {row.id}" in line and "0909" in line for line in caplog.messages)
+    assert row.id not in told.model_dump_json()
+    assert all(secret not in kept.model_dump_json() for secret in (row.id, "Broken", "alder", "0909"))
 
 
 def test_a_setting_document_gets_every_check() -> None:

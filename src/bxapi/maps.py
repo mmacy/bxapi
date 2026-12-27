@@ -347,6 +347,7 @@ def find_setting(db: Database, principal: Principal, setting_id: str) -> Setting
     try:
         return parse_setting(document)
     except ContentValidationError as error:
+        error.add_note(f"setting {setting_id}")
         raise stored_content_error(error, referee=principal.is_referee) from error
 
 
