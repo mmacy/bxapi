@@ -197,6 +197,7 @@ def test_only_the_document_operations_read_a_large_body() -> None:
         "import_save",
         "create_session",
         "generate_stocked_level",
+        "roll_wandering_encounter",
     }
 
 
