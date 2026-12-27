@@ -10,7 +10,6 @@ from collections.abc import Callable, Iterable, Iterator
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from fastapi import APIRouter, Body, Path, Query, Request, Response
-from osrlib.core.character import party_from_document
 from osrlib.core.classes import ClassDefinition
 from osrlib.core.clock import GameClock
 from osrlib.core.events import Event, Visibility
@@ -30,12 +29,11 @@ from osrlib.crawl.commands import (
     TacticalAction,
 )
 from osrlib.crawl.events import AnyEvent, player_copy
-from osrlib.crawl.party import Party
 from osrlib.crawl.session import GameSession
 from osrlib.crawl.tactical import TacticalAreaPreview, TacticalDeclarationPreview, TacticalTurnPreview
 from osrlib.crawl.views import PlayerView, RefereeView, build_player_view, build_referee_view
 from osrlib.messages import format_message
-from pydantic import Field, ValidationError, field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
 from bxapi.adventures import find_adventure
@@ -57,8 +55,9 @@ from bxapi.json_body import accepts_document
 from bxapi.licensing import LINKS_LICENSE
 from bxapi.models import ApiModel, NameText, RequestModel, left_out_when_none
 from bxapi.pagination import Page, PageQuery
+from bxapi.parties import party_from_request
 from bxapi.seeds import Seed, referee_seed
-from bxapi.session_manager import MAX_PARTY_SIZE, SessionManager, party_too_large
+from bxapi.session_manager import MAX_PARTY_SIZE, SessionManager
 
 __all__ = [
     "MAX_PREVIEW_CANDIDATES",
@@ -565,25 +564,6 @@ def _message(event: _LoggedEvent) -> str:
     return format_message(event) if isinstance(event, Event) else str(event.get("code", ""))
 
 
-def _party(db: Database, principal: Principal, body: CreateSessionRequest) -> Party:
-    if body.party_document is not None:
-        # Count before osrlib parses the characters, so a huge document costs no more than the count.
-        listed = body.party_document.get("payload")
-        characters = listed.get("characters") if isinstance(listed, dict) else None
-        if isinstance(characters, list) and len(characters) > MAX_PARTY_SIZE:
-            raise party_too_large()
-        members = party_from_document(body.party_document)
-    else:
-        members = [find_character(db, principal.client, character_id) for character_id in body.character_ids or ()]
-    if len(members) > MAX_PARTY_SIZE:
-        raise party_too_large()
-    try:
-        return Party(members=members)
-    except ValidationError as error:
-        problems = "; ".join(entry["msg"] for entry in error.errors())
-        raise invalid("party_invalid", f"The characters can't form a party. {problems}") from error
-
-
 def _require_mode(game: GameSession, mode: SessionMode) -> None:
     """Raise the 409 `wrong_mode`, with the session's `mode` and the `required_mode`, unless the session is in `mode`.
 
@@ -753,7 +733,7 @@ def create_session(request: Request, principal: CurrentPrincipal, body: CreateSe
         )
     db = _db(request)
     adventure = find_adventure(db, principal, body.adventure_id)
-    party = _party(db, principal, body)
+    party = party_from_request(db, principal, character_ids=body.character_ids, party_document=body.party_document)
     row = _sessions(request).start(
         principal.client,
         name=body.name,
