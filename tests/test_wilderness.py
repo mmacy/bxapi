@@ -1,7 +1,7 @@
 """Compare stateless wilderness requests with osrlib on the same inputs and streams."""
 
 from collections.abc import Iterator
-from dataclasses import asdict
+from dataclasses import asdict, fields
 from typing import Any
 
 import pytest
@@ -57,6 +57,14 @@ def test_wilderness_rules_include_every_terrain(player: TestClient) -> None:
         "hex_parts": wilderness.HEX_PARTS,
         "terrains": {terrain.value: asdict(rule) for terrain, rule in wilderness.TERRAIN_RULES.items()},
     }
+
+
+def test_openapi_describes_every_wilderness_rules_field(client: TestClient) -> None:
+    schemas = client.get("/openapi.json").json()["components"]["schemas"]
+    assert set(schemas["TerrainRules"]["properties"]) == {field.name for field in fields(wilderness.TerrainRules)}
+    for name in ("TerrainRules", "WildernessRules", "MarchResponse", "EvasionChance"):
+        for field, definition in schemas[name]["properties"].items():
+            assert definition.get("description", "").strip(), f"{name}.{field}"
 
 
 def test_march_with_and_without_a_duration(player: TestClient) -> None:
