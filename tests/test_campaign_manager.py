@@ -1192,7 +1192,26 @@ def test_the_application_has_a_manager_that_the_test_helpers_use(player: TestCli
     assert support.campaigns_of(referee).info(support.principal_of(referee), campaign.id) == info
     # A party that returns to an adventure has to resume it before it can leave.
     assert support.visit(player, campaign.id).run_count == 2
-    assert support.a_campaign(player).run_count == 0
+
+
+def test_a_player_starts_a_campaign_with_stored_characters_through_the_helper(
+    player: TestClient, referee: TestClient
+) -> None:
+    campaign = support.a_campaign(player)
+    stored = ok(player.get("/v1/characters"))["items"]
+    assert {character["name"] for character in stored} == {"Ash", "Bree"}
+    ids = [character["id"] for character in stored if character["name"] == "Bree"]
+    alone = support.a_campaign(player, party=ids)
+    for info, names in ((campaign, ["Ash", "Bree"]), (alone, ["Bree"])):
+        document = support.campaigns_of(referee).document(REFEREE, info.id)
+        assert [member.name for member in load_campaign(document).party_state.party.members] == names
+    refused(lambda: support.a_campaign(player, party=["chr_none"]), 404, "not_found")
+
+    # A request sends any other party as a document, and only a referee may send one.
+    refused(lambda: support.a_campaign(player, party=a_party()), 403, "referee_required")
+    assert ok(player.get("/v1/characters"))["total"] == 2
+    assert support.campaigns_of(player).list_campaigns(PLAYER, FIRST_PAGE).total == 2
+    assert support.a_campaign(referee, party=a_party()).run_count == 0
 
 
 def test_the_helpers_store_a_custom_adventure_under_its_own_id(referee: TestClient) -> None:

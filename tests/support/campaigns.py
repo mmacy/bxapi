@@ -24,6 +24,7 @@ from bxapi.adventures import adventure_document
 from bxapi.auth import Principal, find_principal, require_referee
 from bxapi.campaign_manager import CampaignManager, OpenedCampaignRun
 from bxapi.campaign_models import AdventureKey, CampaignAdventureInfo, CampaignInfo, NewCampaignRequest
+from bxapi.db import CharacterFields, Database
 from bxapi.maps import SentPlacement
 from bxapi.parties import party_from_request
 from bxapi.seeds import referee_seed
@@ -70,27 +71,48 @@ def played_party(*commands: Command, adventure: Adventure = BARROW, ruleset: Rul
     return game.hand_off().party_state
 
 
+def _stored_characters(db: Database, client: str) -> list[str]:
+    rows = db.insert_characters(
+        client,
+        [
+            CharacterFields(
+                name=character.name,
+                class_id=character.class_id,
+                level=character.level,
+                max_hp=character.max_hp,
+                document=character.to_document(),
+            )
+            for character in roll_characters()
+        ],
+    )
+    return [row.id for row in rows]
+
+
 def a_campaign(
     client: TestClient,
     *,
-    party: Party | PartyState | None = None,
+    party: list[str] | Party | PartyState | None = None,
     setting: Setting | None = None,
     ruleset: Ruleset | None = None,
     name: str = "The Salt Road",
 ) -> CampaignInfo:
-    """Create a campaign with no adventures, with Ash and Bree unless you pass another party.
+    """Create a campaign with no adventures, from stored characters unless you pass a party.
 
-    Only a referee may pass a `PartyState` or a `setting`.
+    Without a `party`, the function stores Ash and Bree for the client first. A list has the ids of characters that are
+    stored already. Only a referee may pass a `Party` or a `PartyState`, which a request sends as a document, or a
+    `setting`.
     """
     principal = principal_of(client)
     request = NewCampaignRequest(name=name)
-    if setting is not None or isinstance(party, PartyState):
+    if setting is not None or isinstance(party, Party | PartyState):
         require_referee(principal)
-    if not isinstance(party, PartyState):
-        members = roll_characters() if party is None else party.members
-        party = party_from_request(
-            database(client), principal, character_ids=None, party_document=party_to_document(members)
-        )
+    db = database(client)
+    if party is None:
+        party = _stored_characters(db, principal.client)
+    if isinstance(party, list):
+        party = party_from_request(db, principal, character_ids=party, party_document=None)
+    elif isinstance(party, Party):
+        party = party_from_request(db, principal, character_ids=None, party_document=party_to_document(party.members))
     return campaigns_of(client).create(principal, name=request.name, party=party, ruleset=ruleset, setting=setting)
 
 
