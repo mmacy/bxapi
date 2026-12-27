@@ -893,7 +893,14 @@ Create the campaign before you play an adventure you want to return to. Promotio
 
 The server leaves the session intact. If the session still belongs to a campaign you have or you already promoted it, you get 409 `session_in_campaign`. Use the returned `campaign_id`. You can promote a restored copy of a standalone session separately, and you can promote the original again after you delete its campaign.
 
-The server returns 409 `hand_off_refused` with osrlib's `rejections` if the session is still in play, the party left on the road, or the party fell. End a game still in play. If the party left on the road, restore an earlier save and enter a town before leaving. If the party fell, send `carry_on` with characters who can take over.
+If you supply a `ruleset`, use JSON booleans for flags and an integer for `retainer_xp_pct`. A wrong type gets 422 `validation_error`. If the stored setting or adventure you choose uses a newer schema version than `GET /v1/meta` reports, promotion gets 409 `version_unsupported`. Choose a map the server supports or ask the operator to upgrade the server.
+
+If osrlib refuses to transfer the party, the server returns 409 `hand_off_refused`. Check `rejections` to decide what to do.
+
+- For `session.hand_off.still_playing`, end the game in town.
+- For `session.hand_off.reserved_id`, the adventure in an older save uses a local id of the form `@<key>/<id>`. osrlib reserves those ids for content from other adventures. You can still play the save, but you can't promote that session or export its party, even after the game ends.
+- For `session.start.expedition_open`, the party left on the road. Restore an earlier save and enter a town before leaving.
+- For `session.start.party_fallen`, send `carry_on` with characters who can take over.
 
 A referee can export an ended session's party with `GET /v1/sessions/{session_id}/party-state` even if the session belongs to a campaign. The server loads the `party_state` document back with osrlib before it sends it. If the party has more than 5,000 inventory entries and valuables, including those of characters in town, the server returns 409 `hand_off_refused` with empty `rejections`. Each stack counts once. This limit doesn't apply to promotion. You can send the document as `party_state_document` to `POST /v1/campaigns`. You can export a party that left on the road or fell, but the server refuses to start a campaign with it.
 

@@ -1,15 +1,17 @@
 """Start a campaign from a session or a document, and export a party or a campaign."""
 
+import json
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Request
 from osrlib.core.ruleset import Ruleset
+from pydantic import field_validator
 
 from bxapi.auth import CurrentPrincipal, RefereePrincipal, require_referee
 from bxapi.campaign_manager import CampaignManager, party_state_document
 from bxapi.campaign_models import CAMPAIGN_NOT_FOUND, CampaignId, CampaignInfo, NewCampaignRequest
 from bxapi.db import JsonObject
-from bxapi.errors import INTERNAL_ERROR, VALIDATION_ERROR, ApiError, hand_off_refused, problem_responses
+from bxapi.errors import INTERNAL_ERROR, VALIDATION_ERROR, problem_responses
 from bxapi.idempotency import IdempotentRoute
 from bxapi.json_body import accepts_document, accepts_import
 from bxapi.licensing import LINKS_LICENSE
@@ -21,6 +23,12 @@ __all__ = ["PromoteSessionRequest", "router"]
 
 router = APIRouter(tags=["campaigns"], route_class=IdempotentRoute)
 
+_HAND_OFF_REFUSED = (
+    "`hand_off_refused`: Check `rejections`. For `session.hand_off.still_playing`, end the game in town. "
+    "`session.hand_off.reserved_id` means an older save's adventure uses a local id of the form `@<key>/<id>`, "
+    "which osrlib reserves for content from other adventures. You can still play the save, but you can't promote "
+    "that session or export its party."
+)
 _SESSION_BUSY = (
     "`session_busy`: Another request held the session lock for more than 5 seconds or another server process "
     "changed the session first. Retry the request."
@@ -36,7 +44,15 @@ class PromoteSessionRequest(NewCampaignRequest):
 
     ruleset: Ruleset | None = None
     """Optional rules for the campaign's runs. Only a referee may supply them. Omit or send `null` to use the
-    session's ruleset."""
+    session's ruleset. Use JSON booleans for flags and an integer for `retainer_xp_pct`."""
+
+    @field_validator("ruleset", mode="before")
+    @classmethod
+    def _strict_ruleset(cls, value: object) -> object:
+        # Strict JSON accepts the strings that name enum members. Strict Python requires enum instances.
+        if isinstance(value, dict):
+            return Ruleset.model_validate_json(json.dumps(value), strict=True)
+        return value
 
 
 @router.post(
@@ -55,11 +71,12 @@ class PromoteSessionRequest(NewCampaignRequest):
                 "`resource` in the response."
             ],
             409: [
-                "`hand_off_refused`: Check `rejections`. For `session.hand_off.still_playing`, end the game in town. "
-                "For `session.start.expedition_open`, restore an earlier save and enter a town before leaving. "
-                "For `session.start.party_fallen`, send `carry_on` if someone can take over.",
+                f"{_HAND_OFF_REFUSED} For `session.start.expedition_open`, restore an earlier save and enter a town "
+                "before leaving. For `session.start.party_fallen`, send `carry_on` if someone can take over.",
                 "`session_in_campaign`: The session belongs to a campaign or you already promoted it. "
                 "Use the campaign identified by `campaign_id`.",
+                "`version_unsupported`: The stored setting or adventure uses a newer schema version than "
+                "`GET /v1/meta` reports. Choose a map the server supports or ask the operator to upgrade the server.",
                 _SESSION_BUSY,
             ],
             422: [
@@ -95,16 +112,7 @@ def promote_session(
         request.app.state.db, principal, setting_id=body.setting_id, map_adventure_id=body.map_adventure_id
     )
     campaigns: CampaignManager = request.app.state.campaigns
-    try:
-        return campaigns.promote_session(principal, session_id, name=body.name, ruleset=body.ruleset, setting=setting)
-    except ApiError as error:
-        if error.code == "hand_off_refused":
-            rejections = error.problem().rejections
-            if rejections and any(reason.code == "session.hand_off.still_playing" for reason in rejections):
-                raise hand_off_refused(
-                    rejections, "The session is still in play. End it in town before you promote it."
-                ) from error
-        raise
+    return campaigns.promote_session(principal, session_id, name=body.name, ruleset=body.ruleset, setting=setting)
 
 
 @router.get(
@@ -117,8 +125,8 @@ def promote_session(
             403: ["`referee_required`: The party state includes hidden items. Use a referee key."],
             404: ["`not_found`: Your client has no session with this id. Check `GET /v1/sessions`."],
             409: [
-                "`hand_off_refused`: End the session first and check `rejections`. If osrlib can't reload the "
-                "document, `rejections` is empty. Check `detail` and restore an earlier save.",
+                f"{_HAND_OFF_REFUSED} If osrlib can't reload the document, `rejections` is empty. "
+                "Check `detail` and restore an earlier save.",
                 _SESSION_BUSY,
             ],
             500: [INTERNAL_ERROR, _SESSION_UNREADABLE],
@@ -174,7 +182,7 @@ def get_campaign_document(request: Request, principal: RefereePrincipal, campaig
             403: ["`referee_required`: Only a referee may import a campaign. Use a referee key."],
             409: [
                 "`version_unsupported`: The document's `schema_version` exceeds the version in `GET /v1/meta`. "
-                "Import it on a server with a newer osrlib."
+                "Import it on a server that supports that schema version."
             ],
             422: [
                 VALIDATION_ERROR,

@@ -211,7 +211,16 @@ def party_state_document(game: GameSession) -> JsonObject:
 
 def _hand_off(game: GameSession, *, referee: bool) -> PartyState:
     if rejections := game.check_hand_off():
-        raise hand_off_refused(_shown(rejections, referee=referee))
+        codes = {reason.code for reason in rejections}
+        detail = None
+        if "session.hand_off.reserved_id" in codes:
+            detail = (
+                "The adventure uses a reserved id. You can still play the save, but you can't promote this session "
+                "or export its party."
+            )
+        elif "session.hand_off.still_playing" in codes:
+            detail = "The session is still in play. End it in town before you promote it or export its party."
+        raise hand_off_refused(_shown(rejections, referee=referee), detail)
     return game.hand_off().party_state
 
 

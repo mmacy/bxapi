@@ -367,6 +367,15 @@ def shared_problems() -> tuple[SharedProblem, ...]:
             "add_campaign_adventure",
         ),
         shared(
+            "promote_newer_map",
+            "Choose a map with a newer schema version",
+            "The stored setting or adventure uses a schema version the server can't read.",
+            ApiError(
+                409, "version_unsupported", f"document schema_version 999 is newer than the supported {SCHEMA_VERSION}"
+            ),
+            "promote_session",
+        ),
+        shared(
             "promote_invalid_party",
             "Promote a session with invalid party data",
             "A referee sees osrlib's reason when the stored party can't start a campaign.",

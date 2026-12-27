@@ -35349,7 +35349,7 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "The party can't leave this session for another game. See `rejections` for osrlib's reasons.",
+        "detail": "The session is still in play. End it in town before you promote it or export its party.",
         "code": "hand_off_refused",
         "request_id": "req_3b2ubT1KtA9TImytUNFwlw",
         "rejections": [
@@ -35385,7 +35385,7 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "The session is still in play. End it in town before you promote it.",
+        "detail": "The session is still in play. End it in town before you promote it or export its party.",
         "code": "hand_off_refused",
         "request_id": "req_erJqJ74jUQC-sVNUl7T__w",
         "rejections": [
