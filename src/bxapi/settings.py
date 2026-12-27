@@ -148,8 +148,10 @@ class Settings(BaseSettings):
     next time a request needs it."""
     max_client_bytes: int = Field(default=1024**3, ge=0)
     """Storage limit in bytes per client. The server counts ability rolls, characters, adventures, settings,
-    sessions, saves, campaigns, and responses it stores for idempotency keys. At the limit, requests to store
-    new documents get 507 `storage_full`. Set this to 0 to disable the limit."""
+    sessions, saves, campaigns, and responses it stores for idempotency keys. At the limit, each request that
+    would store more gets 507 `storage_full` until the client deletes enough data to fall below the limit.
+    This includes commands in a game in progress because the server stores the session again after each
+    accepted command. Set this to 0 to disable the limit."""
     max_body_bytes: int = Field(default=8 * 1024 * 1024, ge=1024)
     """The ordinary request body limit for documents in bytes (8 MiB by default, minimum 1,024 bytes).
 
