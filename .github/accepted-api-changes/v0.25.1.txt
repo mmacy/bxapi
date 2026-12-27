@@ -6,8 +6,10 @@ starts with a method and a path accepts one change, in oasdiff's words, and any 
 bxapi returns osrlib's models unchanged, and osrlib 3.0 through 3.2 change the models that responses contain:
 
 - The party can leave an adventure and come back to it. That adds the modes `left` and `returning`.
-- An adventure can have a map. That adds the mode `traveling`, the `wilderness` location, the events and the trigger pattern of overland travel, four findings of the review, and a third command that an
-  encounter can hold. An adventure with a map can have no dungeons, so `dungeons` is no longer required.
+- An adventure can have a map. That adds the mode `traveling`, the `wilderness` location, the events and the trigger
+  pattern of overland travel, and four findings of the review. An adventure with a map can have no dungeons, so
+  `dungeons` is no longer required.
+- An encounter can hold a third command, a `place_party` that takes the party to town and ends its trip.
 - A grant of an item, coins, or a valuable can go to the pile where the party stands, so `character_id` can be null,
   and a held `place_party` names no character, so the `character_ref` of a `command_held` event can be null.
 - A monster met outdoors has longer ranges than one in a dungeon, so `monsters` in the referee view has two forms.

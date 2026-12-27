@@ -304,8 +304,7 @@ def test_a_save_may_have_an_adventure_whose_only_problem_is_a_reserved_id(
     # An upload of this adventure is refused, and osrlib plays an older game of it.
     document = in_the_barrow()
     reserve_the_shrine(document["payload"]["adventure"])
-    # The character that the server uses first in place of the slash is already in the adventure.
-    document["payload"]["adventure"]["description"] = "About 100 ~ 200 years old, by @mines/shrine."
+    document["payload"]["adventure"]["description"] = "The way to @mines/shrine, and to @mines/."
     imported = ok(referee.post("/v1/saves/import", json=document), 201)["id"]
     kept = ok(referee.get(f"/v1/saves/{imported}/document"))["payload"]["adventure"]
     assert "@mines/shrine" in [area["id"] for area in kept["dungeons"][0]["levels"][0]["areas"]]

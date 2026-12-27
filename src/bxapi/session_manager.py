@@ -33,6 +33,7 @@ a copy of what the database has:
 import logging
 import re
 import secrets
+import sys
 import threading
 from collections import OrderedDict
 from collections.abc import Callable, Iterator, Mapping
@@ -98,11 +99,15 @@ in the save document, so a very large party makes each command slow for the serv
 _PARTY_REFUSALS = frozenset({"session.start.party_invalid", "session.start.party_fallen"})
 """The codes of osrlib's refusals of a new game that are about the party."""
 
-_RESERVED_SLASH = re.compile(r"(?<=@)([a-z0-9][a-z0-9_-]{0,39})/")
-"""The key and the slash of an id of the form `@<key>/<id>`, which osrlib 3.0 reserved."""
+_RESERVED_SLASH = re.compile(r'(?<=@)([a-z0-9][a-z0-9_-]{0,39})/(?!")')
+"""The key and the slash of an id of the form `@<key>/<id>`, which osrlib 3.0 reserved, in an adventure's JSON.
 
-_SLASH_STAND_INS = "~^|¤¦§¬"
-"""The characters that can stand in for the slash of a reserved id while the server checks the rest of an adventure."""
+The pattern leaves out a string that ends at the slash, because the form needs something after it. The id can be
+anywhere in the string, because a name such as `lasting_modifier:@mines/bless` has to change together with the id in
+it."""
+
+_FIRST_STAND_IN = 0xA1
+"""The first code point to try in place of the slash of a reserved id. It's the first printable one after ASCII."""
 
 _log = logging.getLogger("bxapi")
 
@@ -298,8 +303,13 @@ def _without_reserved_ids(adventure: Adventure) -> Adventure | None:
     check of osrlib's has the same result for the copy.
     """
     text = adventure.model_dump_json()
-    stand_in = next((character for character in _SLASH_STAND_INS if character not in text), None)
-    if stand_in is None or _RESERVED_SLASH.search(text) is None:
+    if _RESERVED_SLASH.search(text) is None:
+        return None
+    used = set(text)
+    # Only a text that has every printable character of Unicode leaves none to use.
+    unused = (character for code in range(_FIRST_STAND_IN, sys.maxunicode + 1) if (character := chr(code)) not in used)
+    stand_in = next((character for character in unused if character.isprintable()), None)
+    if stand_in is None:
         return None
     try:
         return Adventure.model_validate_json(_RESERVED_SLASH.sub(rf"\1{stand_in}", text))

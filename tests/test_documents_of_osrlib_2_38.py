@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from osrlib.persistence import load_game, save_game
 from osrlib.versioning import SCHEMA_VERSION
 
 from bxapi.settings import Settings
@@ -129,6 +130,23 @@ def test_an_old_game_with_a_reserved_id_plays_on_and_its_saves_restore_and_impor
         for stored_id in (save_id, imported):
             restored = ok(player.post(f"/v1/saves/{stored_id}/restore"), 201)["id"]
             assert send(player, restored, {"command_type": "rest", "kind": "turn"})["accepted"]
+
+
+def test_the_text_of_an_old_adventure_does_not_decide_whether_its_save_loads(
+    referee: TestClient, keyed_settings: Settings
+) -> None:
+    # The server checks a copy with an unused character in each reserved id, so it needs one whatever the text has.
+    old = stored(keyed_settings, "saves", IDS["reserved_save"])
+    old["payload"]["adventure"]["description"] = "~^|" + "".join(map(chr, range(0xA1, 0x2000)))
+    renewed = save_game(load_game(old))
+    assert (old["schema_version"], renewed["schema_version"]) == (OLD_SCHEMA, SCHEMA_VERSION)
+    for document in (old, renewed):
+        imported = ok(referee.post("/v1/saves/import", json=document), 201)["id"]
+        ok(referee.post(f"/v1/saves/{imported}/restore"), 201)
+        # The text excuses no other problem.
+        document["payload"]["adventure"]["quests"] *= 2
+        refused = problem(referee.post("/v1/saves/import", json=document), 422, "content_invalid")
+        assert "not unique" in refused["detail"]
 
 
 def test_an_adventure_with_a_reserved_id_is_refused_and_only_a_referee_learns_the_id(

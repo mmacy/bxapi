@@ -1150,20 +1150,23 @@ def send_command(
       `town_leave_behind_rejections` answer ahead of time. An `enrol_recruit` or a `rejoin` for a party that already
       has `max_party_size` members gets 422 `party_invalid`.
     - **Ending a trip and the adventure (`end_expedition`, `leave_adventure`, `carry_on`):** The view's
-      `expedition_open` is `true` while the party is on a trip whose treasure isn't shared out. Coming back to town
-      with `travel_to_town` or `enter_town` ends the trip. After a referee's `place_party` puts the party in town, it
-      stays open unless the command has `ends_expedition` set to `true`, and `enter_dungeon`, `set_out`, and
-      `leave_adventure` get `town.expedition.open` until you send `end_expedition`. `leave_adventure` ends the session
-      in `left` mode. When `party_fallen` is `true`, `enter_dungeon` gets `party.fallen` until a member who fell is
-      restored, and `leave_adventure` gives up, in `game_over` mode. In a session that has ended with a fallen party,
-      `carry_on` replaces the party with the characters in `character_ids`, who stayed in town and are in the view's
-      `away`. The session stays in `game_over` mode until a referee sends `place_party`, which puts the new party back
-      in play. A `carry_on` that names more than `max_party_size` characters gets 422 `party_invalid`.
+      `expedition_open` is `true` while the party is on a trip whose treasure isn't shared out. Coming back to town with
+      `travel_to_town` or `enter_town` ends the trip. After a referee's `place_party` puts the party in town, it stays
+      open unless the command has `ends_expedition` set to `true`, and `leave_adventure` and the command that starts a
+      trip get `town.expedition.open` until you send `end_expedition`. That command is `enter_dungeon`, or `set_out` in
+      an adventure with a map. `leave_adventure` ends the session in `left` mode. When `party_fallen` is `true`, the
+      command that starts a trip gets `party.fallen` until a member who fell is restored, and `leave_adventure` gives
+      up, in `game_over` mode. In a session that has ended with a fallen party, `carry_on` replaces the party with the
+      characters in `character_ids`, who stayed in town and are in the view's `away`. The session stays in `game_over`
+      mode until a referee sends `place_party`, which puts the new party back in play. A `carry_on` that names more than
+      `max_party_size` characters gets 422 `party_invalid`.
     - **Overland travel (`set_out`, `travel`, `enter_town`, `enter_dungeon`, `leave_dungeon`):** An adventure with a map
       is one whose document has a `setting` and a `placement`. Without a map, `enter_dungeon` works from town, and
-      osrlib refuses the others. `set_out` takes the party from town to `traveling` mode, where each `travel` in a
-      `direction` moves it toward the next hex. The view's `travel` has the map as the party knows it and the hex where
-      the party believes it is. A lost party can be somewhere else, and only the referee view's `journey` says where.
+      osrlib refuses the others. With one, `enter_dungeon` from town gets `travel.map.use_road`, and without one,
+      `set_out` gets `travel.map.none`. Those two come before any other reason in town, even a fallen party. `set_out`
+      takes the party from town to `traveling` mode, where each `travel` in a `direction` moves it toward the next hex.
+      The view's `travel` has the map as the party knows it and the hex where the party believes it is. A lost party can
+      be somewhere else, and only the referee view's `journey` says where.
     - **A normal human's class (`choose_class`):** A `normal_human` who has gained experience becomes a 1st-level
       cleric, fighter, magic-user, or thief. Read `class_choice_rejections` for the classes the session accepts. Send
       one first-level spell id in `spell_ids` for a magic-user, and none for the others.
@@ -1999,11 +2002,12 @@ def get_session_spell(
     the text in `intro` and in each mode's `prose`, to show a spell's full description.
 
     The operation serves the spells in `spell_names` and no others: the ones in a member's `spell_book`,
-    `memorized_spells`, `preparable_spells`, or `learnable_spells`, the ones on an identified scroll, and the ones
-    behind an effect on a member. So it answers for a spell the adventure adds as soon as a member could prepare or
-    learn it. A spell the view doesn't name gets 404 `not_found`, whether or not the session's catalog has it, so the
-    response doesn't reveal a spell on an unidentified scroll or a spell the adventure keeps for its monsters. A
-    player and a referee get the same answer.
+    `memorized_spells`, `preparable_spells`, or `learnable_spells`, the ones on an identified scroll, the ones behind an
+    effect on a member, and the `starting_spell_ids` that a class in `town_recruit` offers. So it answers for a spell
+    the adventure adds as soon as a member could prepare or learn it, or a recruit could start with it. A spell the view
+    doesn't name gets 404 `not_found`, whether or not the session's catalog has it, so the response doesn't reveal a
+    spell on an unidentified scroll or a spell the adventure keeps for its monsters. A player and a referee get the same
+    answer.
     """
 
     def read(game: GameSession) -> SpellTemplate:
