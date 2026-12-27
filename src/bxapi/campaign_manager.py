@@ -799,7 +799,7 @@ class CampaignManager:
             opened = OpenedCampaignRun(
                 run=number, campaign=self._commit(principal, stored, draft, write), session=rows[0]
             )
-        self._sessions.adopt(opened.session, playable)
+        self._sessions.adopt(client, opened.session, playable)
         return opened
 
     def close_run(self, principal: Principal, campaign_id: str, run: int, *, session_id: str) -> CampaignInfo:

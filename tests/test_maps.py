@@ -226,10 +226,13 @@ def test_a_checked_setting_from_a_newer_osrlib_or_of_another_kind_has_no_unknown
         assert (found.setting, found.unknown_fields, found.unknown_field_count) == (None, (), 0)
 
 
-def test_a_document_without_an_engine_version_is_a_setting() -> None:
+def test_a_document_without_an_engine_version_is_a_setting_and_is_stored_as_sent(db: Database) -> None:
     made = document()
     del made["engine_version"]
     assert parse_setting(made) == SETTING and inspect_setting(made).refusal is None
+    row = db.insert_setting("game", name=SETTING.name, info={}, document=made)
+    assert row.engine_version == "" and db.get_setting_document("game", row.id) == made
+    assert find_setting(db, REFEREE, row.id) == SETTING
 
 
 def _stored(

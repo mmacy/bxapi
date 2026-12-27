@@ -56,6 +56,7 @@ from bxapi.auth import Principal
 from bxapi.db import Database
 from bxapi.errors import (
     MAX_DETAIL_LENGTH,
+    ApiError,
     FieldError,
     PayloadValidationError,
     content_invalid,
@@ -261,10 +262,14 @@ class Refusal:
     """How many problems the payload has. 0 when `errors` is empty."""
 
 
-def _refusal(error: ContentValidationError | SaveVersionError) -> Refusal:
+def _refusal(error: ContentValidationError | SaveVersionError | ApiError) -> Refusal:
+    """Return the refusal in an error, or raise the error again if it's about something else, like a missing id."""
     if isinstance(error, SaveVersionError):
         return Refusal("version_unsupported", shorten(str(error), MAX_DETAIL_LENGTH), [], 0)
-    problem = content_invalid(error).problem()
+    refused = content_invalid(error) if isinstance(error, ContentValidationError) else error
+    if refused.code != "content_invalid":
+        raise refused
+    problem = refused.problem()
     return Refusal("content_invalid", problem.detail, problem.errors or [], problem.error_count or 0)
 
 
@@ -317,13 +322,6 @@ def inspect_setting(document: Mapping[str, object]) -> SettingCheck:
         return SettingCheck(None, _refusal(error), tuple(fields), count)
 
 
-def _load_stored_setting(db: Database, principal: Principal, setting_id: str) -> Setting:
-    document = db.get_setting_document(principal.client, setting_id)
-    if document is None:
-        raise not_found("setting", setting_id)
-    return parse_setting(document)
-
-
 def find_setting(db: Database, principal: Principal, setting_id: str) -> Setting:
     """Return the stored setting with an id.
 
@@ -343,8 +341,11 @@ def find_setting(db: Database, principal: Principal, setting_id: str) -> Setting
             and the code `content_invalid`, if the installed osrlib refuses the stored document. Only a referee's error
             has osrlib's reason.
     """
+    document = db.get_setting_document(principal.client, setting_id)
+    if document is None:
+        raise not_found("setting", setting_id)
     try:
-        return _load_stored_setting(db, principal, setting_id)
+        return parse_setting(document)
     except ContentValidationError as error:
         raise stored_content_error(error, referee=principal.is_referee) from error
 
@@ -365,10 +366,7 @@ def find_bundled_setting(db: Database, principal: Principal, adventure_id: str) 
             `content_invalid`, if the adventure has no map, or if the installed osrlib refuses the adventure. Only a
             referee's error has osrlib's reason.
     """
-    try:
-        adventure = find_adventure(db, principal, adventure_id)
-    except ContentValidationError as error:
-        raise stored_content_error(error, referee=principal.is_referee) from error
+    adventure = find_adventure(db, principal, adventure_id)
     if adventure.setting is None:
         raise invalid("content_invalid", "The adventure has no map. Name an adventure that includes a setting.")
     return adventure.setting
@@ -396,10 +394,7 @@ def find_adventure_and_placement(
             `content_invalid`, if the installed osrlib refuses the adventure. Only a referee's error has osrlib's
             reason.
     """
-    try:
-        adventure = find_adventure(db, principal, adventure_id)
-    except ContentValidationError as error:
-        raise stored_content_error(error, referee=principal.is_referee) from error
+    adventure = find_adventure(db, principal, adventure_id)
     if adventure.placement is None:
         return adventure, None
     builtin = builtin_adventures().get(adventure_id)
@@ -505,11 +500,11 @@ def inspect_placement(
     setting: Setting | Refusal
     try:
         adventure = find_adventure(db, principal, adventure_id)
-    except (ContentValidationError, SaveVersionError) as error:
+    except (ApiError, SaveVersionError) as error:
         adventure = _refusal(error)
     try:
-        setting = _load_stored_setting(db, principal, setting_id)
-    except (ContentValidationError, SaveVersionError) as error:
+        setting = find_setting(db, principal, setting_id)
+    except (ApiError, SaveVersionError) as error:
         setting = _refusal(error)
     if isinstance(adventure, Refusal):
         return PlacementCheck(None, adventure)
