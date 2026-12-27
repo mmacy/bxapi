@@ -756,6 +756,12 @@ An import loads the document and checks its adventure the same way before it sto
 
 A campaign takes one party through several adventures. It has the party between games, the adventures the party can play, and a record of each game it played.
 
+The campaign manager (`bxapi.campaign_manager`) makes one change to a campaign at a time. A request that changes a campaign waits up to 5 seconds for the campaign's lock and then gets 409 `campaign_busy`. A request that also needs a session takes the campaign's lock first. A read doesn't wait for that lock, and returns the campaign as it was before a change or as it is after it. A view of a campaign that's in the server's memory and a copy of the same one for a change take turns, so a view can wait for as long as the copy takes.
+
+Each change is made on a copy of the campaign. Before the server stores the copy, it writes the copy's document and loads it again with osrlib's `load_campaign`, and when it opens a run it loads the new session's save document with `load_game` too. osrlib can close a run with a game whose save was edited, and then refuse to load the campaign. The check finds that before anything is stored, so the request gets 409 `campaign_conflict` with the reason `state_invalid`, and the campaign and its open run stay as they were. A new campaign that osrlib can't load again gets 422 `content_invalid`.
+
+An adventure's placement can't change after a run of it was opened, and osrlib ignores a field that it doesn't define. A misspelled `charted` or `shown_when` would put a hidden dungeon on the players' map for good. So a request that puts a placement into a campaign gets 422 `content_invalid` for an unknown field in it, wherever the placement came from: the request, the stored adventure that the campaign takes a copy of, or an imported campaign document. An import also refuses an unknown field in the campaign's setting, because nothing has reported it before. Uploading a setting or an adventure only reports its unknown fields, so a campaign can start with a stored setting that has one, or with the map of a stored adventure that has one, and a session of the adventure outside a campaign plays with it as it was stored.
+
 A 409 `campaign_conflict` has a `reason`:
 
 | `reason` | What rules the change out, and what to do |

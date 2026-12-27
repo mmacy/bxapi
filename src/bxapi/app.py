@@ -31,6 +31,7 @@ from bxapi import __version__, openapi_schema
 from bxapi.adventures import builtin_adventures
 from bxapi.auth import AuthMiddleware, authenticate
 from bxapi.caching import ConditionalGetMiddleware, HeadMiddleware
+from bxapi.campaign_manager import CampaignManager
 from bxapi.db import Database
 from bxapi.docs_pages import install_docs_pages
 from bxapi.errors import (
@@ -214,7 +215,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     broken, the server stops before it serves a request. It opens the database in the settings and puts
     it at `app.state.db`, and puts the
     [`SessionManager`][bxapi.session_manager.SessionManager] that runs the sessions at
-    `app.state.sessions`. It opens the database here rather than at startup, so a test client that
+    `app.state.sessions` and the [`CampaignManager`][bxapi.campaign_manager.CampaignManager] at
+    `app.state.campaigns`. It opens the database here rather than at startup, so a test client that
     never runs the application's startup can still use it. When the server starts the
     application, the application logs one line about its API keys and CORS origins, as a warning
     when it asks for no key. When the server shuts the application down, the application closes
@@ -269,6 +271,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.db = Database(settings.database, max_client_bytes=settings.max_client_bytes)
     app.state.sessions = SessionManager(app.state.db, cache_size=settings.session_cache_size)
+    app.state.campaigns = CampaignManager(app.state.db, app.state.sessions, max_document_bytes=settings.max_body_bytes)
     install_error_handlers(app)
     # Each middleware added wraps the ones before it. A request gets its id first, and every
     # response gets the browser security headers. A HEAD request becomes a GET, and the response
