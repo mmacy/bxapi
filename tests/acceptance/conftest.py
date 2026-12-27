@@ -122,6 +122,7 @@ ID_PATTERN = r"[A-Za-z0-9_-]{22}"
 TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 
 SESSION_INFO_KEYS = {
+    "campaign",
     "id",
     "name",
     "adventure_id",
@@ -136,7 +137,17 @@ SESSION_INFO_KEYS = {
     "created_at",
     "updated_at",
 }
-SAVE_INFO_KEYS = {"id", "session_id", "adventure_id", "adventure_name", "label", "mode", "clock", "created_at"}
+SAVE_INFO_KEYS = {
+    "id",
+    "campaign",
+    "session_id",
+    "adventure_id",
+    "adventure_name",
+    "label",
+    "mode",
+    "clock",
+    "created_at",
+}
 CHARACTER_KEYS = {"id", "name", "class_id", "level", "created_at", "character", "derived"}
 CHARACTER_SUMMARY_KEYS = {"id", "name", "class_id", "level", "max_hp", "created_at"}
 OUTCOME_KEYS = {"accepted", "rejections", "events", "messages", "mode", "ended", "revision"}
