@@ -142,15 +142,15 @@ def replay_stored_save(save_id: str, document: Mapping[str, object], *, max_comm
             return stopped(str(error))
         before, events = _compared_state(saved)
         after, replayed_events = _compared_state(game)
-    differences = tuple(islice(_differences(before, after), MAX_DIFFERENCES))
-    return Replay(
-        ReplayOutcome.DIFFERS if differences else ReplayOutcome.MATCHES,
-        commands,
-        version,
-        differences=differences,
-        events_match=events == replayed_events if events else None,
-        game=game,
-    )
+        differences = tuple(islice(_differences(before, after), MAX_DIFFERENCES))
+        return Replay(
+            ReplayOutcome.DIFFERS if differences else ReplayOutcome.MATCHES,
+            commands,
+            version,
+            differences=differences,
+            events_match=next(_differences(events, replayed_events), None) is None if events else None,
+            game=game,
+        )
 
 
 @contextmanager
@@ -187,8 +187,7 @@ def _compared_state(game: GameSession) -> tuple[dict[str, object], list[object]]
 
 
 def _differences(saved: object, replayed: object, path: str = "") -> Iterator[str]:
-    if saved == replayed:
-        return
+    """Yield the path of each value that differs between two values from JSON."""
     if isinstance(saved, dict) and isinstance(replayed, dict):
         for key in {**saved, **replayed}:
             inner = f"{path}.{key}" if path else str(key)
@@ -198,6 +197,7 @@ def _differences(saved: object, replayed: object, path: str = "") -> Iterator[st
                 yield shorten(inner, MAX_DETAIL_LENGTH)
     elif isinstance(saved, list) and isinstance(replayed, list) and len(saved) == len(replayed):
         for index, pair in enumerate(zip(saved, replayed, strict=True)):
-            yield from _differences(*pair, f"{path}.{index}")
-    else:
+            yield from _differences(*pair, f"{path}.{index}" if path else str(index))
+    elif type(saved) is not type(replayed) or saved != replayed:
+        # Python's `==` takes `true` and 1 for the same value, and so does `==` on a list or a dict that has them.
         yield shorten(path, MAX_DETAIL_LENGTH)

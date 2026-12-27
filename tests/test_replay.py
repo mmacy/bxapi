@@ -12,16 +12,20 @@ from fastapi.testclient import TestClient
 from osrlib.core.events import Visibility
 from osrlib.crawl.campaign import Campaign
 from osrlib.crawl.commands import LeaveAdventure, RecordNote, ResumeAdventure
+from osrlib.crawl.interpreter import Interpreter
 from osrlib.crawl.party import Party
 from osrlib.crawl.session import GameSession
 from osrlib.persistence import replay_session, save_game
 from osrlib.versioning import engine_version
 
+from bxapi import replay
 from bxapi.errors import MAX_DETAIL_LENGTH
+from bxapi.json_body import SMALL_BODY_BYTES
 from bxapi.licensing import LICENSE_LINK
+from bxapi.openapi import build_openapi
 from bxapi.replay import MAX_DIFFERENCES
 from bxapi.settings import Settings
-from tests.conftest import REFEREE_KEY
+from tests.conftest import REFEREE_KEY, problem_without_id
 from tests.support.adventures import HALL
 from tests.support.characters import roll_characters
 from tests.support.sessions import (
@@ -125,6 +129,19 @@ def test_a_return_to_an_adventure_matches(referee: TestClient) -> None:
     assert (result["outcome"], result["commands"], result["events_match"]) == ("matches", 2, True)
 
 
+def test_a_return_keeps_the_listener_state_of_the_opening(referee: TestClient) -> None:
+    campaign = Campaign.start("The Long Walk", Party(members=roll_characters()), id="long-walk")
+    campaign.add_adventure(HALL, key="hall")
+    first = campaign.open("hall", seed=SEED)
+    first.register_listener(Interpreter(first))
+    assert first.execute(LeaveAdventure()).accepted
+    campaign.close(first)
+    back = campaign.open("hall", seed=SEED)
+    result = replayed(referee, stored(referee, save_game(back)), include="view")
+    assert result["outcome"] == "matches"
+    assert result["view"]["listener_state"] == {"osrlib.interpreter": {}}
+
+
 def test_a_save_without_events_matches_and_says_nothing_of_its_events(referee: TestClient) -> None:
     without = replayed(referee, stored(referee, save_game(played(*ROUTE), include_event_log=False)))
     assert (without["outcome"], without["differences"], without["events_match"]) == ("matches", [], None)
@@ -137,6 +154,23 @@ def test_events_that_differ_leave_the_outcome_alone(referee: TestClient) -> None
     del document["payload"]["run"]["event_log"][-1]
     result = replayed(referee, stored(referee, document))
     assert (result["outcome"], result["differences"], result["events_match"]) == ("matches", [], False)
+
+
+def test_values_of_different_json_types_differ(referee: TestClient) -> None:
+    """Python takes `True` and 1 for equal, and osrlib counts a flag of 1 up and refuses to count `True`."""
+    game = played({"command_type": "set_flag", "key": "kills", "value": True})
+    edited = save_game(game)
+    edited["payload"]["adventure_state"]["flags"]["kills"] = 1
+    result = replayed(referee, stored(referee, edited))
+    assert (result["outcome"], result["differences"]) == ("differs", ["adventure_state.flags.kills"])
+    assert result["events_match"] is True
+
+    edited = save_game(game)
+    [event] = [event for event in edited["payload"]["run"]["event_log"] if event["event_type"] == "flag_set"]
+    assert event["value"] is True
+    event["value"] = 1
+    result = replayed(referee, stored(referee, edited))
+    assert (result["outcome"], result["events_match"]) == ("matches", False)
 
 
 def test_an_edited_save_differs_where_it_was_edited(referee: TestClient) -> None:
@@ -260,17 +294,19 @@ def test_the_work_counts_from_the_opening(keyed_settings: Settings, make_client:
     assert replayed(referee, stored(referee, save_game(later)))["outcome"] == "matches"
 
 
-def test_a_second_replay_is_refused_while_one_runs(referee: TestClient) -> None:
+@pytest.mark.parametrize("step", ["replay_session", "_differences"])
+def test_a_second_replay_is_refused_until_the_first_has_its_result(referee: TestClient, step: str) -> None:
     save_id = stored(referee, save_game(played(ENTER)))
     running, finish = threading.Event(), threading.Event()
+    real = getattr(replay, step)
 
-    def slow(document: dict[str, Any]) -> GameSession:
+    def slow(*args: Any) -> Any:
         running.set()
         assert finish.wait(10)
-        return replay_session(document)
+        return real(*args)
 
     first: list[dict[str, Any]] = []
-    with mock.patch("bxapi.replay.replay_session", slow):
+    with mock.patch.object(replay, step, slow):
         thread = threading.Thread(target=lambda: first.append(replayed(referee, save_id)))
         thread.start()
         try:
@@ -308,3 +344,48 @@ def test_a_replay_is_for_the_referee_of_the_client_that_has_the_save(
     missing = problem(other.post(f"/v1/saves/{save_id}/replay"), 404, "not_found")
     assert (missing["resource"], missing["id"]) == ("save", save_id)
     problem(referee.post("/v1/saves/sav_missing/replay"), 404, "not_found")
+
+
+@pytest.mark.parametrize("body", [b"{}", b'{"include": "view"}', b"null", b"[]", b"0", b'"view"'])
+@pytest.mark.parametrize("key", [None, "replay-1"])
+def test_a_json_body_is_refused(referee: TestClient, body: bytes, key: str | None) -> None:
+    save_id = stored(referee, save_game(played(ENTER)))
+    headers = {"Content-Type": "application/json"} | ({"Idempotency-Key": key} if key else {})
+    with mock.patch.object(replay, "replay_session") as called:
+        response = referee.post(f"/v1/saves/{save_id}/replay", content=body, headers=headers)
+    called.assert_not_called()
+    refused = problem(response, 422, "validation_error")
+    assert "takes no body" in refused["detail"]
+    assert [(error["loc"], error["type"]) for error in refused["errors"]] == [(["body"], "extra_forbidden")]
+    assert refused["error_count"] == 1
+
+
+@pytest.mark.parametrize(
+    ("body", "content_type"),
+    [
+        (b"{", "application/json"),
+        (b" ", "application/json"),
+        (b'{"x": NaN}', "application/json"),
+        (b'{"x": "\xff"}', "application/json"),
+        (b"1" * 5000, "application/json"),
+        (b"[" * 101 + b"]" * 101, "application/json"),
+        (b"[" * 30_000, "application/json"),
+        (b"{}", "text/plain"),
+        (b" " * (SMALL_BODY_BYTES + 1), "application/json"),
+    ],
+)
+def test_a_body_the_server_cannot_read_gets_the_error_of_every_other_post(
+    referee: TestClient, body: bytes, content_type: str
+) -> None:
+    save_id = stored(referee, save_game(played(ENTER)))
+    headers = {"Content-Type": content_type}
+    refused = referee.post(f"/v1/saves/{save_id}/replay", content=body, headers=headers)
+    elsewhere = referee.post("/v1/dice/roll", content=body, headers=headers)
+    assert refused.status_code == elsewhere.status_code >= 400
+    assert problem_without_id(refused) == problem_without_id(elsewhere)
+
+
+def test_the_openapi_document_has_no_request_body_and_lists_what_a_body_gets() -> None:
+    operation = build_openapi()["paths"]["/v1/saves/{save_id}/replay"]["post"]
+    assert "requestBody" not in operation
+    assert {"400", "408", "413", "415", "422"} <= set(operation["responses"])

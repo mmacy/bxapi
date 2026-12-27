@@ -1,16 +1,18 @@
 """Replaying saved games, to check that a save's command log still leads to its state."""
 
+import json
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from osrlib.crawl.views import RefereeView, build_referee_view
 from osrlib.versioning import engine_version
 from pydantic.json_schema import SkipJsonSchema
 
 from bxapi.auth import RefereePrincipal
 from bxapi.db import Database
-from bxapi.errors import INTERNAL_ERROR, not_found, problem_responses
+from bxapi.errors import INTERNAL_ERROR, ApiError, not_found, problem_responses, validation_error
 from bxapi.idempotency import IdempotentRoute
+from bxapi.json_body import MAX_JSON_DEPTH, SMALL_BODY_BYTES
 from bxapi.licensing import LINKS_LICENSE
 from bxapi.models import ApiModel, left_out_when_none
 from bxapi.replay import ReplayOutcome, replay_stored_save
@@ -28,6 +30,28 @@ _IncludeQuery = Annotated[
         "leave `view` out of the response."
     ),
 ]
+
+
+async def _refuse_body(request: Request) -> None:
+    """Refuse a request that has a body, with the errors that a body gets on an operation that takes one.
+
+    FastAPI never reads the body of a route that declares none, so without this check the server would ignore it.
+    `require_json_body` runs first, and answers a body that's too large or isn't declared as JSON.
+    """
+    if not await request.body():
+        return
+    try:
+        await request.json()
+    except json.JSONDecodeError as error:
+        raise validation_error(
+            [{"type": "json_invalid", "loc": ("body", error.pos), "msg": "JSON decode error"}]
+        ) from error
+    except (ValueError, RecursionError) as error:
+        raise ApiError(400, "bad_request", "There was an error parsing the body") from error
+    refused = validation_error([{"type": "extra_forbidden", "loc": ("body",), "msg": "The operation takes no body."}])
+    raise ApiError(
+        refused.status, refused.code, "The operation takes no body. Send the request without one.", **refused.extras
+    )
 
 
 class ReplayResult(ApiModel):
@@ -56,7 +80,7 @@ class ReplayResult(ApiModel):
     key is its index from 0. When two lists have different lengths, the path is the list's. Empty unless `outcome` is
     `differs`.
 
-    The server never lists `adventure_state.listener_state`, which a replay doesn't rebuild, or `run.event_log`, which
+    The server never lists `adventure_state.listener_state`, which a replay doesn't update, or `run.event_log`, which
     `events_match` reports on. A path can contain an ID that the adventure's author wrote."""
     events_match: bool | None
     """Whether the replay emitted exactly the events in the save's log. `null` when the save has no events or
@@ -67,22 +91,33 @@ class ReplayResult(ApiModel):
     states the `command_type` and the codes of the rejections. `null` unless `outcome` is `stopped`."""
     view: RefereeView | SkipJsonSchema[None] = left_out_when_none()
     """osrlib's `RefereeView` of the replayed game after its last command, in the form that
-    `GET /v1/sessions/{session_id}/referee-view` returns, except that `listener_state` is empty. Included only when the
-    request passes `include=view` and `outcome` isn't `stopped`."""
+    `GET /v1/sessions/{session_id}/referee-view` returns. A replay runs no listeners, the code that acts on an
+    adventure's triggers and quests, so `listener_state` is the one from the save's opening: empty for a new game, and
+    what the last visit left for a return to an adventure. Included only when the request passes `include=view` and
+    `outcome` isn't `stopped`."""
 
 
 @router.post(
     "/{save_id}/replay",
-    dependencies=[LINKS_LICENSE],
+    dependencies=[LINKS_LICENSE, Depends(_refuse_body)],
     summary="Replay a save",
     response_description="How the replay ended, and where its result differs from the save.",
     responses=problem_responses(
         {
+            400: [
+                "`bad_request`: The request has a body that the server can't decode as text, or one with a value it "
+                "refuses, such as `NaN` or arrays and objects nested more than "
+                f"{MAX_JSON_DEPTH} levels deep. Send the request without a body."
+            ],
             403: [
                 "`referee_required`: Only a referee may replay a save, because the result shows hidden state. Send an "
                 "API key with the `referee` role."
             ],
             404: ["`not_found`: Your client has no save with this id. `GET /v1/saves` lists your saves."],
+            408: [
+                "`request_timeout`: The request has a body that didn't arrive within `BXAPI_BODY_TIMEOUT_SECONDS` (30 "
+                "seconds by default). Send the request without a body."
+            ],
             409: [
                 "`replay_unavailable`: The game began before osrlib 3, so its save doesn't record the state the game "
                 "started from. No server can replay it. `POST /v1/saves/{save_id}/restore` still works.",
@@ -91,6 +126,18 @@ class ReplayResult(ApiModel):
                 "game, or ask the server's operator to raise `BXAPI_MAX_REPLAY_COMMANDS` or `BXAPI_MAX_REPLAY_WORK`.",
                 "`replay_busy`: The server is replaying another save. Wait the seconds in the `Retry-After` header "
                 "and retry.",
+            ],
+            413: [
+                f"`content_too_large`: The request has a body of more than {SMALL_BODY_BYTES:,} bytes, or more than "
+                "`BXAPI_MAX_BODY_BYTES` when set lower. Send the request without a body."
+            ],
+            415: [
+                "`unsupported_media_type`: The request has a body without a JSON `Content-Type` header. Send the "
+                "request without a body."
+            ],
+            422: [
+                "`validation_error`: `include` has a value other than `view`, or the request has a body. `errors` "
+                "lists the problems, and `loc` starts with `query` or `body`. Fix the request before you send it again."
             ],
             500: [
                 INTERNAL_ERROR,
@@ -108,6 +155,7 @@ def replay_save(
     Use a replay to check that a save is what its commands lead to, to find out whether a newer osrlib plays a game
     differently, or to reproduce a bug. To continue a game, call `POST /v1/saves/{save_id}/restore` instead. To replay a
     session that's still running, first call `POST /v1/sessions/{session_id}/saves`, and pass the new save's `id` here.
+    The operation takes no body, and the server refuses a request that has one.
 
     osrlib starts from the save's *opening*, the state, seed, and ruleset from before the first command, and runs every
     command in the log. The server then compares the replayed game with the save. All three values of `outcome` are 200
@@ -117,7 +165,7 @@ def replay_save(
     unless you pass `Idempotency-Key`.
 
     A replay takes about as long as the game's commands took to run: usually up to several seconds, and longer for
-    battles between dozens of combatants. Two server settings limit it. `BXAPI_MAX_REPLAY_COMMANDS` (1,000 by default)
+    battles between dozens of combatants. Two server settings limit it. `BXAPI_MAX_REPLAY_COMMANDS` (2,000 by default)
     limits the commands in the log. `BXAPI_MAX_REPLAY_WORK` (50,000 by default) limits the work of the time that passes
     in the game: the days since the opening, times the number of party members plus 16, which allows 2,500 days for a
     party of 4. A save over either limit gets 409 `replay_too_long`. Each server process replays one save at a time and
