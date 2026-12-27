@@ -155,11 +155,22 @@ class Settings(BaseSettings):
     gets a 507 for each request that would store more, until it deletes something. 0 turns the
     limit off."""
     max_body_bytes: int = Field(default=8 * 1024 * 1024, ge=1024)
-    """The ordinary request body limit for documents, in bytes (8 MiB by default). On
-    `POST /v1/saves/import`, a player key keeps this limit and a referee key gets four times
-    the limit (32 MiB by default). Only a referee can import a save. For a large save, divide
-    the request size in bytes by four and round up to find the minimum setting it needs.
-    Operations that take no document also cap the body at 65,536 bytes. A larger body gets 413."""
+    """The ordinary request body limit for documents in bytes (8 MiB by default, minimum 1,024 bytes).
+
+    This limit applies to `POST /v1/generate/stocked-level`, `POST /v1/generate/wandering-encounter`,
+    `POST /v1/characters/import`, `POST /v1/adventures`, `POST /v1/adventures/validate`, `POST /v1/settings`,
+    `POST /v1/settings/validate`, `POST /v1/adventures/{adventure_id}/placement-checks`, `POST /v1/sessions`,
+    `POST /v1/campaigns/{campaign_id}/adventures`, `PATCH /v1/campaigns/{campaign_id}/adventures/{key}`,
+    and `POST /v1/sessions/{session_id}/campaign`.
+
+    On `POST /v1/saves/import`, `POST /v1/campaigns`, and `POST /v1/campaigns/import`, a referee key allows
+    four times the ordinary limit (32 MiB by default). A player key keeps the ordinary limit. Only a referee
+    can import a save or campaign. All other operations use the smaller of this setting and 65,536 bytes.
+    A larger body gets 413.
+
+    Divide the largest body a referee sends to import a save, import a campaign, or create a campaign by four
+    and round up to a whole byte. Set the limit to at least that value or the size of your largest ordinary
+    document request body, whichever is larger."""
     body_timeout_seconds: float = Field(default=30, gt=0)
     """How long the server waits for the whole body of a request to arrive, in seconds. A request
     whose body takes longer gets a 408."""
