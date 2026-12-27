@@ -36,6 +36,7 @@ __all__ = [
     "WEST",
     "database",
     "entered",
+    "event_pages",
     "in_the_barrow",
     "ok",
     "opened_at",
@@ -193,10 +194,25 @@ def unhandled(value: Any) -> Any:
     return json.loads(HANDLE.sub(r"\1:", json.dumps(value)))
 
 
+def event_pages(client: TestClient, session_id: str, *, limit: int = 7, **params: Any) -> list[dict[str, Any]]:
+    """Read a session's event log from its start to its end, `limit` events at a time, and return the pages."""
+    pages: list[dict[str, Any]] = []
+    after = 0
+    while not pages or after < pages[-1]["total"]:
+        query = {"after": after, "limit": limit} | params
+        page = ok(client.get(f"/v1/sessions/{session_id}/events", params=query))
+        assert len(page["events"]) == len(page["messages"]) == min(limit, page["total"] - after)
+        assert page["next_after"] == after + len(page["events"])
+        pages.append(page)
+        after = page["next_after"]
+    assert len({page["total"] for page in pages}) == 1
+    return pages
+
+
 def player_bodies(player: TestClient, session_id: str) -> list[str]:
     """Return what a player reads of a session: its info, its player view, its commands, and its events."""
-    paths = ("", "/view", "/commands", "/events?limit=500")
-    return [player.get(f"/v1/sessions/{session_id}{path}").text for path in paths]
+    read = [ok(player.get(f"/v1/sessions/{session_id}{path}")) for path in ("", "/view", "/commands")]
+    return [json.dumps(body) for body in (*read, *event_pages(player, session_id))]
 
 
 def save(client: TestClient, session_id: str, **body: Any) -> dict[str, Any]:

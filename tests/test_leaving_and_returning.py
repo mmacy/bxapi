@@ -1,5 +1,6 @@
 """Characters who stay in town, trips that stay open, fallen parties, and returns to an adventure, through the API."""
 
+import json
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -13,7 +14,7 @@ from tests.support.adventures import ENTER_HALL, HALL, MARSH
 from tests.support.characters import character_at
 from tests.support.combat import goblins
 from tests.support.scenario import Scenario
-from tests.support.sessions import SEED, Oracle, ok, problem
+from tests.support.sessions import SEED, Oracle, ok, player_bodies, problem
 
 TO_TOWN = {"command_type": "place_party", "location": {"kind": "town"}}
 END = {"command_type": "end_expedition"}
@@ -70,13 +71,26 @@ def test_a_character_who_stays_in_town_can_rejoin(player: TestClient, referee: T
 def test_only_a_referee_sees_the_record_of_a_character_who_stays_in_town(
     player: TestClient, referee: TestClient
 ) -> None:
-    play = in_the_hall(player, referee)
+    party = [character_at(name, "fighter", 5) for name in ("Hild", "Bran")]
+    party[1].inventory.purse.gp = 73519
+    play = Scenario(player, referee, party, adventure=HALL)
     _, bran = play.members
-    play.play(left_behind(bran))
+    play.play({"command_type": "advance_time", "n": 98765, "unit": "round"})
+    outcome = play.accept(left_behind(bran), include="view")
     [record] = referee_view(play)["away"]
-    assert record["character"]["id"] == bran and "left_round" in record
-    [seen] = play.view()["away"]
-    assert set(seen) == {"id", "name", "class_id", "class_name", "kind", "conditions", "dead"}
+    assert record["character"]["inventory"]["purse"]["gp"] == 73519
+    left_round = record["left_round"]
+    assert left_round >= 98765
+    # The clock goes on, so that no public value equals the round when the character left.
+    later = play.accept({"command_type": "rest", "kind": "day"}, include="view")
+    for view in (outcome["view"], later["view"], play.view()):
+        [seen] = view["away"]
+        assert set(seen) == {"id", "name", "class_id", "class_name", "kind", "conditions", "dead"}
+    log = json.dumps(play.log())
+    for text in (json.dumps(later), log, *player_bodies(player, play.id)):
+        for secret in ("73519", str(left_round), "left_round", "refused_by", "treasure_baseline_cp"):
+            assert secret not in text
+    assert "73519" not in json.dumps(outcome) and "left_round" not in json.dumps(outcome)
 
 
 # Trips that stay open
@@ -91,13 +105,14 @@ def test_a_trip_stays_open_in_town_until_the_party_ends_it(player: TestClient, r
     play.refuse(LEAVE, "town.expedition.open")
     play.play(END)
     assert play.view()["expedition_open"] is False
-    play.play(ENTER_HALL)
+    play.play(ENTER_HALL, TO_TOWN | {"ends_expedition": True})
+    assert play.view()["expedition_open"] is False
 
 
 # Fallen parties
 
 
-def test_carrying_on_replaces_a_fallen_party_and_leaves_the_session_ended(
+def test_carrying_on_replaces_a_fallen_party_and_a_referee_resumes_the_game(
     player: TestClient, referee: TestClient
 ) -> None:
     play, hild, bran = fallen(player, referee)
@@ -108,6 +123,10 @@ def test_carrying_on_replaces_a_fallen_party_and_leaves_the_session_ended(
     assert hild not in [member["id"] for member in view["party"]]
     play.refuse(carrying_on(bran), "party.carry_on.not_fallen")
     play.refuse(ENTER_HALL, "session.command.wrong_mode")
+    # A referee brings the new party back into play.
+    placed = play.accept(TO_TOWN | {"ends_expedition": True})
+    assert (placed["mode"], placed["ended"]) == ("town", False)
+    play.play(ENTER_HALL)
 
 
 def test_a_new_member_does_not_restore_a_fallen_party(player: TestClient, referee: TestClient) -> None:
@@ -169,13 +188,14 @@ def test_an_imported_return_resumes_and_a_player_sees_nothing_of_the_time_away(
     assert play.view()["mode"] == "returning"
     play.refuse({"command_type": "set_out"}, "session.command.wrong_mode")
 
-    before = len(play.log(referee=True))
-    outcome = play.accept({"command_type": "resume_adventure"})
+    before, seen = len(play.log(referee=True)), play.log()
+    outcome = play.accept({"command_type": "resume_adventure"}, include="view")
     assert (outcome["mode"], outcome["ended"]) == ("town", False)
     happened = play.log(referee=True)[before:]
     missed = [event for event in happened if event["visibility"] == "referee"]
     assert "dawn_dusk" in {event["event_type"] for event in missed}
     assert [event["event_type"] for event in outcome["events"]] == ["adventure_resumed"]
-    assert len(play.log(referee=True)) - len(play.log()) >= len(missed)
-    assert all(event["visibility"] == "player" for event in play.log())
+    assert play.log() == seen + outcome["events"]
+    for text in (json.dumps(outcome), *player_bodies(player, play.id)):
+        assert "dawn_dusk" not in text
     play.play({"command_type": "set_out"})

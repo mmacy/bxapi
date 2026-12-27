@@ -11,7 +11,7 @@ from tests.support.adventures import MARSH
 from tests.support.characters import character_at
 from tests.support.combat import goblins
 from tests.support.scenario import Scenario
-from tests.support.sessions import ok, problem
+from tests.support.sessions import ok, player_bodies, problem
 
 SET_OUT = {"command_type": "set_out"}
 NORTH = {"command_type": "travel", "direction": "north"}
@@ -41,8 +41,7 @@ def referee_view(play: Scenario) -> dict[str, Any]:
 
 def what_a_player_reads(play: Scenario) -> str:
     """Return everything about the session that a player can read, as text."""
-    paths = ("", "/view", "/commands", "/events?limit=500")
-    return "\n".join(play.player.get(f"/v1/sessions/{play.id}{path}").text for path in paths)
+    return "\n".join(player_bodies(play.player, play.id))
 
 
 # The adventure's info
@@ -101,7 +100,7 @@ def test_a_travelling_session_restores_from_a_save(player: TestClient, referee: 
 
 def test_a_player_never_learns_that_the_party_is_lost(player: TestClient, referee: TestClient) -> None:
     play = on_the_marsh(player, referee)
-    outcomes = [play.accept(command) for command in (SET_OUT, NORTH, NORTH)]
+    outcomes = [play.accept(command, include="view") for command in (SET_OUT, NORTH, NORTH)]
 
     # The party believes that it went straight north, and the referee sees where it is.
     journey = referee_view(play)["journey"]
@@ -116,8 +115,12 @@ def test_a_player_never_learns_that_the_party_is_lost(player: TestClient, refere
     seen = [event for outcome in outcomes for event in outcome["events"]]
     assert not REFEREE_EVENTS & types_of(seen + play.log())
     assert [event["at"] for event in play.log() if event["event_type"] == "hex_entered"] == ["0403", "0402"]
+    # Each move names a neighbour of the hex where the party believes it is, and 0504 is one of 0404 and of 0403.
+    for outcome in outcomes:
+        assert outcome["view"]["travel"].pop("moves")
     for text in (what_a_player_reads(play), json.dumps(outcomes)):
-        assert '"0603"' not in text and "reckoned" not in text and "veer" not in text
+        for secret in ('"0504"', '"0603"', "reckoned", "veer", "journey"):
+            assert secret not in text
     problem(player.get(f"/v1/sessions/{play.id}/referee-view"), 403, "referee_required")
     problem(player.get(f"/v1/sessions/{play.id}/events", params={"visibility": "referee"}), 403, "referee_required")
 
@@ -125,7 +128,7 @@ def test_a_player_never_learns_that_the_party_is_lost(player: TestClient, refere
 def test_a_player_never_sees_the_rolls_of_a_flight_on_the_road(player: TestClient, referee: TestClient) -> None:
     play = on_the_marsh(player, referee, seed=FLIGHT_SEED)
     play.play(SET_OUT, goblins(90, stance="hostile"))
-    outcome = play.accept({"command_type": "evade"})
+    outcome = play.accept({"command_type": "evade"}, include="view")
     assert {"evasion_rolled", "flight_rolled"} <= types_of(play.log(referee=True))
     assert not REFEREE_EVENTS & types_of(outcome["events"] + play.log())
     text = what_a_player_reads(play) + json.dumps(outcome)

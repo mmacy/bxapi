@@ -19,6 +19,7 @@ the client `game`:
 - A session of each adventure in the dungeon, and a save of each session.
 """
 
+import contextlib
 import gzip
 import json
 import sqlite3
@@ -60,7 +61,7 @@ def _session(client: TestClient, adventure_id: str, character_id: str) -> tuple[
 def _build(database: Path) -> dict[str, str]:
     """Fill the database through the API, and return the ids that the test looks for by name."""
     keys = (ApiKey.model_validate({"client": "game", "key": REFEREE_KEY, "role": "referee"}),)
-    settings = Settings(database=str(database), api_keys=keys, _env_file=None)  # pyright: ignore[reportCallIssue]
+    settings = Settings(database=str(database), api_keys=keys)
     headers = {"Authorization": f"Bearer {REFEREE_KEY}"}
     with TestClient(create_app(settings), base_url="http://localhost", headers=headers) as client:
         body = {"name": "Hild", "class_id": "fighter", "alignment": "lawful", "seed": 7}
@@ -85,8 +86,9 @@ def _build(database: Path) -> dict[str, str]:
 
 def main() -> None:
     """Write the two files beside this script."""
-    here = Path(__file__).parent
-    with tempfile.TemporaryDirectory() as directory:
+    here = Path(__file__).resolve().parent
+    # In an empty directory, the server's settings don't read the checkout's `.env` file.
+    with tempfile.TemporaryDirectory() as directory, contextlib.chdir(directory):
         database = Path(directory) / "bxapi.db"
         ids = _build(database)
         connection = sqlite3.connect(database)

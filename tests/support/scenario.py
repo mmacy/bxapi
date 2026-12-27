@@ -12,10 +12,11 @@ from osrlib.core.events import Visibility
 from osrlib.core.ruleset import Ruleset
 from osrlib.crawl.adventure import Adventure
 from osrlib.crawl.commands import ALL_COMMAND_CLASSES, CommandKind, parse_command
+from osrlib.messages import format_message
 
 from bxapi.adventures import adventure_document
 from tests.support.adventures import BARROW, BARROW_ID
-from tests.support.sessions import SEED, Oracle, ok, problem, start, unhandled
+from tests.support.sessions import SEED, Oracle, event_pages, ok, problem, start, unhandled
 
 __all__ = ["Scenario", "rejection_codes", "event_codes"]
 
@@ -146,8 +147,15 @@ class Scenario:
         return view
 
     def log(self, *, referee: bool = False) -> list[dict[str, Any]]:
-        """Return every event the player (or the referee) can read, in order."""
-        params = {"limit": 500} | ({"visibility": "referee"} if referee else {})
-        return ok((self.referee if referee else self.player).get(f"/v1/sessions/{self.id}/events", params=params))[
-            "events"
-        ]
+        """Return every event the player (or the referee) can read, in order.
+
+        The function reads the log in small pages, and checks that the events and their messages are the oracle's.
+        """
+        visibility = Visibility.REFEREE if referee else Visibility.PLAYER
+        pages = event_pages(self.referee if referee else self.player, self.id, visibility=visibility.value)
+        events = [event for page in pages for event in page["events"]]
+        expected = self.oracle.log(visibility)
+        assert unhandled(events) == unhandled([event.model_dump(mode="json") for event in expected])
+        messages = [message for page in pages for message in page["messages"]]
+        assert messages == [format_message(event) for event in expected]
+        return events
