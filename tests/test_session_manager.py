@@ -1,7 +1,9 @@
 import secrets
 import threading
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from time import monotonic
 from typing import Any
 from unittest import mock
 
@@ -12,7 +14,7 @@ from osrlib.core.events import Visibility
 from osrlib.core.items import Coins
 from osrlib.core.rng import RngStreams
 from osrlib.core.ruleset import Ruleset
-from osrlib.crawl.adventure import Adventure, TownSpec
+from osrlib.crawl.adventure import Adventure, AdventurePlacement, SitePlacement, TownSpec
 from osrlib.crawl.commands import (
     AddJournalEntry,
     Command,
@@ -32,7 +34,9 @@ from osrlib.persistence import load_game, save_game
 from bxapi.adventures import builtin_adventures
 from bxapi.db import Database
 from bxapi.errors import ApiError
-from bxapi.session_manager import MAX_PARTY_SIZE, SessionManager
+from bxapi.session_manager import MAX_PARTY_SIZE, Held, SessionManager, session_fields
+
+from .support.adventures import MARSH
 
 CLIENT = "game"
 BARROW = builtin_adventures()["builtin-barrow"].adventure
@@ -145,6 +149,75 @@ def feature_handle(manager: SessionManager, session_id: str) -> str:
         session_id,
         lambda game: build_player_view(game).explored[0].features[0].id,
     )
+
+
+def test_start_stores_the_supplied_map_in_place_of_the_bundled_one(databases: Callable[[], Database]) -> None:
+    db = databases()
+    manager = SessionManager(db, cache_size=1)
+    assert MARSH.setting is not None
+    setting = MARSH.setting.model_copy(update={"name": "The Red Marsh"})
+    placement = AdventurePlacement(town="alder", dungeons={"hall": SitePlacement(at="0303")})
+    row = manager.start(
+        CLIENT,
+        name=None,
+        adventure_id="marsh",
+        adventure=MARSH,
+        party=party(),
+        seed=11,
+        ruleset=None,
+        setting=setting,
+        placement=placement,
+    )
+    stored = db.get_session_with_document(CLIENT, row.id)
+    assert stored is not None and row.name == MARSH.name
+    adventure = load_game(stored.document).adventure
+    assert (adventure.setting, adventure.placement) == (setting, placement)
+    assert MARSH.setting != setting and MARSH.placement != placement
+
+
+def test_adopt_registers_the_interpreter_and_reuses_the_game_only_for_its_client(
+    databases: Callable[[], Database],
+) -> None:
+    db = databases()
+    manager = SessionManager(db, cache_size=1)
+    game = GameSession.new(party(), BARROW, seed=13)
+    fields = session_fields(game, name="First run", adventure_id=None)
+    assert fields["document"] == save_game(game)
+    row = db.insert_session(CLIENT, **fields)
+    assert row.name == "First run" and row.adventure_id is None
+    manager.adopt(row, game)
+    assert len(game.listeners) == 1 and isinstance(game.listeners[0], Interpreter)
+    with pytest.raises(ApiError) as caught:
+        manager.execute("other", row.id, ENTER)
+    assert (caught.value.status, caught.value.code) == (404, "not_found")
+    with mock.patch.object(db, "get_session_with_document", side_effect=AssertionError("reloaded the game")):
+        assert manager.execute(CLIENT, row.id, ENTER).revision == 1
+    assert game.mode == SessionMode.EXPLORING
+    assert manager.loaded() == [(CLIENT, row.id)]
+
+
+def test_an_adopted_game_is_reloaded_if_another_process_advanced_it(databases: Callable[[], Database]) -> None:
+    db = databases()
+    manager = SessionManager(db, cache_size=1)
+    game = GameSession.new(party(), BARROW, seed=15)
+    row = db.insert_session(CLIENT, **session_fields(game, name=None, adventure_id="builtin-barrow"))
+    manager.adopt(row, game)
+    SessionManager(databases(), cache_size=1).execute(CLIENT, row.id, ENTER)
+    with manager.hold(CLIENT, row.id) as held:
+        assert held.game is not game
+        assert (held.revision, held.game.mode) == (1, SessionMode.EXPLORING)
+
+
+def test_failed_adoption_leaves_the_stored_game_playable(databases: Callable[[], Database]) -> None:
+    db = databases()
+    manager = SessionManager(db, cache_size=1)
+    game = GameSession.new(party(), BARROW, seed=14)
+    row = db.insert_session(CLIENT, **session_fields(game, name=None, adventure_id="builtin-barrow"))
+    with mock.patch.object(GameSession, "register_listener", side_effect=RuntimeError("listener failed")):
+        manager.adopt(row, game)
+    with manager.hold(CLIENT, row.id) as held:
+        assert held.game is not game and isinstance(held.game.listeners[0], Interpreter)
+    assert manager.execute(CLIENT, row.id, ENTER).revision == 1
 
 
 def test_new_sessions_persist_independent_handle_keys_and_keep_them_out_of_views(
@@ -418,6 +491,51 @@ def test_a_snapshot_has_the_revision_of_the_state_it_read(databases: Callable[[]
     there.execute(CLIENT, session_id, ENTER)
     entered = here.snapshot(CLIENT, session_id, lambda game: game.mode)
     assert (entered.value, entered.revision) == (SessionMode.EXPLORING, 1)
+
+
+def test_hold_reads_the_stored_revision_and_a_concurrent_command_waits_until_timeout(
+    databases: Callable[[], Database],
+) -> None:
+    db = databases()
+    timeout = 0.05
+    manager = SessionManager(db, cache_size=1, lock_timeout=timeout)
+    session_id = start(manager, 23)
+    SessionManager(databases(), cache_size=1).execute(CLIENT, session_id, ENTER)
+    stored = db.get_session_with_document(CLIENT, session_id)
+    assert stored is not None
+    with ThreadPoolExecutor(max_workers=1) as worker, manager.hold(CLIENT, session_id) as held:
+        assert isinstance(held, Held) and held.revision == stored.revision == 1
+        assert save_game(held.game) == stored.document
+        started = monotonic()
+        command = worker.submit(manager.execute, CLIENT, session_id, EAST)
+        with pytest.raises(ApiError) as caught:
+            command.result(timeout=5)
+        assert monotonic() - started >= timeout
+        assert (caught.value.status, caught.value.code, caught.value.extras) == (409, "session_busy", {"revision": 1})
+    assert db.get_session_with_document(CLIENT, session_id) == stored
+    assert manager.execute(CLIENT, session_id, EAST).revision == 2
+
+
+def test_hold_reports_the_same_missing_foreign_and_unreadable_sessions_as_execute(
+    databases: Callable[[], Database],
+) -> None:
+    db = databases()
+    manager = SessionManager(db, cache_size=2)
+    foreign = start(manager, 24, client="other")
+    fields = session_fields(oracle(25), name=None, adventure_id="builtin-barrow")
+    fields["document"]["schema_version"] += 1
+    unreadable = db.insert_session(CLIENT, **fields)
+    for session_id, status, code in (
+        ("missing", 404, "not_found"),
+        (foreign, 404, "not_found"),
+        (unreadable.id, 500, "session_unreadable"),
+    ):
+        with pytest.raises(ApiError) as held, manager.hold(CLIENT, session_id):
+            pytest.fail("hold yielded an inaccessible session")
+        with pytest.raises(ApiError) as executed:
+            manager.execute(CLIENT, session_id, ENTER)
+        assert (held.value.status, held.value.code) == (status, code)
+        assert held.value.problem() == executed.value.problem()
 
 
 class _RacingDatabase(Database):

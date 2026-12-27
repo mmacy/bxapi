@@ -42,7 +42,7 @@ from dataclasses import dataclass
 
 from osrlib.core.ruleset import Ruleset
 from osrlib.core.validation import Rejection
-from osrlib.crawl.adventure import Adventure, validate_adventure
+from osrlib.crawl.adventure import Adventure, AdventurePlacement, Setting, validate_adventure
 from osrlib.crawl.commands import (
     AddMember,
     CarryOn,
@@ -64,13 +64,14 @@ from osrlib.errors import ContentValidationError, OsrlibError, StartRefused
 from osrlib.persistence import load_game, save_game
 from pydantic import ValidationError
 
-from bxapi.db import Database, SessionRow, utc_now
+from bxapi.db import Database, SessionFields, SessionRow, utc_now
 from bxapi.errors import ApiError, conflict, invalid, not_found
 
 __all__ = [
     "LOCK_TIMEOUT_SECONDS",
     "MAX_PARTY_SIZE",
     "Executed",
+    "Held",
     "Previewed",
     "SessionManager",
     "Snapshot",
@@ -79,6 +80,7 @@ __all__ = [
     "party_full",
     "party_too_large",
     "session_busy",
+    "session_fields",
     "session_unreadable",
     "validate_loaded_adventure",
 ]
@@ -112,8 +114,7 @@ _FIRST_STAND_IN = 0xA1
 _log = logging.getLogger("bxapi")
 
 type _Key = tuple[str, str]
-"""A client name and a session id. The cache key includes the client, so a request finds only its
-client's sessions."""
+"""A client name and a session id. Another client's request never waits on this client's lock."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,25 +153,49 @@ class Snapshot[T]:
 
 
 @dataclass(frozen=True, slots=True)
-class _Loaded:
+class Held:
+    """A game and revision from [`hold`][bxapi.session_manager.SessionManager.hold]."""
+
     game: GameSession
+    """The stored game. Use it for osrlib's checks only. Never execute a command on it."""
     revision: int
+    """The revision to check when you write the campaign."""
 
 
 class _Slot:
-    """The lock of one session, and its loaded copy while it's in the cache.
+    """The lock of one session, independent of the cache.
 
-    `users` counts the requests that hold the lock or wait for it. The manager removes a slot when
-    the session leaves the cache and `users` is 0. So a request that arrives after the manager evicts
-    a session, while another request still uses it, waits on the same lock as that request.
+    `users` counts the requests that hold the lock or wait for it. They all use the same lock even if
+    the manager evicts the session while a request uses it.
     """
 
-    __slots__ = ("loaded", "lock", "users")
+    __slots__ = ("lock", "users")
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
         self.users = 0
-        self.loaded: _Loaded | None = None
+
+
+def session_fields(game: GameSession, *, name: str | None, adventure_id: str | None) -> SessionFields:
+    """Return the session fields for [`open_run`][bxapi.db.Database.open_run] or a standalone session.
+
+    Args:
+        game: The game to store.
+        name: The session's name, or `None` to use the adventure's name.
+        adventure_id: The stored or built-in adventure's id, or `None` if the game has no such id.
+
+    Returns:
+        The save document and the session info that describes it.
+    """
+    return SessionFields(
+        name=name if name is not None else game.adventure.name,
+        adventure_id=adventure_id,
+        adventure_name=game.adventure.name,
+        mode=game.mode.value,
+        clock_rounds=game.clock.rounds,
+        ruleset=game.ruleset.model_dump(mode="json"),
+        document=save_game(game),
+    )
 
 
 def session_unreadable(resource: str) -> ApiError:
@@ -401,11 +426,13 @@ class SessionManager:
         self._cache_size = cache_size
         self._lock_timeout = lock_timeout
         self._now = now
-        # The mutex guards `_slots`, `_cache`, and each slot's `users` and `loaded`. A request never
+        # The mutex guards `_slots`, `_cache`, and each slot's `users`. A request never
         # waits for a session's lock while it holds the mutex, so the two can't deadlock.
         self._mutex = threading.Lock()
         self._slots: dict[_Key, _Slot] = {}
-        self._cache: OrderedDict[_Key, _Slot] = OrderedDict()
+        # Session ids are unique across clients. An adopted row has no client name, so the first
+        # request must confirm ownership in the database before it can use the game.
+        self._cache: OrderedDict[str, tuple[str | None, Held]] = OrderedDict()
 
     # Starting sessions
 
@@ -419,6 +446,8 @@ class SessionManager:
         party: Party,
         seed: int,
         ruleset: Ruleset | None,
+        setting: Setting | None = None,
+        placement: AdventurePlacement | None = None,
     ) -> SessionRow:
         """Start a new game in town and store it at revision 0.
 
@@ -434,6 +463,9 @@ class SessionManager:
                 id the next `character-NNNN` id.
             seed: The master seed.
             ruleset: The optional rules, or `None` for the rules as written.
+            setting: The map to use in place of any map the adventure includes.
+            placement: The adventure's home town and dungeon sites on that map. Pass both
+                `setting` and `placement`, or omit both to use the adventure as written.
 
         Returns:
             The stored session.
@@ -444,7 +476,8 @@ class SessionManager:
                 the party, like one in which two members arrive with the same id. The error then has
                 osrlib's `rejections`. osrlib keeps an id a member already has, and skips it when it
                 assigns ids to the others. A command identifies a party member by id.
-            osrlib.errors.StartRefused: If `GameSession.new` refuses the adventure.
+            osrlib.errors.StartRefused: If `GameSession.new` refuses the adventure, setting, or placement.
+            ValueError: If you pass only one of `setting` and `placement`.
         """
         if len(party.members) > MAX_PARTY_SIZE:
             raise party_too_large()
@@ -455,6 +488,8 @@ class SessionManager:
                 seed=seed,
                 ruleset=ruleset,
                 player_handle_key=secrets.token_bytes(32),
+                setting=setting,
+                placement=placement,
             )
         except StartRefused as error:
             # The API reports a party that osrlib can't start with as party_invalid, and any other refusal is about
@@ -481,21 +516,48 @@ class SessionManager:
 
     def _store_new(self, client: str, *, name: str | None, adventure_id: str | None, game: GameSession) -> SessionRow:
         _attach_listeners(game)
-        row = self._db.insert_session(
-            client,
-            name=name if name is not None else game.adventure.name,
-            adventure_id=adventure_id,
-            adventure_name=game.adventure.name,
-            mode=game.mode.value,
-            clock_rounds=game.clock.rounds,
-            ruleset=game.ruleset.model_dump(mode="json"),
-            document=save_game(game),
-        )
-        with self._locked((client, row.id)) as slot:
-            self._remember((client, row.id), slot, _Loaded(game, row.revision))
+        row = self._db.insert_session(client, **session_fields(game, name=name, adventure_id=adventure_id))
+        self._remember(client, row.id, Held(game, row.revision))
         return row
 
+    def adopt(self, row: SessionRow, game: GameSession) -> None:
+        """Register listeners and cache a game after [`open_run`][bxapi.db.Database.open_run] commits.
+
+        If either step fails, the server logs the failure and can load the game on the next request.
+
+        Args:
+            row: The session row the database returned.
+            game: The game you stored, with no listeners registered.
+        """
+        try:
+            _attach_listeners(game)
+            self._remember(None, row.id, Held(game, row.revision))
+        except Exception:
+            _log.exception("Couldn't cache the stored session %s", row.id)
+
     # Using sessions
+
+    @contextmanager
+    def hold(self, client: str, session_id: str) -> Iterator[Held]:
+        """Lock a session for a read and a campaign change that depends on it.
+
+        Take the campaign's lock first. Check the session revision in the transaction too,
+        because another server process can still write the session.
+
+        Args:
+            client: The caller's client.
+            session_id: The session's id.
+
+        Yields:
+            The game and its revision. Use the game only for reads inside the block.
+
+        Raises:
+            ApiError: With 404 `not_found` if the client has no such session, 409 `session_busy`
+                if the lock times out, or 500 `session_unreadable` if osrlib can't load the game.
+        """
+        key = (client, session_id)
+        with self._locked(key):
+            yield self._current(key)
 
     def execute(
         self,
@@ -551,8 +613,8 @@ class SessionManager:
         # An accepted command stores the session's document again, so a client at its storage limit gets
         # the refusal before osrlib does any work.
         self._db.require_room(client)
-        with self._locked(key) as slot:
-            loaded = self._current(key, slot)
+        with self._locked(key):
+            loaded = self._current(key)
             if expected_revision is not None and expected_revision != loaded.revision:
                 raise conflict(
                     "revision_conflict",
@@ -583,12 +645,12 @@ class SessionManager:
             except BaseException:
                 # osrlib may have applied part of the command before the exception, and the
                 # database doesn't have it, so the loaded copy no longer matches the database.
-                self._drop(key, slot)
+                self.forget(client, session_id)
                 raise
             if not written:
-                self._drop(key, slot)
+                self.forget(client, session_id)
                 raise self._busy(key)
-            self._remember(key, slot, _Loaded(game, revision))
+            self._remember(client, session_id, Held(game, revision))
             view = build_player_view(game) if with_view else None
             return Executed(result=result, mode=game.mode, revision=revision, view=view)
 
@@ -629,9 +691,7 @@ class SessionManager:
                 `session_unreadable`, if osrlib can't load the stored session, or can't load the copy it makes
                 for the preview. Also any error that `authorize` raises.
         """
-        key = (client, session_id)
-        with self._locked(key) as slot:
-            loaded = self._current(key, slot)
+        with self.hold(client, session_id) as loaded:
             if authorize is not None:
                 authorize(loaded.game)
             _require_room_in_party(loaded.game, command)
@@ -684,9 +744,7 @@ class SessionManager:
                 session's lock for longer than the lock timeout. With status 500 and the code
                 `session_unreadable`, if osrlib can't load the stored session.
         """
-        key = (client, session_id)
-        with self._locked(key) as slot:
-            loaded = self._current(key, slot)
+        with self.hold(client, session_id) as loaded:
             return Snapshot(value=reader(loaded.game), revision=loaded.revision)
 
     def forget(self, client: str, session_id: str) -> None:
@@ -696,23 +754,23 @@ class SessionManager:
             client: The client the session belonged to.
             session_id: The session's id.
         """
-        key = (client, session_id)
         with self._mutex:
-            slot = self._cache.pop(key, None)
-            if slot is not None:
-                slot.loaded = None
-                if slot.users == 0:
-                    del self._slots[key]
+            cached = self._cache.get(session_id)
+            if cached is not None and cached[0] in (None, client):
+                del self._cache[session_id]
 
     def loaded(self) -> list[tuple[str, str]]:
-        """Return the client and id of each session in the cache, from the one used longest ago to the latest."""
+        """List cached sessions with a known client, from the one used longest ago to the latest.
+
+        An adopted session appears after the first request that confirms its client.
+        """
         with self._mutex:
-            return list(self._cache)
+            return [(client, sid) for sid, (client, _) in self._cache.items() if client is not None]
 
     # The cache
 
     @contextmanager
-    def _locked(self, key: _Key) -> Iterator[_Slot]:
+    def _locked(self, key: _Key) -> Iterator[None]:
         with self._mutex:
             slot = self._slots.get(key)
             if slot is None:
@@ -722,13 +780,13 @@ class SessionManager:
             if not slot.lock.acquire(timeout=self._lock_timeout):
                 raise self._busy(key, waited_seconds=self._lock_timeout)
             try:
-                yield slot
+                yield
             finally:
                 slot.lock.release()
         finally:
             with self._mutex:
                 slot.users -= 1
-                if slot.users == 0 and slot.loaded is None:
+                if slot.users == 0:
                     del self._slots[key]
 
     def _busy(self, key: _Key, *, waited_seconds: float | None = None) -> ApiError:
@@ -739,47 +797,45 @@ class SessionManager:
             return not_found("session", session_id)
         return session_busy(revision, waited_seconds=waited_seconds)
 
-    def _current(self, key: _Key, slot: _Slot) -> _Loaded:
+    def _current(self, key: _Key) -> Held:
         """Return the session as the database has it now. The caller holds the slot's lock."""
         client, session_id = key
         with self._mutex:
-            loaded = slot.loaded
-        if loaded is not None:
+            cached = self._cache.get(session_id)
+        if cached is not None and cached[0] in (None, client):
+            owner, loaded = cached
             stored = self._db.get_session_revision(client, session_id)
+            if stored is None:
+                if owner == client:
+                    self.forget(client, session_id)
+                raise not_found("session", session_id)
             if stored == loaded.revision:
-                self._remember(key, slot, loaded)
+                self._remember(client, session_id, loaded)
                 return loaded
         row = self._db.get_session_with_document(client, session_id)
         if row is None:
-            self._drop(key, slot)
             raise not_found("session", session_id)
         try:
             game = load_game(row.document)
         except OsrlibError as error:
-            self._drop(key, slot)
+            self.forget(client, session_id)
             raise _unreadable("session", session_id, error) from error
         _attach_listeners(game)
-        loaded = _Loaded(game, row.revision)
-        self._remember(key, slot, loaded)
+        loaded = Held(game, row.revision)
+        self._remember(client, session_id, loaded)
         return loaded
 
-    def _remember(self, key: _Key, slot: _Slot, loaded: _Loaded) -> None:
+    def _remember(self, client: str | None, session_id: str, loaded: Held) -> None:
         """Put a loaded session in the cache as the latest used, and evict the oldest past the limit."""
         with self._mutex:
-            slot.loaded = loaded
-            self._cache[key] = slot
-            self._cache.move_to_end(key)
+            # A request may already have loaded or advanced a session since its insert committed.
+            cached = self._cache.get(session_id)
+            if cached is not None and (client is None or cached[1].revision > loaded.revision):
+                return
+            self._cache[session_id] = (client, loaded)
+            self._cache.move_to_end(session_id)
             while len(self._cache) > self._cache_size:
-                old_key, old = self._cache.popitem(last=False)
-                old.loaded = None
-                if old.users == 0:
-                    del self._slots[old_key]
-
-    def _drop(self, key: _Key, slot: _Slot) -> None:
-        """Take a session out of the cache. The caller holds the slot's lock, so the slot stays."""
-        with self._mutex:
-            slot.loaded = None
-            self._cache.pop(key, None)
+                self._cache.popitem(last=False)
 
 
 def _require_room_in_party(game: GameSession, command: Command) -> None:
