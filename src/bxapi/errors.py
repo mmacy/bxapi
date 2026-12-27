@@ -144,8 +144,9 @@ _CAMPAIGN_CONFLICTS: dict[str, str] = {
     "run_not_open": "That run isn't the campaign's open run. Read open_run and last_run in the campaign's info.",
     "other_session": "That session isn't a session of this run. Name a session whose campaign is this run.",
     "state_invalid": (
-        "The game's state was changed outside play, so the server couldn't read the campaign after this change. "
-        "Restore another save of the run and close the run with its session, or abandon the run."
+        "osrlib can't read back what this request would store, so nothing changed. If you're closing a run, restore "
+        "another save of the run and close the run with its session, or abandon the run. If you're opening one, open "
+        "another adventure."
     ),
     "key_taken": (
         "The campaign can't use that key for another adventure. Send another key. A party promoted from a session "
@@ -318,8 +319,9 @@ class Problem(BaseModel):
     retainer. Present on `party_invalid` when osrlib refuses to start a game with the party: osrlib's reasons, such as
     `session.start.party_invalid`. A `content_invalid` for a game that osrlib refuses to start has them too. Present
     on `hand_off_refused`: why osrlib can't take the party out of the session or start a campaign with it, such as
-    `session.hand_off.still_playing`. Present on `campaign_refused`: why osrlib won't open or close the run, such as
-    `campaign.run.open`. For players, the server omits `params.id` from `session.hand_off.reserved_id`."""
+    `session.hand_off.still_playing`. Present on `campaign_refused`: why osrlib won't open the run, close it, or
+    attach the session to it, such as `campaign.run.open`. For players, the server omits `params.id` from
+    `session.hand_off.reserved_id`."""
     campaign_id: str | SkipJsonSchema[None] = left_out_when_none()
     """Present on `session_in_campaign`: the `id` of the campaign that the session belongs to."""
     reason: CampaignConflictReason | SkipJsonSchema[None] = left_out_when_none()
@@ -328,8 +330,9 @@ class Problem(BaseModel):
     - `run_open`: The campaign has an open run. Close or abandon the run, then change the ruleset.
     - `run_not_open`: The run in the path isn't the open one. Read `open_run` and `last_run` in the campaign's info.
     - `other_session`: The session isn't one of this run. Send the id of a session whose `campaign` is this run.
-    - `state_invalid`: The game's state was changed outside play, so the server couldn't read the campaign after this
-      change. Restore another save of the run and close the run with its session, or abandon the run.
+    - `state_invalid`: osrlib can't read back the campaign or the session that the request would store, for example
+      because the save of the game was edited. Nothing changed. To end the run, restore another save of it and close
+      the run with its session, or abandon the run. When the request opens a run, open another adventure.
     - `key_taken`: Another adventure has the key, or the party's history reserves it. Send another key.
     - `adventures_full`: The campaign has 100 adventures, the most that osrlib allows. Start another campaign with the
       party. A referee gets the party's state from the session that closed the last run, and creates the campaign
@@ -527,7 +530,7 @@ def session_in_campaign(campaign_id: str) -> ApiError:
 
 
 def campaign_refused(rejections: Sequence[Rejection]) -> ApiError:
-    """Build the 409 for a run that osrlib won't open or close.
+    """Build the 409 for a run that osrlib won't open or close, or whose game isn't the session's.
 
     Args:
         rejections: osrlib's reasons.
@@ -537,8 +540,8 @@ def campaign_refused(rejections: Sequence[Rejection]) -> ApiError:
     """
     return conflict(
         "campaign_refused",
-        "osrlib refuses to open or close this run. Fix what each of the `rejections` names, and send the request "
-        "again.",
+        "osrlib won't open the run, close it, or attach the session to it, so nothing changed. See `rejections` for "
+        "osrlib's reasons.",
         rejections=list(rejections),
     )
 

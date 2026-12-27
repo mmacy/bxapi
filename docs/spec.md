@@ -81,7 +81,7 @@ Every error response is an RFC 9457 problem document with the media type `applic
 | 409 | `session_busy` | The request waited more than 5 seconds for the session's lock, or another server process wrote the session after this request read it and before this request wrote it. The request had no effect. | `revision` |
 | 409 | `hand_off_refused` | osrlib can't take the party out of the session, or can't start a campaign with it. For `session.hand_off.still_playing`, end the session first. For `session.start.expedition_open`, restore an earlier save and enter a town before you leave the adventure. For `session.start.party_fallen`, send `carry_on`. | `rejections`, osrlib's reasons |
 | 409 | `session_in_campaign` | The session is a run of a campaign that the client still has, or a campaign was started from it. Use that campaign. | `campaign_id` |
-| 409 | `campaign_refused` | osrlib won't open or close the run. Fix what each rejection names. | `rejections`, osrlib's reasons |
+| 409 | `campaign_refused` | osrlib won't open the run, close it, or attach the session to it. Do what each rejection calls for. | `rejections`, osrlib's reasons |
 | 409 | `campaign_conflict` | The campaign's state rules the change out, and osrlib has no code for the cause. | `reason`, one of the values under **Campaigns** |
 | 409 | `campaign_busy` | The request waited more than 5 seconds for the campaign's lock, or another server process changed the campaign after this request read it. The request had no effect. Send it again. | |
 | 409 | `replay_unavailable` | The game began before osrlib 3, so its save has no record of its start to replay. The save can still be restored. | |
@@ -800,7 +800,7 @@ A 409 `campaign_conflict` has a `reason`:
 | `run_open` | The campaign has an open run. Close or abandon the run, then change the ruleset. |
 | `run_not_open` | The run in the path isn't the campaign's open run. Read `open_run` and `last_run` in the campaign's info. |
 | `other_session` | The session isn't a session of this run. Name a session whose `campaign` is this run. |
-| `state_invalid` | The game's state was changed outside play, so the server couldn't read the campaign after the change. Restore another save of the run and close the run with its session, or abandon the run. |
+| `state_invalid` | osrlib can't read back the campaign or the session that the request would store, for example because the game's save was edited. To end the run, restore another save of it and close the run with its session, or abandon the run. When the request opens a run, open another adventure. |
 | `key_taken` | Another adventure of the campaign has the key, or the party's history reserves it: a party promoted from a session reserves the keys of its earlier adventures. Use another key. |
 | `adventures_full` | The campaign has 100 adventures, the most that osrlib allows. Start another campaign with the party: a referee reads the party state of the session that closed the last run, and creates a campaign with it. The party has to be in a town. |
 | `document_full` | With the adventure, the campaign's document would be larger than `BXAPI_MAX_BODY_BYTES`. Do as for `adventures_full`. |

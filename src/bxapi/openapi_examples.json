@@ -34167,7 +34167,7 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "osrlib refuses to open or close this run. Fix what each of the `rejections` names, and send the request again.",
+        "detail": "osrlib won't open the run, close it, or attach the session to it, so nothing changed. See `rejections` for osrlib's reasons.",
         "code": "campaign_refused",
         "request_id": "req_v2wKoTn_oTOI04a0dhs4OQ",
         "rejections": [
@@ -34328,7 +34328,7 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "osrlib refuses to open or close this run. Fix what each of the `rejections` names, and send the request again.",
+        "detail": "osrlib won't open the run, close it, or attach the session to it, so nothing changed. See `rejections` for osrlib's reasons.",
         "code": "campaign_refused",
         "request_id": "req_cjKoAl7qPVgZfP91ezEMaQ",
         "rejections": [
@@ -34690,7 +34690,7 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "osrlib refuses to open or close this run. Fix what each of the `rejections` names, and send the request again.",
+        "detail": "osrlib won't open the run, close it, or attach the session to it, so nothing changed. See `rejections` for osrlib's reasons.",
         "code": "campaign_refused",
         "request_id": "req_CBCIPp45pJy2hEfqDb4MgQ",
         "rejections": [
@@ -35094,7 +35094,7 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "osrlib refuses to open or close this run. Fix what each of the `rejections` names, and send the request again.",
+        "detail": "osrlib won't open the run, close it, or attach the session to it, so nothing changed. See `rejections` for osrlib's reasons.",
         "code": "campaign_refused",
         "request_id": "req_eCWsx2oega-oxiZ7SJzOyA",
         "rejections": [
