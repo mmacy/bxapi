@@ -4,7 +4,14 @@ from collections.abc import Sequence
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Body, Path, Request, Response
-from osrlib.crawl.adventure import Adventure, AdventureLength, PartySpec, UnknownField, measure_adventure
+from osrlib.crawl.adventure import (
+    Adventure,
+    AdventureLength,
+    PartySpec,
+    UnknownField,
+    home_town,
+    measure_adventure,
+)
 from osrlib.errors import ContentValidationError, SaveVersionError
 
 from bxapi.adventures import (
@@ -108,9 +115,12 @@ class AdventurePreview(ApiModel):
     """Recommended character levels and party size as osrlib's `PartySpec`, or `null` when
     unspecified."""
     town: TownInfo
-    """Starting town where new sessions of this adventure begin."""
+    """Starting town where new sessions of this adventure begin. For an adventure with a map, it's the town of the
+    `setting` that the document's `placement` names."""
     dungeons: list[DungeonInfo]
-    """Dungeons in the adventure, in document order."""
+    """Dungeons in the adventure, in document order. For an adventure with a map, the list has only the dungeons that
+    the party's map shows from the start. It leaves out each one that the party has to find or that a condition hides,
+    so the list can be empty."""
     size: Literal["small", "medium", "large"]
     """How long the adventure is, from the number of areas in all its dungeons, as osrlib's `measure_adventure`
     measures it: `small` for up to 23 areas, `medium` for 24 to 54, and `large` for 55 or more. Show it to players who
@@ -243,15 +253,26 @@ def preview_adventure(adventure: Adventure) -> AdventurePreview:
         adventure: The adventure.
 
     Returns:
-        The adventure's name, description, hooks, party, town, dungeon names, size, and credits.
+        The adventure's name, description, hooks, party, town, dungeon names, size, and credits. For an adventure
+        that bundles a setting, the town is the setting's, where the game starts, and the dungeons are the ones on
+        the party's first chart.
     """
+    town, dungeons = adventure.town, adventure.dungeons
+    if adventure.setting is not None and adventure.placement is not None:
+        town = home_town(adventure, adventure.setting, adventure.placement)
+        sites = adventure.placement.dungeons
+        dungeons = tuple(
+            dungeon
+            for dungeon in dungeons
+            if (site := sites.get(dungeon.id)) is not None and site.charted and site.shown_when is None
+        )
     return AdventurePreview(
         name=adventure.name,
         description=adventure.description,
         hooks=list(adventure.hooks),
         party=adventure.party,
-        town=TownInfo(name=adventure.town.name, description=adventure.town.description),
-        dungeons=[DungeonInfo(id=dungeon.id, name=dungeon.name) for dungeon in adventure.dungeons],
+        town=TownInfo(name=town.name, description=town.description),
+        dungeons=[DungeonInfo(id=dungeon.id, name=dungeon.name) for dungeon in dungeons],
         size=measure_adventure(adventure).size,
         author=adventure.author,
         based_on=adventure.based_on,
