@@ -171,8 +171,9 @@ def open_campaign_run(
     Where the run starts depends on the campaign:
 
     - **A first visit without a map** starts in the adventure's town, in `town` mode.
-    - **A first visit on the campaign's map** starts where the party stopped. A party that left the last adventure on
-      the road starts in `traveling` mode on the same hex. The campaign's first run starts in the adventure's home town.
+    - **A first visit on the campaign's map** starts in the adventure's home town if you haven't closed a run yet.
+      Otherwise, the last run you closed determines where the party starts. If it stopped in town, it starts there
+      in `town`. If it left on the road or won on the road or in a dungeon, it starts in `traveling` on the same hex.
     - **A return to an adventure** that has a closed run starts in `returning` mode, with the adventure as the party
       left it. Send `resume_adventure` first, because the session refuses every other command in that mode. Then read
       `mode` in the outcome. It's usually `town` or `traveling`, and it can be `victory`, because the time away can

@@ -391,9 +391,9 @@ def delete_campaign(request: Request, principal: CurrentPrincipal, campaign_id: 
 def get_campaign_view(request: Request, principal: CurrentPrincipal, campaign_id: CampaignId) -> CampaignView:
     """Return osrlib's `CampaignView` of what the players know: the party, the history of runs, and the map.
 
-    Either role can read this view between runs. During a run (`run_open: true`), it still shows the party and
-    map from before the run. Read `GET /v1/sessions/{session_id}/view` for current play. If you lost the session
-    id, filter `GET /v1/sessions` by `campaign_id` and `campaign_run`.
+    Either role can read this view at any time. Use it between runs. During a run (`run_open: true`), it still
+    shows the party and map from before the run. Read `GET /v1/sessions/{session_id}/view` for current play.
+    If you lost the session id, filter `GET /v1/sessions` by `campaign_id` and `campaign_run`.
 
     `adventures` lists only the adventures that somebody opened. For the ones that a player can open, including new ones
     that a referee published, call `GET /v1/campaigns/{campaign_id}/adventures`.

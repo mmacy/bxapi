@@ -142,7 +142,10 @@ ReplayLimit = Literal["commands", "work"]
 _CAMPAIGN_CONFLICTS: dict[str, str] = {
     "run_open": "The campaign has an open run. Close or abandon the run, then send the request again.",
     "run_not_open": "That run isn't the campaign's open run. Read open_run and last_run in the campaign's info.",
-    "other_session": "Choose a session linked to this campaign and run.",
+    "other_session": (
+        "The session you chose doesn't belong to this run. "
+        "Choose a session with the matching campaign id and run number."
+    ),
     "state_invalid": (
         "osrlib can't read back what this request would store, so nothing changed. If you're closing a run, restore "
         "another save of the run and close the run with its session, or abandon the run. If you're opening one, open "
@@ -327,7 +330,8 @@ class Problem(BaseModel):
 
     - `run_open`: The campaign has an open run. Close or abandon the run, then change the ruleset.
     - `run_not_open`: The run in the path isn't the open one. Read `open_run` and `last_run` in the campaign's info.
-    - `other_session`: Choose a session linked to this campaign and run.
+    - `other_session`: The session you chose doesn't belong to this run. Choose a session with the matching
+      campaign id and run number.
     - `state_invalid`: osrlib can't read back the campaign or the session that the request would store, for example
       because the save of the game was edited. Nothing changed. To end the run, restore another save of it and close
       the run with its session, or abandon the run. When the request opens a run, open another adventure.
