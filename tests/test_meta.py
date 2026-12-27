@@ -214,7 +214,7 @@ def _routes() -> list[tuple[str, str]]:
     """Return the method and path of every route, from the routers `create_app` mounts."""
     mounted = [("", meta.health_router)] + [("/v1", router) for router in V1_ROUTERS]
     return [
-        (method, prefix + route.path)
+        (method, prefix + route.path_format)
         for prefix, router in mounted
         for route in router.routes
         if isinstance(route, APIRoute)
