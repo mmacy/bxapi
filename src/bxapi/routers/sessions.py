@@ -1176,10 +1176,11 @@ def send_command(
       choices `town_recruit` lists for the class, and adds the character at the back of the marching order with gold
       and no gear. `leave_behind` takes a dead or petrified member, or a living player character who retires, out of
       the party with everything they carry, so take what the party wants first. An item the adventure still needs
-      stays with the party. When 100 or more characters wait in town, `leave_behind` gets 422 `party_invalid`
-      unless the party has fallen. Use `rejoin` to bring someone back from the view's `away` list first.
-      Departures after the party falls are permanent. `town_roll_recruit_rejections`,
-      `town_enrol_recruit_rejections`, and `town_leave_behind_rejections` answer ahead of time.
+      stays with the party. `town_roll_recruit_rejections`, `town_enrol_recruit_rejections`, and
+      `town_leave_behind_rejections` tell you what osrlib would refuse. They don't count the server's limits.
+      Check the length of the view's `away` list. With 100 or more entries, `leave_behind` gets 422
+      `party_invalid` in preview and execution. Use `rejoin` to make room. When `party_fallen` is `true`,
+      departures are permanent and the waiting limit doesn't apply.
       An `enrol_recruit` or a `rejoin` for a party that already has `max_party_size` members gets 422 `party_invalid`.
     - **Ending a trip and the adventure (`end_expedition`, `leave_adventure`, `carry_on`):** The view's
       `expedition_open` is `true` while the party is on a trip whose treasure isn't shared out. Coming back to town with
@@ -1804,7 +1805,9 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       has an entry for every member in `marching_order`.
     - `town_recruit`: the player character who waits after a `roll_recruit`, with the ability scores and what each
       class asks for, or `null`. `town_roll_recruit_rejections`, `town_enrol_recruit_rejections`, and
-      `town_leave_behind_rejections` answer for `roll_recruit`, `enrol_recruit`, and `leave_behind`.
+      `town_leave_behind_rejections` list osrlib's reasons for refusing `roll_recruit`, `enrol_recruit`, and
+      `leave_behind`. They don't count the server's limits. Even with no rejections, `leave_behind` gets
+      422 `party_invalid` when `away` has 100 or more entries unless `party_fallen` is `true`.
     - `town_features`: the people and places in town that the party can do something with, in the form of a feature in
       `explored`. The view has them in every mode, and `use_feature` accepts them in `town` mode.
     - `town_offered_services` and `town_service_kinds`: the places the author listed, each with its `kind`, `name`, and
