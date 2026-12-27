@@ -80,7 +80,8 @@ starting with a letter or a digit.
 osrlib refuses another key with a `ValueError` that it also raises for a key in use, so a request model has to check the
 format first."""
 
-type RunOutcome = Literal["won", "left", "fallen", "abandoned"]
+RunOutcome = Literal["won", "left", "fallen", "abandoned"]
+"""How a run ended."""
 
 
 # What the server stores beside a campaign document
