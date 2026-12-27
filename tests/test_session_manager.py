@@ -185,7 +185,8 @@ def test_adopt_registers_the_interpreter_and_reuses_the_game_only_for_its_client
     assert fields["document"] == save_game(game)
     row = db.insert_session(CLIENT, **fields)
     assert row.name == "First run" and row.adventure_id is None
-    manager.adopt(row, game)
+    manager.adopt(CLIENT, row, game)
+    assert manager.loaded() == [(CLIENT, row.id)]
     assert len(game.listeners) == 1 and isinstance(game.listeners[0], Interpreter)
     with pytest.raises(ApiError) as caught:
         manager.execute("other", row.id, ENTER)
@@ -201,7 +202,7 @@ def test_an_adopted_game_is_reloaded_if_another_process_advanced_it(databases: C
     manager = SessionManager(db, cache_size=1)
     game = GameSession.new(party(), BARROW, seed=15)
     row = db.insert_session(CLIENT, **session_fields(game, name=None, adventure_id="builtin-barrow"))
-    manager.adopt(row, game)
+    manager.adopt(CLIENT, row, game)
     SessionManager(databases(), cache_size=1).execute(CLIENT, row.id, ENTER)
     with manager.hold(CLIENT, row.id) as held:
         assert held.game is not game
@@ -214,7 +215,7 @@ def test_failed_adoption_leaves_the_stored_game_playable(databases: Callable[[],
     game = GameSession.new(party(), BARROW, seed=14)
     row = db.insert_session(CLIENT, **session_fields(game, name=None, adventure_id="builtin-barrow"))
     with mock.patch.object(GameSession, "register_listener", side_effect=RuntimeError("listener failed")):
-        manager.adopt(row, game)
+        manager.adopt(CLIENT, row, game)
     with manager.hold(CLIENT, row.id) as held:
         assert held.game is not game and isinstance(held.game.listeners[0], Interpreter)
     assert manager.execute(CLIENT, row.id, ENTER).revision == 1
