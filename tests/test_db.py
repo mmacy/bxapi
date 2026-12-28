@@ -10,6 +10,7 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -1010,14 +1011,19 @@ def test_the_opening_alone_matches_the_newest_copy_in_either_order(db: Database,
 
 
 @pytest.mark.parametrize("run", [None, 1])
-def test_a_failed_session_update_rolls_back_the_new_campaign(db: Database, run: int | None) -> None:
+def test_failure_after_insert_rolls_back_the_new_campaign(db: Database, run: int | None) -> None:
     session = _session(db)
     before = _get_session(db, session)
-    db._connection.execute(
-        "CREATE TRIGGER refuse BEFORE UPDATE OF promoted_to ON sessions "
-        "BEGIN SELECT RAISE(ABORT, 'cannot promote'); END"
-    )
-    with pytest.raises(sqlite3.IntegrityError, match="cannot promote"):
+    insert = db._insert_campaign
+
+    def insert_then_fail(*args: Any, **kwargs: Any) -> None:
+        insert(*args, **kwargs)
+        raise RuntimeError("failed after insert")
+
+    with (
+        mock.patch.object(db, "_insert_campaign", side_effect=insert_then_fail),
+        pytest.raises(RuntimeError, match="failed after insert"),
+    ):
         _promote(db, session, run=run)
     assert db.list_campaigns(ME, limit=10, offset=0).total == 0
     assert _get_session(db, session) == before

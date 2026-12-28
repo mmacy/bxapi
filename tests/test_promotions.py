@@ -27,7 +27,7 @@ from osrlib.persistence import load_campaign, load_game, load_party_state, save_
 
 from bxapi.adventures import adventure_document
 from bxapi.errors import player_rejections
-from bxapi.idempotency import RETENTION_SECONDS, request_fingerprint
+from bxapi.idempotency import IN_PROGRESS_SECONDS, RETENTION_SECONDS, request_fingerprint
 from bxapi.licensing import LICENSE_LINK
 from bxapi.openapi_examples import shared_problems
 from bxapi.pagination import PageParams
@@ -703,10 +703,15 @@ def _close(player: TestClient, campaign: str, session: str):
 
 
 def test_run_1_links_only_saves_that_read_the_promotion(player: TestClient, referee: TestClient) -> None:
-    session = _ended(referee)
+    session = start(referee)["id"]
+    play(referee, session, *IN_TOWN, LEAVE)
     earlier = save(player, session)
+    revision = ok(player.get(f"/v1/sessions/{session}"))["revision"]
     info = _promote(referee, session)
     campaign = info["id"]
+    stored = database(referee).get_campaign(principal_of(referee).client, campaign)
+    assert stored is not None
+    assert stored.links["runs"]["1"] == {"opened_by": None, "closed_by": session, "closed_revision": revision}
     link = {"id": campaign, "run": 1}
     for keep in ("adventure", "party"):
         _belongs(referee, session, campaign, "promoted", keep)
@@ -957,18 +962,19 @@ def test_a_name_only_retry_checks_the_old_key_before_the_model(player: TestClien
     fingerprint = request_fingerprint(
         "POST", path, b"", "player", player.build_request("POST", path, json=body).content
     )
-    key = {"Idempotency-Key": "old"}
-    assert (
-        db.claim_idempotency_key(client, "old", fingerprint, now=int(time.time()), retention_seconds=RETENTION_SECONDS)
-        is None
-    )
+    now = int(time.time())
+    for key, claimed_at in (("old", now), ("pending", now), ("interrupted", now - IN_PROGRESS_SECONDS)):
+        existing = db.claim_idempotency_key(
+            client, key, fingerprint, now=claimed_at, retention_seconds=RETENTION_SECONDS
+        )
+        assert existing is None
     db.complete_idempotency_key(client, "old", status=201, body=response.content)
-    replay = player.post(path, json=body, headers=key)
+    replay = player.post(path, json=body, headers={"Idempotency-Key": "old"})
     assert ok(replay, 201) == info and replay.headers["Idempotent-Replayed"] == "true"
-    db._connection.execute("UPDATE idempotency_keys SET status=NULL, body=NULL WHERE key='old'")
-    problem(player.post(path, json=body, headers=key), 409, "idempotency_key_in_progress")
-    db._connection.execute("UPDATE idempotency_keys SET claimed_at=claimed_at-60 WHERE key='old'")
-    problem(player.post(path, json=body, headers=key), 409, "idempotency_key_interrupted")
+    pending = player.post(path, json=body, headers={"Idempotency-Key": "pending"})
+    problem(pending, 409, "idempotency_key_in_progress")
+    interrupted = player.post(path, json=body, headers={"Idempotency-Key": "interrupted"})
+    problem(interrupted, 409, "idempotency_key_interrupted")
     problem(player.post(path, json=body, headers={"Idempotency-Key": "new"}), 422, "validation_error")
 
 
