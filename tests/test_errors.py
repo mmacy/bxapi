@@ -408,7 +408,30 @@ REJECTION = Rejection(code="campaign.run.open", params={"run": 2})
     ("error", "status", "code", "members"),
     [
         (hand_off_refused([REJECTION]), 409, "hand_off_refused", {"rejections": [REJECTION.model_dump(mode="json")]}),
-        (session_in_campaign("cmp_x"), 409, "session_in_campaign", {"campaign_id": "cmp_x"}),
+        (
+            session_in_campaign("cmp_x", "promoted"),
+            409,
+            "session_in_campaign",
+            {"campaign_id": "cmp_x", "relation": "promoted"},
+        ),
+        (
+            session_in_campaign("cmp_x", "open_run"),
+            409,
+            "session_in_campaign",
+            {"campaign_id": "cmp_x", "relation": "open_run"},
+        ),
+        (
+            session_in_campaign("cmp_x", "ended_run"),
+            409,
+            "session_in_campaign",
+            {"campaign_id": "cmp_x", "relation": "ended_run"},
+        ),
+        (
+            session_in_campaign("cmp_x", "opening_only"),
+            409,
+            "session_in_campaign",
+            {"campaign_id": "cmp_x", "relation": "opening_only"},
+        ),
         (campaign_refused((REJECTION,)), 409, "campaign_refused", {"rejections": [REJECTION.model_dump(mode="json")]}),
         (campaign_conflict("key_taken"), 409, "campaign_conflict", {"reason": "key_taken"}),
         (campaign_busy(), 409, "campaign_busy", {}),

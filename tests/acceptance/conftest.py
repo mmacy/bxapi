@@ -123,6 +123,7 @@ TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 
 SESSION_INFO_KEYS = {
     "campaign",
+    "promoted_to",
     "id",
     "name",
     "adventure_id",

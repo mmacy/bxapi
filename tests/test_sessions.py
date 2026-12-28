@@ -76,6 +76,7 @@ JOURNAL = {"command_type": "add_journal_entry", "text": "A line from the referee
 
 INFO_KEYS = {
     "campaign",
+    "promoted_to",
     "id",
     "name",
     "adventure_id",
@@ -112,6 +113,7 @@ def test_a_session_from_stored_characters_plays_as_osrlib_does(player: TestClien
     body = {"adventure_id": BARROW_ID, "character_ids": [bree, ash], "seed": SEED}
     session = ok(referee.post("/v1/sessions", json=body), 201)
     assert set(session) == INFO_KEYS
+    assert session["promoted_to"] is None
     assert session["id"].startswith("ses_") and len(session["id"]) == 26
     assert (session["name"], session["adventure_id"], session["adventure_name"]) == (
         BARROW.name,

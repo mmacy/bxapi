@@ -14,13 +14,11 @@ from fastapi.testclient import TestClient
 from osrlib.core.character import Character
 from osrlib.core.events import Visibility
 from osrlib.core.validation import Rejection
-from osrlib.core.wilderness import Terrain
-from osrlib.crawl.adventure import Adventure, Setting, SettingTown, TownSpec
+from osrlib.crawl.adventure import Adventure, Setting
 from osrlib.crawl.campaign import Campaign
 from osrlib.crawl.interpreter import Interpreter
 from osrlib.crawl.party import Party
 from osrlib.crawl.quests import ObjectiveSpec, QuestSpec, TriggerClause
-from osrlib.crawl.region import RegionSpec
 from osrlib.crawl.session import GameSession
 from osrlib.crawl.triggers import TimeElapsedPattern
 from osrlib.errors import ContentValidationError
@@ -32,7 +30,7 @@ from bxapi.idempotency import IDEMPOTENCY_KEY_HEADER, REPLAYED_HEADER
 from bxapi.settings import Settings
 
 from .conftest import PLAYER_KEY, REFEREE_KEY
-from .support.adventures import BARROW, BARROW_ID, MARSH
+from .support.adventures import BARROW, BARROW_ID, MARSH, two_towns
 from .support.campaigns import a_campaign, add, campaigns_of, principal_of
 from .support.characters import character_at, roll_characters
 from .support.scenario import rejection_codes
@@ -352,24 +350,10 @@ def test_a_party_leaves_on_the_road_and_opens_the_next_adventure_on_the_same_hex
     assert twin.view()["travel"]["at"] == before["at"]
 
 
-def _two_towns() -> Adventure:
-    """Return the marsh's adventure on a map of clear land with the towns Alder and Birch, one hex apart."""
-    setting = Setting(
-        id="downs",
-        name="The Downs",
-        region=RegionSpec(rows=("PPPPPPP",) * 7, legend={"P": Terrain.CLEAR}),
-        towns=(
-            SettingTown(id="alder", at="0404", town=TownSpec(name="Alder")),
-            SettingTown(id="birch", at="0403", town=TownSpec(name="Birch")),
-        ),
-    )
-    return MARSH.model_copy(update={"setting": setting})
-
-
 def test_each_town_with_a_character_who_can_go_on_has_its_own_rejection(
     player: TestClient, referee: TestClient
 ) -> None:
-    downs = _two_towns()
+    downs = two_towns()
     party = [character_at(name, "fighter", 5) for name in ("Hild", "Bran", "Cole")]
     twin = Twin(player, referee, party=party, setting=downs.setting)
     twin.add("downs", downs)
