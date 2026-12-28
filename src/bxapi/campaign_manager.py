@@ -209,6 +209,7 @@ def party_state_document(game: GameSession) -> JsonObject:
     return document
 
 
+_FINISH_IN_TOWN = "To continue with the party alone, win the adventure or leave in town."
 _ROAD_LIMIT = (
     "That doesn't work for a party that left on the road. "
     "For one that did, restore an earlier save and leave in town first."
@@ -217,10 +218,6 @@ _HAND_OFF_DETAILS = {
     "session.hand_off.reserved_id": (
         "The adventure uses a reserved id. You can still play the save, but you can't promote this session "
         "or export its party."
-    ),
-    "session.hand_off.still_playing": (
-        "End the session first. To promote the party alone, win the adventure or leave in town. "
-        'A referee can also promote a party that left on the road, with keep: "adventure".'
     ),
     "session.hand_off.key_in_use": "The party, a town or the chart already refers to that key. Send another key.",
     "campaign.game.in_campaign": (
@@ -246,7 +243,22 @@ _HAND_OFF_DETAILS = {
 }
 
 
-def _why_not_kept(error: StartRefused, *, referee: bool) -> str | None:
+def _still_playing(rejections: tuple[Rejection, ...]) -> str:
+    """Offer to keep an open trip only for a standalone game."""
+    codes = {reason.code for reason in rejections}
+    if "session.hand_off.reserved_id" in codes:
+        return _HAND_OFF_DETAILS["session.hand_off.reserved_id"]
+    if "campaign.game.in_campaign" in codes:
+        return f"A campaign opened this game, so you can't keep the adventure in a new campaign. {_FINISH_IN_TOWN}"
+    if "campaign.game.earlier_runs" in codes:
+        return f"This game continues earlier adventures. {_FINISH_IN_TOWN}"
+    detail = f"End the session first. {_FINISH_IN_TOWN}"
+    if codes == {"session.hand_off.still_playing"}:
+        return f'{detail} If you leave this standalone game on the road, a referee can send keep: "adventure".'
+    return detail
+
+
+def _why_not_kept(error: StartRefused, *, referee: bool, ended: bool) -> str | None:
     code = error.rejections[0].code
     if code == "campaign.game.inconsistent":
         detail = (
@@ -254,12 +266,19 @@ def _why_not_kept(error: StartRefused, *, referee: bool) -> str | None:
             "Restore an earlier save and promote its session."
         )
         return shorten(f"{detail} osrlib reports {error}", MAX_DETAIL_LENGTH) if referee else detail
+    if not ended:
+        return _still_playing(error.rejections)
     return _HAND_OFF_DETAILS.get(code)
 
 
 def _hand_off(game: GameSession, *, referee: bool) -> PartyState:
     if rejections := game.check_hand_off():
-        raise hand_off_refused(_shown(rejections, referee=referee), _HAND_OFF_DETAILS.get(rejections[0].code))
+        code = rejections[0].code
+        detail = _HAND_OFF_DETAILS.get(code)
+        if code == "session.hand_off.still_playing":
+            # A party hand-off doesn't check whether the game's opening belongs to a campaign.
+            detail = _still_playing(Campaign.check_from_game(game))
+        raise hand_off_refused(_shown(rejections, referee=referee), detail)
     return game.hand_off().party_state
 
 
@@ -497,7 +516,7 @@ class CampaignManager:
                     _log.warning("osrlib can't make a campaign from the session %s: %s", session_id, error)
                 raise hand_off_refused(
                     _shown(error.rejections, referee=principal.is_referee),
-                    _why_not_kept(error, referee=principal.is_referee),
+                    _why_not_kept(error, referee=principal.is_referee, ended=held.game.mode.terminal),
                 ) from error
             [entry] = campaign.adventures
             source = self._session(principal.client, session_id).adventure_id

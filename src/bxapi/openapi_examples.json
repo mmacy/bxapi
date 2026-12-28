@@ -33702,7 +33702,7 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "An adventure already has that key, or the party still refers to it through an item it carries, something an unfinished adventure needs, or the town of a character who waits. Send another key.",
+        "detail": "An adventure already has that key, or a qualified id uses it for an item, a spell or other content. An unfinished quest can reserve the key for an item it needs. A character waiting in town can reserve the town's key. Send another key.",
         "code": "campaign_conflict",
         "request_id": "req_N1an6CNB0p4z1bfJRq1ihg",
         "reason": "key_taken"
@@ -35373,7 +35373,7 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "End the session first. To promote the party alone, win the adventure or leave in town. A referee can also promote a party that left on the road, with keep: \"adventure\".",
+        "detail": "End the session first. To continue with the party alone, win the adventure or leave in town. If you leave this standalone game on the road, a referee can send keep: \"adventure\".",
         "code": "hand_off_refused",
         "request_id": "req_3b2ubT1KtA9TImytUNFwlw",
         "rejections": [
@@ -35411,7 +35411,7 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "End the session first. To promote the party alone, win the adventure or leave in town. A referee can also promote a party that left on the road, with keep: \"adventure\".",
+        "detail": "End the session first. To continue with the party alone, win the adventure or leave in town. If you leave this standalone game on the road, a referee can send keep: \"adventure\".",
         "code": "hand_off_refused",
         "request_id": "req_erJqJ74jUQC-sVNUl7T__w",
         "rejections": [

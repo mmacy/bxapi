@@ -24,7 +24,8 @@ router = APIRouter(tags=["campaigns"], route_class=IdempotentRoute)
 
 _HAND_OFF_REFUSED = (
     "`hand_off_refused`: Check `rejections`. For `session.hand_off.still_playing`, end the session first. "
-    "To take the party alone, win or leave in town. A referee can keep the adventure if you leave on the road. "
+    "To take the party alone, win or leave in town. If you leave a standalone game on the road, a referee can "
+    "keep the adventure. This option doesn't apply to a campaign run, even if you deleted the campaign. "
     "`session.hand_off.reserved_id` means an older save's adventure uses a local id of the form `@<key>/<id>`, "
     "which osrlib reserves for content from other adventures. You can still play the save, but you can't promote "
     "that session or export its party."
@@ -91,8 +92,8 @@ class PromoteSessionRequest(NewCampaignRequest):
             409: [
                 f"{_HAND_OFF_REFUSED}\n"
                 "  - `campaign.game.in_campaign`: Import the original campaign with its run open, attach the "
-                "session and close the run. Otherwise take the party alone. If it left on the road, restore an "
-                "earlier save and leave in town first.\n"
+                "session and close the run. To take the party alone, win or leave in town. If it left on the road, "
+                "restore an earlier save and leave in town first.\n"
                 "  - `campaign.game.earlier_runs`: The game continues earlier adventures. Take the party alone "
                 "after settling any open trip.\n"
                 "  - `session.hand_off.key_in_use`: The party, a town or the chart refers to another adventure "
@@ -196,7 +197,8 @@ def get_party_state(request: Request, principal: RefereePrincipal, session_id: S
     document before sending it. The limit is 5,000 inventory entries and
     valuables across all characters, including those in town. Each stack counts once.
 
-    Pass the document as `party_state_document` to `POST /v1/campaigns`. You can export a party that left on the
+    To start another campaign with the party alone, win or leave in town. Pass the document as
+    `party_state_document` to `POST /v1/campaigns`. You can export a party that left on the
     road or fell, but you can't start a campaign with it. If the party left on the road, restore an earlier save
     and leave in town. To continue an open trip from a standalone game, send `keep: "adventure"` to
     `POST /v1/sessions/{session_id}/campaign`. If the party fell, send `carry_on` with characters who can take over.

@@ -152,8 +152,9 @@ _CAMPAIGN_CONFLICTS: dict[str, str] = {
         "another adventure."
     ),
     "key_taken": (
-        "An adventure already has that key, or the party still refers to it through an item it carries, "
-        "something an unfinished adventure needs, or the town of a character who waits. Send another key."
+        "An adventure already has that key, or a qualified id uses it for an item, a spell or other content. "
+        "An unfinished quest can reserve the key for an item it needs. A character waiting in town can reserve "
+        "the town's key. Send another key."
     ),
     "adventures_full": (
         "The campaign has reached its adventure limit. To play more adventures, a referee starts another "

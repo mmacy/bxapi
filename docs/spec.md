@@ -592,7 +592,7 @@ Every command has an optional `source`: a note of who or what issued the command
 
 **Expeditions.** A trip away from town is an expedition. `travel_to_town` and `enter_town` settle it automatically. When a referee uses `place_party` to move the party to town, the trip stays open unless the command sets `ends_expedition: true`. If `expedition_open` is true in town, send `end_expedition` before shopping. Spending coins can reduce the experience award and retainers' shares. Until you settle, starting another trip or leaving the adventure in town can get `town.expedition.open`.
 
-**Leaving.** Send `leave_adventure` in town or on the road to end a visit in `left` mode. A fallen party gives up the rescue and returns to `game_over` instead. In a campaign, close the run to continue the trip in another adventure. Leaving on the road ends a standalone session. A referee can promote it with `keep: "adventure"` so you can continue from the same hex. To take the party alone, enter town before leaving.
+**Leaving.** Send `leave_adventure` in town or on the road to end a visit in `left` mode. A fallen party gives up the rescue and returns to `game_over` instead. If a campaign opened the game, you can continue a trip only in that campaign. Close the run and open another. If you leave a standalone game on the road, a referee can promote it with `keep: "adventure"` so you can continue from the same hex. To take the party alone, enter town before leaving.
 
 **Cursed items.** A revealed curse binds the bearer to a magic item, and the player view's `stuck` is `true` for it. `unequip_item`, `drop_items`, `give_items`, `take_items`, and a battle `give_item` refuse it with `items.curse.stuck`, and so does a readying that has to put it away.
 
@@ -893,7 +893,7 @@ Use `reason` to resolve a 409 `campaign_conflict`.
 | `run_not_open` | The run in the path isn't the campaign's open run. Read `open_run` and `last_run` in the campaign's info. |
 | `other_session` | The session you chose doesn't belong to this run. Choose a session with the matching campaign id and run number. |
 | `state_invalid` | osrlib can't read back the campaign or the session that the request would store, for example because the game's save was edited. To end the run, restore another save of it and close the run with its session, or abandon the run. When the request opens a run, open another adventure. |
-| `key_taken` | An adventure in the campaign already has the key, including one you kept on promotion. An item the party carries, something an unfinished adventure needs, or the town of a character who waits can also reserve the key. Choose a key that nothing refers to. |
+| `key_taken` | An adventure in the campaign already has the key, including one you kept on promotion. A qualified id can also reserve the key. For example, an item or spell with the id `@a-long-walk/glimmer` reserves `a-long-walk`. An unfinished quest can reserve the key for an item it needs. A character waiting in town can reserve the town's key. Choose a key that nothing refers to. |
 | `adventures_full` | The campaign has 100 adventures, the most that osrlib allows. Start another campaign with the party: a referee reads the party state of the session that closed the last run, and creates a campaign with it. The party has to be in a town. |
 | `document_full` | With the adventure, the campaign's document would be larger than `BXAPI_MAX_BODY_BYTES`. Do as for `adventures_full`. |
 | `no_map` | The campaign has no map. Create the campaign with a setting to use a placement or the adventure's map. |
@@ -1000,7 +1000,7 @@ Both choices use the session's ruleset unless a referee sends another. With `"ad
 
 A missing or null `keep`, a map with `"adventure"`, or a `key` with `"party"` gets 422 `validation_error`. A null optional field counts as omitted. The server checks the body first. A player who asks to keep an adventure, change rules or choose a map gets 403 `referee_required` before the server looks up any id.
 
-**When to promote.** Check `ended` in session info. With `"adventure"`, the party can leave in town or on the road. An open trip continues in the next run. With `"party"`, the party can't have left on the road. If the party fell, send `carry_on` first when someone can take over.
+**When to promote.** Check `ended` in session info. In a standalone game, the party can leave in town or on the road with `"adventure"`. An open trip continues in the next run. If a campaign opened the game, you can't keep the adventure in a new campaign, even if you deleted the original campaign or imported the session. To continue with the party alone, win or leave in town. If the party fell, send `carry_on` first when someone can take over.
 
 With `"adventure"`, run 1 has outcome `won` for `victory`, `left` for `left`, and `fallen` for `game_over`. A party that falls after it wins or leaves and then carries on keeps `won` or `left`. For a game that an earlier osrlib saved, the server uses osrlib's hand-off without adding experience.
 
@@ -1025,9 +1025,9 @@ If osrlib refuses the game or its party, you get 409 `hand_off_refused`. Check `
 
 | Rejection | `keep` | What to do |
 | --- | --- | --- |
-| `campaign.game.in_campaign` | adventure | The game belongs to a campaign you don't have here. If you have an export with the run still open, import it, attach this session and close the run. Otherwise take the party alone. If it left on the road, restore an earlier save and leave in town first. |
+| `campaign.game.in_campaign` | adventure | The game belongs to a campaign you don't have here. If you have an export with the run still open, import it, attach this session and close the run. To take the party alone, win or leave in town. If it left on the road, restore an earlier save and leave in town first. |
 | `campaign.game.earlier_runs` | adventure | The game continues adventures a new campaign would have no record of. Take the party alone. If it left on the road, restore an earlier save and leave in town first. |
-| `session.hand_off.still_playing` | both | End the game first. To take the party alone, win or leave in town. A referee can keep the adventure if you leave on the road. |
+| `session.hand_off.still_playing` | both | End the game first. To take the party alone, win or leave in town. If you leave a standalone game on the road, a referee can keep the adventure. A campaign run doesn't have that option. |
 | `session.hand_off.reserved_id` | both | An older save uses a local id of the form `@<key>/<id>`. You can play it, but you can't promote it or export its party. Only a referee sees `params.id`. |
 | `session.hand_off.key_in_use` | adventure | The party, a town or the chart refers to another adventure with that key. Send another `key`. |
 | `campaign.party.can_carry_on` | adventure | Send `carry_on` with ids from one rejection's `params.characters`, then retry. Each rejection lists characters in one town. |

@@ -785,8 +785,10 @@ def create_session(request: Request, principal: CurrentPrincipal, body: CreateSe
     `GET /v1/sessions/{session_id}/commands` for legal actions, `POST /v1/sessions/{session_id}/commands` to act, and
     `GET /v1/sessions/{session_id}/view` to render the screen.
 
-    To return to the adventure in a later game, start with `POST /v1/campaigns`. Promoting this session with
-    `POST /v1/sessions/{session_id}/campaign` keeps only the party.
+    After the session ends, you can start a campaign with `POST /v1/sessions/{session_id}/campaign`. A referee
+    can send `keep: "adventure"` to record this session as the first closed run and keep the adventure's progress,
+    towns, chart and map. Open a run with `last_run.key` to return. Either role can send `keep: "party"` to leave
+    the adventure, its progress, the towns and the chart behind.
 
     Either role can play the adventure with any map it includes. A referee can supply a map by sending
     `setting_id` and `placement` together. A placement identifies the adventure's home town and dungeon entrances
@@ -1256,9 +1258,10 @@ def send_command(
       town without `ends_expedition: true`, send `end_expedition` there. Until you do, `leave_adventure` and the
       command that starts a trip (`set_out` on a map or `enter_dungeon` without one) get `town.expedition.open`.
     - **Leaving and returning (`leave_adventure`, `resume_adventure`).** Leaving ends the session in `left` mode,
-      or `game_over` if the party fell. To promote the party alone, enter town before leaving a standalone game.
-      If you leave on the road, a referee can send `keep: "adventure"` to `POST /v1/sessions/{session_id}/campaign`
-      to continue the trip. In an existing campaign, leave on the road to travel on. Close the run with
+      or `game_over` if the party fell. To start a new campaign with the party alone, enter town before leaving.
+      If you leave a standalone game on the road, a referee can send `keep: "adventure"` to
+      `POST /v1/sessions/{session_id}/campaign` to continue the trip. If a campaign opened the game, you can
+      continue the trip only in that campaign. Close the run with
       `POST /v1/campaigns/{campaign_id}/runs/{run}/close` and open the next with
       `POST /v1/campaigns/{campaign_id}/runs`. The party continues from the same hex. In `returning` mode, send
       `resume_adventure` first and check the new mode. Time away can give the party victory.

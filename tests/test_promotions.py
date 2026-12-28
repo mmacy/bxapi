@@ -21,6 +21,7 @@ from osrlib.crawl.gates import HasItemCondition
 from osrlib.crawl.party import Party
 from osrlib.crawl.region import HexDirection
 from osrlib.crawl.session import GameSession
+from osrlib.data import load_spells
 from osrlib.errors import StartRefused
 from osrlib.persistence import load_campaign, load_game, load_party_state, save_game, save_setting
 
@@ -304,9 +305,11 @@ def _return(player: TestClient, campaign: str) -> str:
     return session["id"]
 
 
-def _taken(referee: TestClient, campaign: str, key: str) -> None:
+def _taken(referee: TestClient, campaign: str, key: str) -> str:
     response = referee.post(f"/v1/campaigns/{campaign}/adventures", json={"key": key, "adventure_id": BARROW_ID})
-    assert problem(response, 409, "campaign_conflict")["reason"] == "key_taken"
+    error = problem(response, 409, "campaign_conflict")
+    assert error["reason"] == "key_taken"
+    return error["detail"]
 
 
 def test_a_won_game_is_run_1_either_way(player: TestClient, referee: TestClient) -> None:
@@ -474,6 +477,21 @@ def test_party_only_reserves_a_key_only_while_something_refers_to_it(player: Tes
     [(reserved, items)] = load_campaign(_export(referee, barrow)).party_state.needed.items()
     assert any("jade-idol" in item for item in items)
     _taken(referee, barrow, reserved)
+
+
+def test_a_spell_in_a_book_reserves_the_adventures_key(player: TestClient, referee: TestClient) -> None:
+    spell = load_spells().get("magic_missile").model_copy(update={"id": "glimmer", "name": "Glimmer"})
+    mage = character_at("Hex", "magic_user", 1)
+    mage.spell_book = (spell.id,)
+    source = _upload(referee, HALL.model_copy(update={"spells": (spell,)}))
+    session = start(referee, adventure_id=source, party_document=party_to_document([mage]))["id"]
+    play(player, session, LEAVE)
+    campaign = _promote(player, session, keep="party")["id"]
+    party = load_campaign(_export(referee, campaign)).party_state
+    assert not party.needed and not party.away
+    [member] = party.party.members
+    assert member.spell_book == ("@a-long-walk/glimmer",)
+    assert "spell" in _taken(referee, campaign, "a-long-walk")
 
 
 def test_invalid_choices_fail_before_role_checks_and_store_nothing(player: TestClient, referee: TestClient) -> None:
@@ -790,6 +808,40 @@ def test_a_linked_run_takes_precedence_over_newer_copies(player: TestClient, ref
     promoted = _ended(referee)
     _promote(referee, promoted)
     assert problem(_attach(referee, copy, promoted), 409, "session_in_campaign")["relation"] == "promoted"
+
+
+@pytest.mark.parametrize("origin", ["standalone", "deleted", "imported"])
+def test_advice_before_leaving_on_the_road(player: TestClient, referee: TestClient, origin: str) -> None:
+    campaign = None
+    if origin == "standalone":
+        session = start(referee, adventure_id=_upload(referee, MARSH))["id"]
+    else:
+        campaign = _new_campaign(referee, MARSH)
+        session = _open(referee, campaign, seed=SEED)["id"]
+    play(player, session, SetOut(), Travel(direction=HexDirection.NORTH))
+    if campaign is not None:
+        _delete(player, campaign)
+    if origin == "imported":
+        restored = import_session(referee, _document(referee, save(player, session)))
+        assert restored["campaign"] is None
+        session = restored["id"]
+
+    path = f"/v1/sessions/{session}"
+    assert ok(player.get(path))["mode"] == "traveling"
+    party = problem(player.post(f"{path}/campaign", json=PARTY), 409, "hand_off_refused")
+    export = problem(referee.get(f"{path}/party-state"), 409, "hand_off_refused")
+    assert party["rejections"] == export["rejections"]
+    assert party["rejections"][0]["code"] == "session.hand_off.still_playing"
+    assert party["detail"] == export["detail"]
+    assert "win the adventure or leave in town" in party["detail"]
+    adventure = problem(referee.post(f"{path}/campaign", json=ADVENTURE), 409, "hand_off_refused")
+    if origin == "standalone":
+        assert adventure["detail"] == party["detail"]
+        assert 'keep: "adventure"' in party["detail"] and "road" in party["detail"]
+    else:
+        assert "road" not in party["detail"] and 'keep: "adventure"' not in party["detail"]
+        assert adventure["rejections"][0]["code"] == "campaign.game.in_campaign"
+        assert "win the adventure or leave in town" in adventure["detail"]
 
 
 @pytest.mark.parametrize("road", [False, True])
