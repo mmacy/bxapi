@@ -365,9 +365,9 @@ def abandon_campaign_run(
                 "the run opened. Import and restore a save of this run, and attach that session.",
                 "`campaign_conflict`: `reason` is `run_not_open`, because `run` isn't the campaign's open run. Read "
                 "`open_run` in `GET /v1/campaigns/{campaign_id}`.",
-                "`session_in_campaign`: The session belongs to another run or to another campaign that your client "
-                "has, or that campaign was started from it. `campaign_id` identifies the campaign. Attach a session "
-                "restored from an imported save, which has no link.",
+                "`session_in_campaign`: `campaign_id` identifies the campaign. Check `relation`. You started that "
+                "campaign from this session (`promoted`), or the session belongs to another run (`open_run` or "
+                "`ended_run`). Attach a session you restored from an imported save of the open run.",
                 CAMPAIGN_BUSY,
                 _SESSION_BUSY,
             ],

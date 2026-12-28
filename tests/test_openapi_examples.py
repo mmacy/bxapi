@@ -29,7 +29,7 @@ from typing import Any
 from unittest import mock
 
 from fastapi.testclient import TestClient
-from osrlib.crawl.commands import DamageMember, LeaveBehind
+from osrlib.crawl.commands import DamageMember, LeaveAdventure, LeaveBehind
 
 from bxapi.app import create_app
 from bxapi.json_body import SMALL_BODY_BYTES
@@ -45,7 +45,7 @@ from bxapi.openapi_examples import (
 from bxapi.settings import ApiKey, Role
 
 from .support import campaigns as support
-from .support.sessions import ok, save
+from .support.sessions import ok, save, start
 
 SEED = 4127730658136791
 """The seed the server draws whenever a request has none."""
@@ -133,11 +133,33 @@ def _moved_run(referee: TestClient, _responses: dict[str, Any]) -> Any:
     return {"campaign": imported.model_dump(mode="json"), "session": restored}
 
 
+def _campaign_game(referee: TestClient, _responses: dict[str, Any]) -> Any:
+    return support.import_session(referee, support.refused_game("in_campaign"))
+
+
+def _later_adventure(referee: TestClient, _responses: dict[str, Any]) -> Any:
+    return support.import_session(referee, support.refused_game("earlier_runs"))
+
+
+def _inconsistent_game(referee: TestClient, _responses: dict[str, Any]) -> Any:
+    return support.import_session(referee, support.refused_game("inconsistent"))
+
+
+def _left_in_town(referee: TestClient, _responses: dict[str, Any]) -> Any:
+    session = start(referee)
+    support.play(referee, session["id"], LeaveAdventure())
+    return session
+
+
 _STATES: dict[str, tuple[str, Callable[[TestClient, dict[str, Any]], Any]]] = {
     "open_hidden_adventure": ("hidden_crypt", _hidden_crypt),
     "close_run_after_party_fell": ("fallen_party", _fallen_party),
     "abandon_run": ("another_run", _another_run),
     "attach_session": ("moved_run", _moved_run),
+    "promote_run_of_deleted_campaign": ("campaign_game", _campaign_game),
+    "promote_later_adventure": ("later_adventure", _later_adventure),
+    "promote_inconsistent_game": ("inconsistent_game", _inconsistent_game),
+    "promote_party": ("left_in_town", _left_in_town),
 }
 """For the first exchange that needs a state, the state's name and the function that prepares it as a referee. A
 template refers to what the function returns by that name, as it refers to a response."""
@@ -230,6 +252,18 @@ def test_the_document_shows_each_example() -> None:
         if recorded["response"] is not None:
             media = next(iter(operation["responses"][str(recorded["status"])]["content"].values()))
             assert media["examples"][exchange["name"]]["value"] == recorded["response"]
+
+
+def test_promote_session_shows_each_campaign_game_rejection() -> None:
+    operation = build_openapi()["paths"]["/v1/sessions/{session_id}/campaign"]["post"]
+    examples = operation["responses"]["409"]["content"]["application/problem+json"]["examples"]
+    codes = {
+        reason["code"]
+        for example in examples.values()
+        if example["value"]["code"] == "hand_off_refused"
+        for reason in example["value"]["rejections"]
+    }
+    assert {"campaign.game.in_campaign", "campaign.game.earlier_runs", "campaign.game.inconsistent"} <= codes
 
 
 def test_every_listed_error_has_an_example() -> None:

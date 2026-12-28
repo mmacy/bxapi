@@ -678,6 +678,7 @@ def test_a_restored_session_plays_on_like_a_loaded_one(databases: Callable[[], D
     played.execute(ENTER)
     document = save_game(played)
     row = manager.restore(CLIENT, name="Again", adventure_id=None, game=load_game(document))
+    assert row.promoted_to is None
     assert (row.revision, row.name, row.adventure_id, row.mode) == (0, "Again", None, "exploring")
     expected = load_game(document)
     expected.register_listener(Interpreter(expected))

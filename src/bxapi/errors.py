@@ -44,7 +44,7 @@ from pydantic import BaseModel, ConfigDict, field_validator
 from pydantic.json_schema import SkipJsonSchema
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from bxapi.db import StorageFull
+from bxapi.db import SessionRelation, StorageFull
 from bxapi.models import left_out_when_none
 from bxapi.request_ids import REQUEST_ID_HEADER, request_id_of
 from bxapi.security_headers import API_HEADERS
@@ -152,8 +152,9 @@ _CAMPAIGN_CONFLICTS: dict[str, str] = {
         "another adventure."
     ),
     "key_taken": (
-        "The campaign can't use that key for another adventure. Send another key. A party promoted from a session "
-        "reserves the keys of its earlier adventures."
+        "An adventure already has that key, or a qualified id uses it for an item, a spell or other content. "
+        "An unfinished quest can reserve the key for an item it needs. A character waiting in town can reserve "
+        "the town's key. Send another key."
     ),
     "adventures_full": (
         "The campaign has reached its adventure limit. To play more adventures, a referee starts another "
@@ -257,7 +258,7 @@ class Problem(BaseModel):
     - `not_found` adds `resource` and `id`.
     - `revision_conflict` and `session_busy` add `revision`.
     - `hand_off_refused` and `campaign_refused` add `rejections`.
-    - `session_in_campaign` adds `campaign_id`.
+    - `session_in_campaign` adds `campaign_id` and `relation`.
     - `campaign_conflict` adds `reason`.
     - `replay_too_long` adds `limit`, `value`, and `maximum`.
     - `referee_command` adds `command_type`.
@@ -319,12 +320,21 @@ class Problem(BaseModel):
     `party.control.referee_controls` for a member the referee controls, or `party.control.deserting` for a deserting
     retainer. Present on `party_invalid` when osrlib refuses to start a game with the party: osrlib's reasons, such as
     `session.start.party_invalid`. A `content_invalid` for a game that osrlib refuses to start has them too. Present
-    on `hand_off_refused`: why osrlib can't take the party out of the session or start a campaign with it, such as
-    `session.hand_off.still_playing`. Present on `campaign_refused`: why osrlib won't open the run, close it, or
+    on `hand_off_refused` when osrlib can't transfer the game or its party. Check for
+    `session.hand_off.still_playing`, `session.hand_off.reserved_id`, `session.hand_off.key_in_use`,
+    `campaign.game.in_campaign`, `campaign.game.earlier_runs`, `campaign.game.inconsistent`,
+    `campaign.party.can_carry_on`, `campaign.ruleset.field_fixed`, `session.start.party_fallen`,
+    `session.start.setting_invalid` or `session.start.expedition_open`.
+    Present on `campaign_refused` when osrlib won't open the run, close it, or
     attach the session to it, such as `campaign.run.open`. For players, the server omits `params.id` from
     `session.hand_off.reserved_id`."""
     campaign_id: str | SkipJsonSchema[None] = left_out_when_none()
-    """Present on `session_in_campaign`: the `id` of the campaign that the session belongs to."""
+    """On `session_in_campaign`, the campaign's id. For `opening_only`, it's a candidate, the newest copy
+    with the game's opening `document_id`."""
+    relation: SessionRelation | SkipJsonSchema[None] = left_out_when_none()
+    """How the session matches `campaign_id` on `session_in_campaign`. A promotion started the campaign
+    (`promoted`), the session belongs to its open or ended run (`open_run` or `ended_run`), or only the
+    document id matches (`opening_only`)."""
     reason: CampaignConflictReason | SkipJsonSchema[None] = left_out_when_none()
     """Present on `campaign_conflict`: why the server refused the change.
 
@@ -515,20 +525,42 @@ def hand_off_refused(rejections: Sequence[Rejection], detail: str | None = None)
     )
 
 
-def session_in_campaign(campaign_id: str) -> ApiError:
-    """Build the 409 for a session that can't join or start a campaign because it already belongs to one.
+def session_in_campaign(campaign_id: str, relation: SessionRelation) -> ApiError:
+    """Explain why a session can't join or start a campaign.
 
     Args:
-        campaign_id: The id of the campaign the session belongs to, which the caller's client has.
+        campaign_id: The client's matching campaign.
+        relation: How the session matches it.
 
     Returns:
-        An [`ApiError`][bxapi.errors.ApiError] with the code `session_in_campaign` and the `campaign_id`.
+        A 409 with the campaign id, relation and next steps.
     """
-    return conflict(
-        "session_in_campaign",
-        f"The session belongs to the campaign {campaign_id}, so it can't join or start another. Use that campaign.",
-        campaign_id=campaign_id,
+    export = (
+        "Then a referee exports the party with GET /v1/sessions/{session_id}/party-state and sends it to "
+        "POST /v1/campaigns. That doesn't work for a party that left on the road or has fallen."
     )
+    if relation == "promoted":
+        detail = f"You already promoted this session. Go on in the campaign {campaign_id}."
+    elif relation == "open_run":
+        detail = (
+            f"This session belongs to the open run of the campaign {campaign_id}. Another session of the same "
+            "run can be further along. End the game, then close the run with the session you want to keep."
+        )
+    elif relation == "ended_run":
+        detail = (
+            f"This session's run has ended. Go on in the campaign {campaign_id}. "
+            f"To play on with this copy's party instead, end its game. {export}"
+        )
+    else:
+        detail = (
+            "The game in this session was opened by a campaign with the same document_id as the campaign "
+            f"{campaign_id}. "
+            "The server hasn't checked that the game belongs to this copy, so it started no new campaign. "
+            "If a campaign with that document_id has an open run, a referee can try to attach the session to it, "
+            "and the server then checks the game. To start a new campaign with the party instead, end the game. "
+            f"{export} If it left on the road, restore an earlier save and leave in town first."
+        )
+    return conflict("session_in_campaign", detail, campaign_id=campaign_id, relation=relation)
 
 
 def campaign_refused(rejections: Sequence[Rejection]) -> ApiError:

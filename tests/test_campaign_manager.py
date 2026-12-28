@@ -1010,9 +1010,12 @@ def test_a_client_at_its_limit_can_finish_a_run_and_not_start_one(serve: Callabl
 # Promoting a session
 
 
-def _promote(server: Server, session_id: str, caller: Principal = REFEREE, **fields: Any) -> CampaignInfo:
-    values: dict[str, Any] = {"name": "The Salt Road", "ruleset": None, "setting": None}
-    return server.campaigns.promote_session(caller, session_id, **values | fields)
+def _promote(
+    server: Server, session_id: str, caller: Principal = REFEREE, *, keep: str = "party", ruleset: Ruleset | None = None
+) -> CampaignInfo:
+    if keep == "adventure":
+        return server.campaigns.promote_session(caller, session_id, name="The Salt Road", ruleset=ruleset, key=None)
+    return server.campaigns.promote_party(caller, session_id, name="The Salt Road", ruleset=ruleset, setting=None)
 
 
 def test_a_session_is_promoted_once_while_the_client_has_the_campaign(server: Server) -> None:
@@ -1063,13 +1066,15 @@ def test_a_party_on_the_road_or_fallen_starts_no_campaign_and_the_error_says_wha
     assert server.campaigns.list_campaigns(REFEREE, FIRST_PAGE).total == 0
 
 
-def test_a_promotion_is_refused_if_another_process_changed_the_session(serve: Callable[..., Server]) -> None:
+@pytest.mark.parametrize("keep", ["adventure", "party"])
+def test_a_promotion_is_refused_if_another_process_changed_the_session(serve: Callable[..., Server], keep: str) -> None:
     here, there = serve(), serve()
     session_id = here.standalone(LEAVE)
     with _just_before(here, "promote_session", lambda: there.play(session_id, NOTE)):
-        refused(lambda: _promote(here, session_id), 409, "session_busy")
-    with _just_before(here, "promote_session", lambda: _promote(there, session_id)):
-        refused(lambda: _promote(here, session_id), 409, "session_in_campaign")
+        refused(lambda: _promote(here, session_id, keep=keep), 409, "session_busy")
+    with _just_before(here, "promote_session", lambda: _promote(there, session_id, keep=keep)):
+        error = refused(lambda: _promote(here, session_id, keep=keep), 409, "session_in_campaign")
+        assert error.problem().relation == "promoted"
     assert here.campaigns.list_campaigns(REFEREE, FIRST_PAGE).total == 1
 
 

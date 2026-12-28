@@ -246,9 +246,10 @@ def create_campaign(request: Request, principal: CurrentPrincipal, body: CreateC
     `POST /v1/campaigns/{campaign_id}/adventures`. Either role can then open a published adventure with
     `POST /v1/campaigns/{campaign_id}/runs`.
 
-    Create the campaign before the first adventure if the party might return to that adventure. Starting a campaign from
-    a session that has ended, with `POST /v1/sessions/{session_id}/campaign`, brings only the party along, and the
-    adventure's progress is lost. To play one adventure and no more, use `POST /v1/sessions` instead.
+    You can also play a standalone game with `POST /v1/sessions` and start a campaign after it ends. Send
+    `POST /v1/sessions/{session_id}/campaign` with `keep: "adventure"` as a referee to keep the adventure's progress,
+    towns, chart and map. The session becomes the first closed run. Open a run with `last_run.key` to return.
+    Either role can send `keep: "party"` to start without the adventure, its progress, the towns or the chart.
 
     A referee can also send:
 

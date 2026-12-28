@@ -10,13 +10,17 @@ from osrlib.crawl.dungeon import (
     DungeonSpec,
     Edge,
     EdgeKind,
+    FeatureSpec,
     LevelSpec,
     TrapEffect,
     TrapSpec,
+    ValuableSpec,
     WanderingSpec,
 )
-from osrlib.crawl.gates import FlagEqualsCondition
+from osrlib.crawl.gates import FlagEqualsCondition, HasItemCondition
+from osrlib.crawl.quests import ObjectiveSpec, QuestSpec, TriggerClause
 from osrlib.crawl.region import HexSpec, RegionSpec
+from osrlib.crawl.triggers import TimeElapsedPattern
 
 from bxapi.adventures import adventure_document, builtin_adventures
 
@@ -32,6 +36,8 @@ __all__ = [
     "barrow_document",
     "barrow_with_guard_room",
     "hall",
+    "two_towns",
+    "pearl_quest",
 ]
 
 BARROW_ID = "builtin-barrow"
@@ -124,3 +130,33 @@ def a_document(name: str = "Second Barrow", **changes: Any) -> dict[str, Any]:
 
 def barrow_document() -> dict[str, Any]:
     return copy.deepcopy(dict(builtin_adventures()[BARROW_ID].document))
+
+
+def two_towns() -> Adventure:
+    """Return the marsh's adventure on a map of clear land with the towns Alder and Birch, one hex apart."""
+    setting = Setting(
+        id="downs",
+        name="The Downs",
+        region=RegionSpec(rows=("PPPPPPP",) * 7, legend={"P": Terrain.CLEAR}),
+        towns=(
+            SettingTown(id="alder", at="0404", town=TownSpec(name="Alder")),
+            SettingTown(id="birch", at="0403", town=TownSpec(name="Birch")),
+        ),
+    )
+    return MARSH.model_copy(update={"setting": setting})
+
+
+def pearl_quest() -> Adventure:
+    """Put a pearl at the hall entrance and require it for a quest that lasts a day."""
+    pearl = ValuableSpec(id="pearl", kind="gem", name="Black pearl", value_gp=100)
+    cache = FeatureSpec(id="shell", kind="treasure_cache", cell=(0, 0), valuables=(pearl,))
+    dungeon = HALL.dungeons[0]
+    level = dungeon.levels[0].model_copy(update={"features": (cache,)})
+    when = TriggerClause(pattern=TimeElapsedPattern(turns=144), conditions=(HasItemCondition(item_id="pearl"),))
+    quest = QuestSpec(
+        id="vigil",
+        name="The Vigil",
+        objectives=(ObjectiveSpec(id="wait", name="Keep the pearl", when=when),),
+        concludes_adventure=True,
+    )
+    return HALL.model_copy(update={"dungeons": (dungeon.model_copy(update={"levels": (level,)}),), "quests": (quest,)})

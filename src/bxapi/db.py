@@ -57,6 +57,8 @@ __all__ = [
     "SessionDocumentRow",
     "SessionFields",
     "SessionInCampaign",
+    "SessionOwner",
+    "SessionRelation",
     "SessionRow",
     "SettingRow",
     "StorageFull",
@@ -347,20 +349,23 @@ class WriteConflict(Exception):
         self.revision = revision
 
 
+SessionRelation = Literal["promoted", "open_run", "ended_run", "opening_only"]
+
+
+@dataclass(frozen=True, slots=True)
+class SessionOwner:
+    """The client's campaign that prevents promotion or attachment, and how the server found it."""
+
+    campaign_id: str
+    relation: SessionRelation
+
+
 class SessionInCampaign(Exception):
-    """A session belongs to a campaign the client has, so it can't join or start another one.
+    """The session has a campaign or its opening matches a campaign document."""
 
-    [`promote_session`][bxapi.db.Database.promote_session] and
-    [`attach_session`][bxapi.db.Database.attach_session] raise it, and write nothing.
-    [`find_session_campaign`][bxapi.db.Database.find_session_campaign] says when a session belongs to a campaign.
-
-    Args:
-        campaign_id: The id of the campaign the session belongs to.
-    """
-
-    def __init__(self, campaign_id: str) -> None:
-        super().__init__(f"the session belongs to the campaign {campaign_id}")
-        self.campaign_id = campaign_id
+    def __init__(self, owner: SessionOwner) -> None:
+        super().__init__(f"the session matches campaign {owner.campaign_id} ({owner.relation})")
+        self.owner = owner
 
 
 def _create_private_file(path: str) -> None:
@@ -1590,12 +1595,13 @@ class Database:
             self._require_campaign(connection, client, campaign_id, expected_revision)
             return self._write_campaign(connection, client, campaign_id, expected_revision, campaign)
 
-    def find_session_campaign(self, client: str, session_id: str, *, opening_id: str | None = None) -> str | None:
-        """Return the id of the campaign that a session belongs to, among the campaigns the client has now.
+    def find_session_campaign(
+        self, client: str, session_id: str, *, opening_id: str | None = None
+    ) -> SessionOwner | None:
+        """Find the linked campaign, the latest promotion, or a candidate from an imported save.
 
-        A session belongs to the campaign it's a run of, and to the campaign that was started with its party. With
-        `opening_id`, it also belongs to a campaign with that `osrlib_id`. That finds the campaign of a session that
-        was restored from an imported save, which has no link of its own.
+        The newest copy with the opening's document id comes last in priority. Only attachment checks
+        whether the game matches a particular copy's open run.
 
         Args:
             client: The client the session belongs to.
@@ -1603,8 +1609,7 @@ class Database:
             opening_id: The `campaign_id` in the `opening` of the session's document, or `None` to leave it out.
 
         Returns:
-            The campaign's id. `None` if the session belongs to none, if the client has deleted the campaign, or if
-            the client has no session with that id.
+            The campaign and relation, or `None` if the client lacks the session or a matching campaign.
         """
         with self._read_transaction() as connection:
             return self._campaign_of(connection, client, session_id, opening_id)
@@ -1618,6 +1623,7 @@ class Database:
         opening_id: str | None,
         campaign_id: str,
         campaign: CampaignFields,
+        run: int | None,
     ) -> CampaignRow:
         """Store a new campaign with a session's party, and record it on the session, in one transaction.
 
@@ -1633,6 +1639,7 @@ class Database:
             campaign_id: A new id for the campaign, from [`new_id`][bxapi.ids.new_id] with the prefix `cmp`. It
                 becomes the campaign's `osrlib_id` too.
             campaign: The new campaign's fields.
+            run: The number to link to the session, or `None` to preserve its current link.
 
         Returns:
             The stored campaign, at revision 0.
@@ -1651,7 +1658,9 @@ class Database:
             self._require_room(client)
             stored = self._insert_campaign(connection, client, campaign_id, campaign_id, campaign)
             connection.execute(
-                "UPDATE sessions SET promoted_to = ? WHERE id = ? AND client = ?", (campaign_id, session_id, client)
+                "UPDATE sessions SET promoted_to = ?, campaign_id = coalesce(?, campaign_id),"
+                " campaign_run = coalesce(?, campaign_run) WHERE id = ? AND client = ?",
+                (campaign_id, campaign_id if run is not None else None, run, session_id, client),
             )
             return stored
 
@@ -1750,17 +1759,28 @@ class Database:
     @staticmethod
     def _campaign_of(
         connection: sqlite3.Connection, client: str, session_id: str, opening_id: str | None
-    ) -> str | None:
+    ) -> SessionOwner | None:
         # The link comes before the promotion, and both before a campaign that only shares the opening's id. A
         # comparison with NULL is NULL, which matches no row and sorts last.
         row = connection.execute(
-            "SELECT campaigns.id FROM sessions JOIN campaigns ON campaigns.client = sessions.client AND"
+            "SELECT campaigns.id, campaigns.id = sessions.promoted_to AS promoted,"
+            " campaigns.id = sessions.campaign_id AS linked, sessions.campaign_run,"
+            " json_extract(campaigns.info, '$.open_run.number') AS open_run"
+            " FROM sessions JOIN campaigns ON campaigns.client = sessions.client AND"
             " (campaigns.id = sessions.campaign_id OR campaigns.id = sessions.promoted_to OR campaigns.osrlib_id = ?)"
             " WHERE sessions.id = ? AND sessions.client = ? ORDER BY campaigns.id = sessions.campaign_id DESC,"
             " campaigns.id = sessions.promoted_to DESC, campaigns.seq DESC LIMIT 1",
             (opening_id, session_id, client),
         ).fetchone()
-        return None if row is None else row["id"]
+        if row is None:
+            return None
+        if row["promoted"]:
+            return SessionOwner(row["id"], "promoted")
+        if row["linked"]:
+            if row["open_run"] is not None and row["open_run"] == row["campaign_run"]:
+                return SessionOwner(row["id"], "open_run")
+            return SessionOwner(row["id"], "ended_run")
+        return SessionOwner(row["id"], "opening_only")
 
     # Settings
 

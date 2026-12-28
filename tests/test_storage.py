@@ -16,7 +16,7 @@ from bxapi.settings import Settings
 from .conftest import OTHER_KEY, PLAYER_KEY, REFEREE_KEY, problem_without_id
 from .support.adventures import a_document
 from .support.characters import FIGHTER
-from .support.sessions import start
+from .support.sessions import ok, problem, send, start, state
 
 ME = "game"
 ENVELOPE = {"schema_version": 4, "engine_version": "2.5.0"}
@@ -153,7 +153,9 @@ def test_the_count_follows_every_write_of_a_campaign_and_a_setting() -> None:
     assert db.delete_campaign(ME, campaign.id)
     assert db.get_usage(ME) == session_size
     # A promotion stores a campaign, and an attachment stores no document.
-    db.promote_session(ME, "ses_1", expected_revision=0, opening_id=None, campaign_id="cmp_2", campaign=_campaign())
+    db.promote_session(
+        ME, "ses_1", expected_revision=0, opening_id=None, run=None, campaign_id="cmp_2", campaign=_campaign()
+    )
     assert db.get_usage(ME) == _campaign_size(_campaign()) + session_size
     assert db.delete_campaign(ME, "cmp_2")
     db.insert_campaign(ME, "cmp_3", osrlib_id="cmp_1", **_campaign())
@@ -254,7 +256,7 @@ def test_a_full_client_can_finish_a_run_but_not_start_one() -> None:
             ME, "cmp_1", expected_revision=1, run=2, session_id="ses_2", session=_session(), campaign=_campaign()
         ),
         lambda: db.promote_session(
-            ME, lone, expected_revision=0, opening_id=None, campaign_id="cmp_2", campaign=_campaign()
+            ME, lone, expected_revision=0, opening_id=None, run=None, campaign_id="cmp_2", campaign=_campaign()
         ),
     ]
     for write in refused:
@@ -533,3 +535,16 @@ def test_the_openapi_document_lists_507_on_every_operation_that_can_store_a_docu
     problem = document["components"]["schemas"]["Problem"]["properties"]
     assert {"used_bytes", "max_bytes"} <= set(problem)
     assert "BXAPI_MAX_CLIENT_BYTES" in document["info"]["description"]
+
+
+def test_a_full_client_cannot_promote_either_way(small: Settings, make_client: Callable[..., TestClient]) -> None:
+    referee = make_client(small.model_copy(update={"max_client_bytes": 60_000}), REFEREE_KEY)
+    session = start(referee)["id"]
+    assert send(referee, session, {"command_type": "leave_adventure"})["accepted"]
+    _fill(referee)
+    before = state(referee, session)
+    for keep in ("party", "adventure"):
+        response = referee.post(f"/v1/sessions/{session}/campaign", json={"name": "North", "keep": keep})
+        problem(response, 507, "storage_full")
+        assert state(referee, session) == before
+        assert ok(referee.get("/v1/campaigns"))["total"] == 0

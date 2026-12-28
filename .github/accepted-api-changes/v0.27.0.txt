@@ -1,0 +1,8 @@
+Changes to the API since v0.27.0 that oasdiff reports as errors and that this release makes on purpose.
+
+scripts/check-api-compatibility.sh reads this file only while v0.27.0 is the latest release. Each line that
+starts with a method and a path accepts one change, in oasdiff's words, and any other breaking change still fails.
+
+Every promotion requires keep so you choose whether to preserve the adventure or start with the party alone.
+
+POST /v1/sessions/{session_id}/campaign added the new required request property `keep`

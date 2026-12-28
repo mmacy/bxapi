@@ -10,6 +10,7 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -28,6 +29,7 @@ from bxapi.db import (
     JsonObject,
     SessionFields,
     SessionInCampaign,
+    SessionOwner,
     SessionRow,
     WriteConflict,
     fits_integer_column,
@@ -693,6 +695,8 @@ def _insert_campaign(db: Database, client: str = ME, *, osrlib_id: str | None = 
 def _open(db: Database, campaign_id: str, *, expected: int = 0, run: int = 1) -> str:
     """Open a run and return the id of its session."""
     session_id = new_id("ses")
+    fields = _campaign(expected + 1)
+    fields["info"]["open_run"] = {"number": run}
     db.open_run(
         ME,
         campaign_id,
@@ -700,7 +704,7 @@ def _open(db: Database, campaign_id: str, *, expected: int = 0, run: int = 1) ->
         run=run,
         session_id=session_id,
         session=_run_session(),
-        campaign=_campaign(expected + 1),
+        campaign=fields,
     )
     return session_id
 
@@ -718,13 +722,16 @@ def _close(db: Database, campaign_id: str, session_id: str, *, expected: int = 1
     ).revision
 
 
-def _promote(db: Database, session_id: str, *, expected: int = 0, opening_id: str | None = None) -> str:
+def _promote(
+    db: Database, session_id: str, *, expected: int = 0, opening_id: str | None = None, run: int | None = None
+) -> str:
     campaign_id = new_id("cmp")
     return db.promote_session(
         ME,
         session_id,
         expected_revision=expected,
         opening_id=opening_id,
+        run=run,
         campaign_id=campaign_id,
         campaign=_campaign(),
     ).id
@@ -913,17 +920,20 @@ def test_one_close_of_a_run_wins(path: str) -> None:
     db.close()
 
 
-def test_promote_session_stores_a_campaign_and_records_it(db: Database) -> None:
+@pytest.mark.parametrize("run", [None, 1])
+def test_promote_session_stores_a_campaign_and_records_it(db: Database, run: int | None) -> None:
     session_id = _session(db)
     before = _get_session(db, session_id)
-    campaign_id = _promote(db, session_id)
+    campaign_id = _promote(db, session_id, run=run)
     campaign = db.get_campaign(ME, campaign_id)
     assert campaign is not None and (campaign.osrlib_id, campaign.revision) == (campaign_id, 0)
     # The promotion doesn't change the session's revision.
-    assert _get_session(db, session_id) == dataclasses.replace(before, promoted_to=campaign_id)
+    assert _get_session(db, session_id) == dataclasses.replace(
+        before, promoted_to=campaign_id, campaign_id=campaign_id if run else None, campaign_run=run
+    )
     with pytest.raises(SessionInCampaign) as raised:
         _promote(db, session_id)
-    assert raised.value.campaign_id == campaign_id
+    assert raised.value.owner == SessionOwner(campaign_id, "promoted")
     assert db.list_campaigns(ME, limit=10, offset=0).total == 1
     # Once the campaign is gone, the session can be promoted again.
     assert db.delete_campaign(ME, campaign_id)
@@ -952,7 +962,7 @@ def test_one_promotion_of_a_session_wins(path: str, fills_the_client: bool) -> N
     results = _race(path, lambda database: _promote(database, session_id), max_client_bytes=limit)
     promoted = [result for result in results if isinstance(result, str)]
     assert len(promoted) == 1
-    assert [result.campaign_id for result in results if isinstance(result, SessionInCampaign)] == promoted * 7
+    assert [result.owner.campaign_id for result in results if isinstance(result, SessionInCampaign)] == promoted * 7
     assert [row.id for row in db.list_campaigns(ME, limit=10, offset=0).items] == promoted
     db.close()
 
@@ -962,7 +972,7 @@ def test_a_session_belongs_to_a_campaign_by_its_link_its_promotion_or_its_openin
     assert db.find_session_campaign(ME, session_id) is None
     imported = _insert_campaign(db, osrlib_id="first-server")
     assert db.find_session_campaign(ME, session_id) is None
-    assert db.find_session_campaign(ME, session_id, opening_id="first-server") == imported
+    assert db.find_session_campaign(ME, session_id, opening_id="first-server") == SessionOwner(imported, "opening_only")
     with pytest.raises(SessionInCampaign, match=imported):
         _promote(db, session_id, opening_id="first-server")
     # Another client's campaign with that id doesn't count.
@@ -970,17 +980,53 @@ def test_a_session_belongs_to_a_campaign_by_its_link_its_promotion_or_its_openin
     _insert_campaign(db, OTHER, osrlib_id="first-server")
     assert db.find_session_campaign(ME, session_id, opening_id="first-server") is None
     promoted = _promote(db, session_id, opening_id="first-server")
-    assert db.find_session_campaign(ME, session_id) == promoted
+    assert db.find_session_campaign(ME, session_id) == SessionOwner(promoted, "promoted")
     assert db.find_session_campaign(OTHER, session_id) is None
 
     campaign_id = _insert_campaign(db)
     run = _open(db, campaign_id)
-    assert db.find_session_campaign(ME, run) == campaign_id
+    assert db.find_session_campaign(ME, run) == SessionOwner(campaign_id, "open_run")
     # Two campaigns can have one `osrlib_id`. The session's link decides between them.
     _insert_campaign(db, osrlib_id=campaign_id)
-    assert db.find_session_campaign(ME, run, opening_id=campaign_id) == campaign_id
+    assert db.find_session_campaign(ME, run, opening_id=campaign_id) == SessionOwner(campaign_id, "open_run")
     with pytest.raises(SessionInCampaign, match=campaign_id):
         _promote(db, run, opening_id=campaign_id)
+    _close(db, campaign_id, run)
+    assert db.find_session_campaign(ME, run) == SessionOwner(campaign_id, "ended_run")
+
+
+@pytest.mark.parametrize("newest_open", [True, False])
+def test_the_opening_alone_matches_the_newest_copy_in_either_order(db: Database, newest_open: bool) -> None:
+    session = _session(db)
+    copies = {}
+    for opened in (not newest_open, newest_open):
+        copies[opened] = _insert_campaign(db, osrlib_id="road")
+        if opened:
+            _open(db, copies[opened])
+    owner = SessionOwner(copies[newest_open], "opening_only")
+    assert db.find_session_campaign(ME, session, opening_id="road") == owner
+    with pytest.raises(SessionInCampaign) as error:
+        _promote(db, session, opening_id="road")
+    assert error.value.owner == owner
+
+
+@pytest.mark.parametrize("run", [None, 1])
+def test_failure_after_insert_rolls_back_the_new_campaign(db: Database, run: int | None) -> None:
+    session = _session(db)
+    before = _get_session(db, session)
+    insert = db._insert_campaign
+
+    def insert_then_fail(*args: Any, **kwargs: Any) -> None:
+        insert(*args, **kwargs)
+        raise RuntimeError("failed after insert")
+
+    with (
+        mock.patch.object(db, "_insert_campaign", side_effect=insert_then_fail),
+        pytest.raises(RuntimeError, match="failed after insert"),
+    ):
+        _promote(db, session, run=run)
+    assert db.list_campaigns(ME, limit=10, offset=0).total == 0
+    assert _get_session(db, session) == before
 
 
 def test_attach_session_links_a_session_and_changes_no_revision(db: Database) -> None:
@@ -1037,7 +1083,7 @@ def test_attach_session_refuses_a_session_of_a_campaign_the_client_has(db: Datab
         before = _get_session(db, session_id)
         with pytest.raises(SessionInCampaign) as raised:
             attach(session_id)
-        assert raised.value.campaign_id == owner
+        assert raised.value.owner.campaign_id == owner
         assert _get_session(db, session_id) == before
     # A link to a deleted campaign doesn't count.
     assert db.delete_campaign(ME, other)
