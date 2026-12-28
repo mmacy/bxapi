@@ -2,13 +2,13 @@
 
 A *campaign* lets the same party leave one adventure, play another, then come back to the first. Each visit is a *run*. You play it as a session, just as in [Play a game](play-a-game.md). When you close the run, the campaign records the party and the adventure's progress. Only one run can be open at a time.
 
-**Create the campaign before the first visit if you want to return.** You can [promote a standalone session](#keep-a-standalone-party) later to start a campaign with its party. The adventure's progress stays behind.
+You can decide after the first adventure whether to [turn a standalone game into a campaign](#turn-a-standalone-game-into-a-campaign). A referee can bring the adventure along so you can pick up where you left off.
 
 ## Choose the keys
 
 Use a player key and a referee key for the same client. A player can upload an adventure with a map and choose it for a standalone session. A new party has no history for the adventure to reveal. A player can also validate a map, create a campaign from stored characters, choose its initial rules, promote a party, and open, play, close, or abandon runs.
 
-Only a referee can choose a stored map for a standalone session. Send `setting_id` together with a *placement*, which locates the adventure's home town and dungeon entrances on the map. In a campaign, only a referee chooses the map and adds adventures, even built-in ones. That includes choosing a map when you promote a party.
+Only a referee can choose a stored map for a standalone session. Send `setting_id` together with a *placement*, which locates the adventure's home town and dungeon entrances on the map. In a campaign, only a referee chooses the map and adds adventures, even built-in ones. You need a referee key to keep an adventure or choose a map when you promote a session. If your backend sends a referee key for players, decide who may keep an adventure.
 
 A referee manages stored maps and checks and supplies placements. Even a placement check can tell you which hexes contain water. Conditions in town descriptions or at dungeon entrances can test items, party members, position, and *flags*, named values that record what happened in the game. An author could reveal a cursed sword or a lost party's true location. These restrictions apply from the start, even with `referee` set to `"absent"` in the ruleset.
 
@@ -216,25 +216,50 @@ send_move '{"command_type":"enter_town"}' | jq '{mode,at:.view.travel.at,open:.v
 
 Leaving on the road lets the next run continue on the same hex. Entering Hilltop ends the trip, awards any remaining experience, and makes the retainers' shares due. To visit a dungeon, send `set_out`, travel to its entrance, then send `enter_dungeon`. Use `leave_dungeon` to return to the road.
 
-## Keep a standalone party
+## Turn a standalone game into a campaign
 
-Enter a town **before** you send `leave_adventure` in a standalone game. Leaving on the road ends the session for good and you can't promote its party. If the party fell, use `carry_on` first when someone can take over.
+After a standalone session ends, choose what to bring along with [`POST /v1/sessions/{session_id}/campaign`](https://mmacy.github.io/bxapi/reference/endpoint/campaigns#operation-promote_session). If the party fell and someone can take over, send `carry_on` first.
 
-Start a separate game for this example. After the session ends, either key can promote its party with [`POST /v1/sessions/{session_id}/campaign`](https://mmacy.github.io/bxapi/reference/endpoint/campaigns#operation-promote_session).
+Start a separate game in the barrow using the characters in `$party`. Leave in town and use a referee key to keep the adventure as run 1. This also works if you leave on the road in an adventure with a map. The next run continues the trip from the same hex.
 
 ```sh
 solo=$(bx_request "$player" POST sessions --json \
   "{\"adventure_id\":\"builtin-barrow\",\"character_ids\":$party}" | jq -er .id)
 bx_request "$player" POST "sessions/$solo/commands" --json '{"command_type":"leave_adventure"}' | jq .mode
-bx_request "$player" POST "sessions/$solo/campaign" --json '{"name":"The Survivors"}' | jq '{name,run_count}'
+kept=$(bx_request "$referee" POST "sessions/$solo/campaign" --json '{"name":"The Survivors","keep":"adventure"}')
+jq '{run_count,last_run}' <<<"$kept"
+```
+
+Check that `run_count` is 1 and `last_run.session_id` is `$solo`. Use `last_run.key` to go back. The referee doesn't need to publish an adventure you've already played. The new session starts in `returning` mode. Send `resume_adventure` and check the mode again.
+
+```sh
+survivors=$(jq -er .id <<<"$kept")
+visit=$(bx_request "$player" POST "campaigns/$survivors/runs" --json "$(jq -c '.last_run | {key}' <<<"$kept")")
+jq .session.mode <<<"$visit"
+back=$(jq -er .session.id <<<"$visit")
+bx_request "$player" POST "sessions/$back/commands" --json '{"command_type":"resume_adventure"}' | jq .mode
+```
+
+```text
+"returning"
+"town"
+```
+
+To start with **only the party**, enter a town before you send `leave_adventure`. Either key works. Start another session for this example because you've already promoted the first one.
+
+```sh
+solo=$(bx_request "$player" POST sessions --json \
+  "{\"adventure_id\":\"builtin-barrow\",\"character_ids\":$party}" | jq -er .id)
+bx_request "$player" POST "sessions/$solo/commands" --json '{"command_type":"leave_adventure"}' | jq .mode
+bx_request "$player" POST "sessions/$solo/campaign" --json '{"name":"A New Road","keep":"party"}' | jq .run_count
 ```
 
 ```text
 "left"
-{"name":"The Survivors","run_count":0}
+0
 ```
 
-The party brings its possessions, clock, and characters waiting in town. The campaign starts without the adventure's progress, town state, or map. Have the referee add and publish adventures, then open the first run. If you play the barrow again, it starts over.
+The party brings its possessions, clock and characters waiting in town. The campaign starts without the adventure's progress, town state or chart. Have the referee add and publish adventures, then open the first run. If you play the barrow again, it starts over. Use a new key if the party still needs the idol.
 
 ## Recover an open run
 

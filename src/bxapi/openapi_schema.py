@@ -51,7 +51,7 @@ _PROBLEM_MEMBERS = "\n".join(
         "failed and the value of the entry, plus `index` (from 0) when `field` is a list. |",
         "| `hand_off_refused` and `campaign_refused` | `rejections`: osrlib's reasons, each with `code` and "
         "`params`. |",
-        "| `session_in_campaign` | `campaign_id`: the campaign that the session belongs to. |",
+        "| `session_in_campaign` | `campaign_id` and `relation` identify the campaign and how it matches. |",
         "| `campaign_conflict` | `reason`: why the server refused the change, such as `run_open` or `key_taken`. |",
         "| `replay_too_long` | `limit`: the limit the save exceeds, `commands` or `work`. `value`: the save's own "
         "number. `maximum`: the most that the server allows. |",
@@ -120,7 +120,8 @@ Each key grants one of two roles:
   save imports, and full adventure and save documents. Only a referee can start with a party
   document, manage stored settings, check placements, choose a session's map, replay saves,
   or export party states. In a campaign,
-  only a referee can choose the map and adventures, place or publish adventures, change the ruleset,
+  only a referee can choose the map and adventures, keep an adventure on promotion,
+  place or publish adventures, change the ruleset,
   attach a session to a run, or export or import the campaign.
 
 A player request for a referee feature gets 403 `referee_required`. A player who sends a referee
@@ -565,8 +566,10 @@ Take a party through several adventures. A *campaign* records the party between 
 each adventure's progress. A *run* is one visit to an adventure. Play it as a session.
 Only one run can be open at a time.
 
-1. `POST /v1/campaigns` creates a campaign and returns its `cmp_` id. To start with the party
-   from a standalone game that ended in town, use `POST /v1/sessions/{session_id}/campaign`.
+1. `POST /v1/campaigns` creates a campaign and returns its `cmp_` id. To promote an ended standalone game,
+   use `POST /v1/sessions/{session_id}/campaign`. Either role can send `keep: "party"` after a win or
+   a departure in town. A referee can send `keep: "adventure"` to record the game as run 1 and
+   continue even a trip on the road.
    A referee can also export an ended session's party with `GET /v1/sessions/{session_id}/party-state`.
 2. A referee adds an adventure under a unique `key` with `POST /v1/campaigns/{campaign_id}/adventures`
    and can publish it or change its placement with `PATCH /v1/campaigns/{campaign_id}/adventures/{key}`.
