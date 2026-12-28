@@ -15,7 +15,16 @@ from osrlib.core.events import Visibility
 from osrlib.core.ruleset import Ruleset
 from osrlib.crawl.adventure import Adventure, SettingTown, SitePlacement, TownSpec
 from osrlib.crawl.campaign import Campaign
-from osrlib.crawl.commands import AdvanceTime, CarryOn, DamageMember, LeaveAdventure, LeaveBehind, SetOut, Travel
+from osrlib.crawl.commands import (
+    AdvanceTime,
+    CarryOn,
+    DamageMember,
+    EnterTown,
+    LeaveAdventure,
+    LeaveBehind,
+    SetOut,
+    Travel,
+)
 from osrlib.crawl.dungeon import DescriptionVariant
 from osrlib.crawl.gates import HasItemCondition
 from osrlib.crawl.party import Party
@@ -847,6 +856,55 @@ def test_advice_before_leaving_on_the_road(player: TestClient, referee: TestClie
         assert "road" not in party["detail"] and 'keep: "adventure"' not in party["detail"]
         assert adventure["rejections"][0]["code"] == "campaign.game.in_campaign"
         assert "win the adventure or leave in town" in adventure["detail"]
+
+
+def test_a_save_before_leaving_on_the_road_lets_the_party_recover(player: TestClient, referee: TestClient) -> None:
+    original = start(referee, adventure_id=_upload(referee, MARSH))["id"]
+    document = _document(referee, save(player, original))
+    del document["payload"]["run"]["opening"]["party_state"]["clock"]
+    session = import_session(referee, document)["id"]
+    play(player, session, SetOut(), Travel(direction=HexDirection.NORTH))
+    party = _refusal(referee, player, session, "session.hand_off.still_playing", keep="party")
+    adventure = _refusal(referee, referee, session, "session.hand_off.still_playing")
+    export = problem(referee.get(f"/v1/sessions/{session}/party-state"), 409, "hand_off_refused")
+    assert party["detail"] == adventure["detail"] == export["detail"]
+    assert "Save before" in party["detail"] and "on the road" in party["detail"]
+    assert "a referee can try" in party["detail"] and 'keep: "adventure"' in party["detail"]
+    assert "restore that save and leave in town" in party["detail"]
+
+    saved = save(player, session)
+    play(player, session, LEAVE)
+    _refusal(referee, referee, session, "campaign.game.inconsistent")
+    refused = _refusal(referee, player, session, "session.start.expedition_open", keep="party")
+    assert 'keep: "adventure"' not in refused["detail"]
+    restored = _restore(player, saved)["id"]
+    play(player, restored, Travel(direction=HexDirection.SOUTH), EnterTown(), LEAVE)
+    assert _promote(player, restored, keep="party")["run_count"] == 0
+
+
+def test_a_reserved_id_takes_priority_even_when_a_campaign_opened_the_game(
+    player: TestClient, referee: TestClient
+) -> None:
+    campaign = _new_campaign(referee)
+    original = _open(referee, campaign, seed=SEED)["id"]
+    _delete(player, campaign)
+    document = _document(referee, save(player, original))
+    payload = document["payload"]
+    payload["adventure"] = json.loads(json.dumps(payload["adventure"]).replace('"shrine"', '"@mines/hidden-shrine"'))
+    session = import_session(referee, document)["id"]
+    party = _refusal(referee, player, session, "session.hand_off.still_playing", keep="party")
+    adventure = _refusal(referee, referee, session, "campaign.game.in_campaign")
+    export = problem(referee.get(f"/v1/sessions/{session}/party-state"), 409, "hand_off_refused")
+    assert party["rejections"][1] == {"code": "session.hand_off.reserved_id", "params": {}}
+    assert "@mines/hidden-shrine" not in json.dumps(party)
+    assert export["rejections"][1]["params"]["id"] == "@mines/hidden-shrine"
+    assert party["detail"] == export["detail"] == adventure["detail"]
+    assert "reserved id" in party["detail"] and "leave in town" not in party["detail"]
+
+    play(player, session, LEAVE)
+    ended = _refusal(referee, player, session, "session.hand_off.reserved_id", keep="party")
+    assert ended["detail"] == party["detail"]
+    assert "@mines/hidden-shrine" not in json.dumps(ended)
 
 
 @pytest.mark.parametrize("road", [False, True])

@@ -100,7 +100,7 @@ from bxapi.models import has_control_character
 from bxapi.pagination import Page, PageParams, paginate
 from bxapi.session_manager import LOCK_TIMEOUT_SECONDS, Held, SessionManager, session_busy, session_fields
 
-__all__ = ["CACHED_CAMPAIGNS", "CampaignManager", "OpenedCampaignRun", "party_state_document"]
+__all__ = ["CACHED_CAMPAIGNS", "STANDALONE_ROAD_ADVICE", "CampaignManager", "OpenedCampaignRun", "party_state_document"]
 
 CACHED_CAMPAIGNS = 32
 """The most campaigns the manager has loaded by default.
@@ -209,6 +209,12 @@ def party_state_document(game: GameSession) -> JsonObject:
     return document
 
 
+STANDALONE_ROAD_ADVICE = (
+    "Save before you leave a standalone game on the road. After you leave, a referee can try to keep the adventure "
+    'with keep: "adventure". If the server refuses the promotion, restore that save and leave in town.'
+)
+"""Advice for a game that osrlib can't fully check until play ends."""
+
 _FINISH_IN_TOWN = "To continue with the party alone, win the adventure or leave in town."
 _ROAD_LIMIT = (
     "That doesn't work for a party that left on the road. "
@@ -243,37 +249,46 @@ _HAND_OFF_DETAILS = {
 }
 
 
+def _advice_code(game: GameSession, rejections: tuple[Rejection, ...]) -> str:
+    """Give a reserved id priority because ending the game can't fix it."""
+    code = rejections[0].code
+    if code in {"campaign.game.in_campaign", "campaign.game.earlier_runs"}:
+        # osrlib checks the opening before it checks whether the party can leave the game.
+        rejections = game.check_hand_off()
+    if any(reason.code == "session.hand_off.reserved_id" for reason in rejections):
+        return "session.hand_off.reserved_id"
+    return code
+
+
 def _still_playing(rejections: tuple[Rejection, ...]) -> str:
     """Offer to keep an open trip only for a standalone game."""
     codes = {reason.code for reason in rejections}
-    if "session.hand_off.reserved_id" in codes:
-        return _HAND_OFF_DETAILS["session.hand_off.reserved_id"]
     if "campaign.game.in_campaign" in codes:
         return f"A campaign opened this game, so you can't keep the adventure in a new campaign. {_FINISH_IN_TOWN}"
     if "campaign.game.earlier_runs" in codes:
         return f"This game continues earlier adventures. {_FINISH_IN_TOWN}"
     detail = f"End the session first. {_FINISH_IN_TOWN}"
     if codes == {"session.hand_off.still_playing"}:
-        return f'{detail} If you leave this standalone game on the road, a referee can send keep: "adventure".'
+        return f"{detail} {STANDALONE_ROAD_ADVICE}"
     return detail
 
 
-def _why_not_kept(error: StartRefused, *, referee: bool, ended: bool) -> str | None:
-    code = error.rejections[0].code
+def _why_not_kept(game: GameSession, error: StartRefused, *, referee: bool) -> str | None:
+    code = _advice_code(game, error.rejections)
     if code == "campaign.game.inconsistent":
         detail = (
             "The game's record doesn't pass the checks that a campaign needs. "
             "Restore an earlier save and promote its session."
         )
         return shorten(f"{detail} osrlib reports {error}", MAX_DETAIL_LENGTH) if referee else detail
-    if not ended:
+    if not game.mode.terminal and code != "session.hand_off.reserved_id":
         return _still_playing(error.rejections)
     return _HAND_OFF_DETAILS.get(code)
 
 
 def _hand_off(game: GameSession, *, referee: bool) -> PartyState:
     if rejections := game.check_hand_off():
-        code = rejections[0].code
+        code = _advice_code(game, rejections)
         detail = _HAND_OFF_DETAILS.get(code)
         if code == "session.hand_off.still_playing":
             # A party hand-off doesn't check whether the game's opening belongs to a campaign.
@@ -516,7 +531,7 @@ class CampaignManager:
                     _log.warning("osrlib can't make a campaign from the session %s: %s", session_id, error)
                 raise hand_off_refused(
                     _shown(error.rejections, referee=principal.is_referee),
-                    _why_not_kept(error, referee=principal.is_referee, ended=held.game.mode.terminal),
+                    _why_not_kept(held.game, error, referee=principal.is_referee),
                 ) from error
             [entry] = campaign.adventures
             source = self._session(principal.client, session_id).adventure_id

@@ -35373,7 +35373,7 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "End the session first. To continue with the party alone, win the adventure or leave in town. If you leave this standalone game on the road, a referee can send keep: \"adventure\".",
+        "detail": "End the session first. To continue with the party alone, win the adventure or leave in town. Save before you leave a standalone game on the road. After you leave, a referee can try to keep the adventure with keep: \"adventure\". If the server refuses the promotion, restore that save and leave in town.",
         "code": "hand_off_refused",
         "request_id": "req_3b2ubT1KtA9TImytUNFwlw",
         "rejections": [
@@ -35411,7 +35411,7 @@
         "type": "about:blank",
         "title": "Conflict",
         "status": 409,
-        "detail": "End the session first. To continue with the party alone, win the adventure or leave in town. If you leave this standalone game on the road, a referee can send keep: \"adventure\".",
+        "detail": "End the session first. To continue with the party alone, win the adventure or leave in town. Save before you leave a standalone game on the road. After you leave, a referee can try to keep the adventure with keep: \"adventure\". If the server refuses the promotion, restore that save and leave in town.",
         "code": "hand_off_refused",
         "request_id": "req_erJqJ74jUQC-sVNUl7T__w",
         "rejections": [

@@ -1259,8 +1259,9 @@ def send_command(
       command that starts a trip (`set_out` on a map or `enter_dungeon` without one) get `town.expedition.open`.
     - **Leaving and returning (`leave_adventure`, `resume_adventure`).** Leaving ends the session in `left` mode,
       or `game_over` if the party fell. To start a new campaign with the party alone, enter town before leaving.
-      If you leave a standalone game on the road, a referee can send `keep: "adventure"` to
-      `POST /v1/sessions/{session_id}/campaign` to continue the trip. If a campaign opened the game, you can
+      Save before you leave a standalone game on the road. After you leave, a referee can try to keep the adventure
+      with `keep: "adventure"` on `POST /v1/sessions/{session_id}/campaign`. If the server refuses the promotion,
+      restore that save and leave in town. If a campaign opened the game, you can
       continue the trip only in that campaign. Close the run with
       `POST /v1/campaigns/{campaign_id}/runs/{run}/close` and open the next with
       `POST /v1/campaigns/{campaign_id}/runs`. The party continues from the same hex. In `returning` mode, send

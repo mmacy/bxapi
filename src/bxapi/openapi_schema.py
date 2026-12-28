@@ -568,8 +568,8 @@ Only one run can be open at a time.
 
 1. `POST /v1/campaigns` creates a campaign and returns its `cmp_` id. To promote an ended standalone game,
    use `POST /v1/sessions/{session_id}/campaign`. Either role can send `keep: "party"` after a win or
-   a departure in town. A referee can send `keep: "adventure"` to record the game as run 1 and
-   continue even a trip on the road.
+   a departure in town. A referee can send `keep: "adventure"` to record the game as run 1.
+   Save before leaving on the road so you can restore that save and leave in town if promotion fails.
    A referee can also export an ended session's party with `GET /v1/sessions/{session_id}/party-state`.
 2. A referee adds an adventure under a unique `key` with `POST /v1/campaigns/{campaign_id}/adventures`
    and can publish it or change its placement with `PATCH /v1/campaigns/{campaign_id}/adventures/{key}`.

@@ -220,7 +220,9 @@ Leaving on the road lets the next run continue on the same hex. Entering Hilltop
 
 After a standalone session ends, choose what to bring along with [`POST /v1/sessions/{session_id}/campaign`](https://mmacy.github.io/bxapi/reference/endpoint/campaigns#operation-promote_session). If the party fell and someone can take over, send `carry_on` first.
 
-Start a separate game in the barrow using the characters in `$party`. Leave in town and use a referee key to keep the adventure as run 1. This also works if you leave on the road in an adventure with a map. The next run continues the trip from the same hex.
+Save before you leave a standalone game on the road. After you leave, a referee can try to keep the adventure with `keep: "adventure"`. If the server accepts the promotion, the next run continues the trip from the same hex. If it refuses, restore that save and leave in town.
+
+Start a separate game in the barrow using the characters in `$party`. Leave in town and use a referee key to keep the adventure as run 1.
 
 ```sh
 solo=$(bx_request "$player" POST sessions --json \

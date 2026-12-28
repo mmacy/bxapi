@@ -7,7 +7,7 @@ from osrlib.core.ruleset import Ruleset
 from pydantic import Field, model_validator
 
 from bxapi.auth import CurrentPrincipal, RefereePrincipal, require_referee
-from bxapi.campaign_manager import CampaignManager, party_state_document
+from bxapi.campaign_manager import STANDALONE_ROAD_ADVICE, CampaignManager, party_state_document
 from bxapi.campaign_models import CAMPAIGN_NOT_FOUND, AdventureKey, CampaignId, CampaignInfo, NewCampaignRequest
 from bxapi.db import JsonObject
 from bxapi.errors import INTERNAL_ERROR, VALIDATION_ERROR, forbidden, problem_responses
@@ -23,12 +23,12 @@ __all__ = ["PromoteSessionRequest", "router"]
 router = APIRouter(tags=["campaigns"], route_class=IdempotentRoute)
 
 _HAND_OFF_REFUSED = (
-    "`hand_off_refused`: Check `rejections`. For `session.hand_off.still_playing`, end the session first. "
-    "To take the party alone, win or leave in town. If you leave a standalone game on the road, a referee can "
-    "keep the adventure. This option doesn't apply to a campaign run, even if you deleted the campaign. "
-    "`session.hand_off.reserved_id` means an older save's adventure uses a local id of the form `@<key>/<id>`, "
-    "which osrlib reserves for content from other adventures. You can still play the save, but you can't promote "
-    "that session or export its party."
+    "`hand_off_refused`: Check `rejections` for `session.hand_off.reserved_id` first. It means an older save's "
+    "adventure uses a local id of the form `@<key>/<id>`, which osrlib reserves for content from other adventures. "
+    "You can still play that save, but you can't promote the session or export its party. "
+    "For `session.hand_off.still_playing` alone, end the session first. "
+    f"To continue with the party alone, win the adventure or leave in town. {STANDALONE_ROAD_ADVICE} "
+    "You can't keep the adventure from a campaign run, even if you deleted the campaign."
 )
 _SESSION_BUSY = (
     "`session_busy`: Another request held the session lock for more than 5 seconds or another server process "
@@ -200,7 +200,7 @@ def get_party_state(request: Request, principal: RefereePrincipal, session_id: S
     To start another campaign with the party alone, win or leave in town. Pass the document as
     `party_state_document` to `POST /v1/campaigns`. You can export a party that left on the
     road or fell, but you can't start a campaign with it. If the party left on the road, restore an earlier save
-    and leave in town. To continue an open trip from a standalone game, send `keep: "adventure"` to
+    and leave in town. To try to continue an open trip from a standalone game, send `keep: "adventure"` to
     `POST /v1/sessions/{session_id}/campaign`. If the party fell, send `carry_on` with characters who can take over.
     Then export again.
     """
