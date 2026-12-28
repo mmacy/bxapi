@@ -30,7 +30,7 @@
       "status": 200,
       "response": {
         "api_version": "0.27.0",
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "schema_version": 7,
         "auth_enabled": true,
         "client": "my-game",
@@ -5204,7 +5204,7 @@
         "document": {
           "kind": "adventure",
           "schema_version": 7,
-          "engine_version": "4.0.0",
+          "engine_version": "4.1.0",
           "payload": {
             "name": "The Sunken Vault",
             "description": "",
@@ -7688,7 +7688,7 @@
       "body": {
         "kind": "character",
         "schema_version": 7,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -11382,7 +11382,7 @@
           "days": 0
         },
         "schema_version": 7,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -11446,7 +11446,7 @@
               "days": 0
             },
             "schema_version": 7,
-            "engine_version": "4.0.0",
+            "engine_version": "4.1.0",
             "ruleset": {
               "hp_reroll_at_first_level": false,
               "max_hp_at_first_level": false,
@@ -11541,7 +11541,7 @@
           "days": 0
         },
         "schema_version": 7,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -11609,7 +11609,7 @@
           "days": 0
         },
         "schema_version": 7,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -13670,7 +13670,7 @@
       "response": {
         "kind": "save",
         "schema_version": 7,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "payload": {
           "party_state": {
             "party": {
@@ -14827,7 +14827,7 @@
                 "forced_doors_stay_unstuck": false
               },
               "adventure_digest": "fd13c31da8ada6b671f6e8df833e4bb7157bc60392b1118ea83633d4a5ab2462",
-              "engine_version": "4.0.0"
+              "engine_version": "4.1.0"
             },
             "player_handle_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
             "event_log": [
@@ -14885,7 +14885,7 @@
       "body": {
         "kind": "save",
         "schema_version": 7,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "payload": {
           "party_state": {
             "party": {
@@ -16042,7 +16042,7 @@
                 "forced_doors_stay_unstuck": false
               },
               "adventure_digest": "fd13c31da8ada6b671f6e8df833e4bb7157bc60392b1118ea83633d4a5ab2462",
-              "engine_version": "4.0.0"
+              "engine_version": "4.1.0"
             },
             "player_handle_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
             "event_log": [
@@ -16134,7 +16134,7 @@
           "days": 0
         },
         "schema_version": 7,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -16184,8 +16184,8 @@
       "response": {
         "outcome": "matches",
         "commands": 3,
-        "recorded_engine_version": "4.0.0",
-        "engine_version": "4.0.0",
+        "recorded_engine_version": "4.1.0",
+        "engine_version": "4.1.0",
         "differences": [],
         "events_match": true,
         "detail": null
@@ -19006,7 +19006,7 @@
       "body": {
         "kind": "character",
         "schema_version": 7,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -19123,7 +19123,7 @@
       "body": {
         "kind": "adventure",
         "schema_version": 7,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -19240,7 +19240,7 @@
       "body": {
         "kind": "character",
         "schema_version": 99,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -19810,7 +19810,7 @@
       "body": {
         "kind": "adventure",
         "schema_version": 99,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "payload": {}
       },
       "status": 409,
@@ -20107,7 +20107,7 @@
         "party_document": {
           "kind": "character",
           "schema_version": 7,
-          "engine_version": "4.0.0",
+          "engine_version": "4.1.0",
           "payload": {
             "id": null,
             "name": "Aldric",
@@ -20677,7 +20677,7 @@
       "body": {
         "kind": "save",
         "schema_version": 7,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "payload": {
           "party_state": {
             "party": {
@@ -21834,7 +21834,7 @@
                 "forced_doors_stay_unstuck": false
               },
               "adventure_digest": "fd13c31da8ada6b671f6e8df833e4bb7157bc60392b1118ea83633d4a5ab2462",
-              "engine_version": "4.0.0"
+              "engine_version": "4.1.0"
             },
             "player_handle_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
             "event_log": [
@@ -21906,7 +21906,7 @@
       "body": {
         "kind": "character",
         "schema_version": 7,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -22023,7 +22023,7 @@
       "body": {
         "kind": "save",
         "schema_version": 99,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "payload": {}
       },
       "status": 409,
@@ -23084,7 +23084,7 @@
           "days": 0
         },
         "schema_version": 7,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -24905,7 +24905,7 @@
       "body": {
         "kind": "character",
         "schema_version": 7,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "payload": {
           "id": null,
           "name": "Osric",
@@ -25361,7 +25361,7 @@
           "days": 0
         },
         "schema_version": 7,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -25896,7 +25896,7 @@
           "days": 0
         },
         "schema_version": 7,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -31871,7 +31871,7 @@
       "body": {
         "kind": "adventure",
         "schema_version": 7,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "payload": {
           "name": "The Vale Mine",
           "description": "The miners of Alder stopped sending ore a month ago.",
@@ -33299,7 +33299,7 @@
         "party_document": {
           "kind": "party",
           "schema_version": 99,
-          "engine_version": "4.0.0",
+          "engine_version": "4.1.0",
           "payload": {
             "characters": [
               {
@@ -33389,7 +33389,7 @@
         "party_document": {
           "kind": "party",
           "schema_version": 7,
-          "engine_version": "4.0.0",
+          "engine_version": "4.1.0",
           "payload": {
             "characters": []
           }
@@ -33479,7 +33479,7 @@
         "party_document": {
           "kind": "party",
           "schema_version": 7,
-          "engine_version": "4.0.0",
+          "engine_version": "4.1.0",
           "payload": {
             "characters": [
               {
@@ -34085,7 +34085,7 @@
             "days": 0
           },
           "schema_version": 7,
-          "engine_version": "4.0.0",
+          "engine_version": "4.1.0",
           "ruleset": {
             "hp_reroll_at_first_level": false,
             "max_hp_at_first_level": false,
@@ -34566,7 +34566,7 @@
             "days": 0
           },
           "schema_version": 7,
-          "engine_version": "4.0.0",
+          "engine_version": "4.1.0",
           "ruleset": {
             "hp_reroll_at_first_level": false,
             "max_hp_at_first_level": false,
@@ -35001,7 +35001,7 @@
           "days": 0
         },
         "schema_version": 7,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -35478,7 +35478,7 @@
       "response": {
         "kind": "party_state",
         "schema_version": 7,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "payload": {
           "party": {
             "members": [
@@ -36194,7 +36194,7 @@
       "response": {
         "kind": "campaign",
         "schema_version": 7,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "payload": {
           "id": "cmp_G_aGWUJ8B0uPRyqX_jogHg",
           "name": "The Salt Road",
@@ -36761,7 +36761,7 @@
             {
               "number": 1,
               "key": "the-barrow-of-the-forgotten-king",
-              "opening_digest": "01b0cdfa847336ef1e1c0024b178773666632a43bc5330ab53b6acf251748bc6",
+              "opening_digest": "b24c3b43115a3229a4a0c728f5f52a403daf7cc5645acab925496e4667a53f52",
               "opened_round": 0,
               "closed_round": 240,
               "outcome": "left"
@@ -36838,7 +36838,7 @@
       "body": {
         "kind": "campaign",
         "schema_version": 7,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "payload": {
           "id": "cmp_G_aGWUJ8B0uPRyqX_jogHg",
           "name": "The Salt Road",
@@ -37772,7 +37772,7 @@
             {
               "number": 1,
               "key": "the-barrow-of-the-forgotten-king",
-              "opening_digest": "01b0cdfa847336ef1e1c0024b178773666632a43bc5330ab53b6acf251748bc6",
+              "opening_digest": "b24c3b43115a3229a4a0c728f5f52a403daf7cc5645acab925496e4667a53f52",
               "opened_round": 0,
               "closed_round": 240,
               "outcome": "left"
@@ -37844,7 +37844,7 @@
       "body": {
         "kind": "campaign",
         "schema_version": 7,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "payload": {
           "id": "cmp_G_aGWUJ8B0uPRyqX_jogHg",
           "name": "The Salt Road",
@@ -38778,7 +38778,7 @@
             {
               "number": 1,
               "key": "the-barrow-of-the-forgotten-king",
-              "opening_digest": "01b0cdfa847336ef1e1c0024b178773666632a43bc5330ab53b6acf251748bc6",
+              "opening_digest": "b24c3b43115a3229a4a0c728f5f52a403daf7cc5645acab925496e4667a53f52",
               "opened_round": 0,
               "closed_round": 240,
               "outcome": "left"
@@ -38813,7 +38813,7 @@
       "body": {
         "kind": "party_state",
         "schema_version": 7,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "payload": {
           "party": {
             "members": [
@@ -38995,7 +38995,7 @@
       "body": {
         "kind": "campaign",
         "schema_version": 999,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "payload": {
           "id": "cmp_G_aGWUJ8B0uPRyqX_jogHg",
           "name": "The Salt Road",
@@ -39929,7 +39929,7 @@
             {
               "number": 1,
               "key": "the-barrow-of-the-forgotten-king",
-              "opening_digest": "01b0cdfa847336ef1e1c0024b178773666632a43bc5330ab53b6acf251748bc6",
+              "opening_digest": "b24c3b43115a3229a4a0c728f5f52a403daf7cc5645acab925496e4667a53f52",
               "opened_round": 0,
               "closed_round": 240,
               "outcome": "left"
@@ -40512,7 +40512,7 @@
           "days": 0
         },
         "schema_version": 7,
-        "engine_version": "4.0.0",
+        "engine_version": "4.1.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -41292,7 +41292,7 @@
         "party_document": {
           "kind": "party",
           "schema_version": 99,
-          "engine_version": "4.0.0",
+          "engine_version": "4.1.0",
           "payload": {
             "characters": [
               {
