@@ -91,7 +91,8 @@ class AdventureLink(BaseModel):
     """What the server records about an adventure of a campaign, beside osrlib's document."""
 
     adventure_id: str | None = None
-    """The id of the stored or built-in adventure that the entry was added from. `None` in an imported campaign."""
+    """The source adventure's id, copied from the session on promotion. `None` after a campaign import
+    or when the session came from an imported save."""
     published: bool = False
     """Whether a player may list and open the adventure before anyone has opened it."""
 
@@ -100,10 +101,10 @@ class RunLink(BaseModel):
     """The sessions of one run that the server knows of."""
 
     opened_by: str | None = None
-    """The id of the session that the server stored when it opened the run. `None` in an imported campaign."""
+    """The id of the session the server created for this run. `None` on promotion or import."""
     closed_by: str | None = None
-    """The id of the session that closed the run. `None` for a run that's open, was abandoned, or was closed before the
-    campaign was imported."""
+    """The session that closed the run, including a session you promoted as run 1. `None` if the run
+    is open, you abandoned it, or you imported it after it closed."""
     closed_revision: int | None = None
     """The revision of that session when it closed the run."""
 
@@ -154,6 +155,7 @@ class CampaignRunInfo(ApiModel):
     session_id: str | None
     """`open_run.session_id` identifies the session this server created when it opened the run. Restoring or
     attaching a session doesn't change it. `last_run.session_id` identifies the session that closed the run.
+    When you keep an adventure on promotion, the promoted session closes run 1.
     Each is `null` if the corresponding operation happened before import. An abandoned run also has `null`.
     You can delete a session without changing either id. Filter `GET /v1/sessions` by `campaign_id` and
     `campaign_run` to find the run's remaining sessions."""
@@ -209,7 +211,8 @@ class CampaignAdventureInfo(ApiModel):
     """Adventure title."""
     adventure_id: str | None
     """The `id` of the stored or built-in adventure that the entry was added from, or `null` in an imported campaign.
-    The campaign has its own copy, so deleting the stored adventure doesn't change the campaign."""
+    A promotion copies the session's `adventure_id`, which is `null` for a session from an imported save.
+    Deleting the stored adventure doesn't change the campaign."""
     placed: bool
     """Whether the adventure has a place on the campaign's map. Always `false` in a campaign without a map, where an
     adventure needs none. In a campaign with a map, a referee has to place an adventure before anyone can open it."""
@@ -222,7 +225,7 @@ class CampaignAdventureInfo(ApiModel):
 
 
 class NewCampaignRequest(RequestModel):
-    """The fields that both ways to start a campaign take: from a new party, and from a session's party."""
+    """The name and map options you can supply when you create a campaign or promote a session."""
 
     name: NameText = Field(min_length=1, max_length=CAMPAIGN_NAME_MAX_LENGTH)
     """Display name of the campaign, 1 to 200 characters without control characters such as tabs or newlines."""

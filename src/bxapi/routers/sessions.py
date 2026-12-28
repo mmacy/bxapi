@@ -257,7 +257,11 @@ class SessionInfo(ApiModel):
     `PATCH /v1/sessions/{session_id}`."""
     campaign: CampaignLink | None
     """The run this session belongs to, including a link you restored from a save or a referee attached.
+    A promotion with `keep: "adventure"` links this session to run 1. Otherwise the link stays unchanged.
     `null` for a session with no link."""
+    promoted_to: str | None
+    """The id of the latest campaign you started from this session, even if you deleted it. `null` if you
+    haven't promoted this session. Each session you restore starts with `null`."""
     adventure_id: str | None
     """Adventure identifier that started the session, or `null` for a session from an imported save
     or an adventure in an imported campaign.
@@ -536,6 +540,7 @@ def session_info(row: SessionRow) -> SessionInfo:
         id=row.id,
         name=row.name,
         campaign=_campaign_link(row),
+        promoted_to=row.promoted_to,
         adventure_id=row.adventure_id,
         adventure_name=row.adventure_name,
         mode=mode,
@@ -1251,9 +1256,9 @@ def send_command(
       town without `ends_expedition: true`, send `end_expedition` there. Until you do, `leave_adventure` and the
       command that starts a trip (`set_out` on a map or `enter_dungeon` without one) get `town.expedition.open`.
     - **Leaving and returning (`leave_adventure`, `resume_adventure`).** Leaving ends the session in `left` mode,
-      or `game_over` if the party fell. In a standalone game, enter a town first. Leaving on the road ends the
-      session for good. You can't promote its party with `POST /v1/sessions/{session_id}/campaign`, even on the
-      same map. In a campaign, leave on the road to travel on. Close the run with
+      or `game_over` if the party fell. To promote the party alone, enter town before leaving a standalone game.
+      If you leave on the road, a referee can send `keep: "adventure"` to `POST /v1/sessions/{session_id}/campaign`
+      to continue the trip. In an existing campaign, leave on the road to travel on. Close the run with
       `POST /v1/campaigns/{campaign_id}/runs/{run}/close` and open the next with
       `POST /v1/campaigns/{campaign_id}/runs`. The party continues from the same hex. In `returning` mode, send
       `resume_adventure` first and check the new mode. Time away can give the party victory.

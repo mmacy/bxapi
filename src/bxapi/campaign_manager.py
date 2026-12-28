@@ -98,7 +98,7 @@ from bxapi.ids import new_id
 from bxapi.maps import SentPlacement, find_adventure_and_placement, require_known_map_fields
 from bxapi.models import has_control_character
 from bxapi.pagination import Page, PageParams, paginate
-from bxapi.session_manager import LOCK_TIMEOUT_SECONDS, SessionManager, session_busy, session_fields
+from bxapi.session_manager import LOCK_TIMEOUT_SECONDS, Held, SessionManager, session_busy, session_fields
 
 __all__ = ["CACHED_CAMPAIGNS", "CampaignManager", "OpenedCampaignRun", "party_state_document"]
 
@@ -209,18 +209,57 @@ def party_state_document(game: GameSession) -> JsonObject:
     return document
 
 
+_ROAD_LIMIT = (
+    "That doesn't work for a party that left on the road. "
+    "For one that did, restore an earlier save and leave in town first."
+)
+_HAND_OFF_DETAILS = {
+    "session.hand_off.reserved_id": (
+        "The adventure uses a reserved id. You can still play the save, but you can't promote this session "
+        "or export its party."
+    ),
+    "session.hand_off.still_playing": (
+        "End the session first. To promote the party alone, win the adventure or leave in town. "
+        'A referee can also promote a party that left on the road, with keep: "adventure".'
+    ),
+    "session.hand_off.key_in_use": "The party, a town or the chart already refers to that key. Send another key.",
+    "campaign.game.in_campaign": (
+        "The game is a run of a campaign that your client doesn't have here, so it can't become run 1 of another. "
+        "If you have an export of that campaign with the run still open, import it, attach this session, and close "
+        f'the run. Otherwise send keep: "party". {_ROAD_LIMIT}'
+    ),
+    "campaign.game.earlier_runs": (
+        "The game continues earlier adventures that a new campaign would have no record of. "
+        f'Send keep: "party". {_ROAD_LIMIT}'
+    ),
+    "campaign.party.can_carry_on": (
+        "Send carry_on with ids from one rejection's params.characters, and then this request again."
+    ),
+    "session.start.party_fallen": "Nobody can carry on. Rescue a fallen member in the session, or start over.",
+    "campaign.ruleset.field_fixed": (
+        "Give the fields in params.fields the values that they have in the session's ruleset."
+    ),
+    "session.start.setting_invalid": (
+        "The game's map doesn't pass the checks of the server's osrlib. Send keep: \"party\", "
+        "with a corrected map or none, unless the party left on the road."
+    ),
+}
+
+
+def _why_not_kept(error: StartRefused, *, referee: bool) -> str | None:
+    code = error.rejections[0].code
+    if code == "campaign.game.inconsistent":
+        detail = (
+            "The game's record doesn't pass the checks that a campaign needs. "
+            "Restore an earlier save and promote its session."
+        )
+        return shorten(f"{detail} osrlib reports {error}", MAX_DETAIL_LENGTH) if referee else detail
+    return _HAND_OFF_DETAILS.get(code)
+
+
 def _hand_off(game: GameSession, *, referee: bool) -> PartyState:
     if rejections := game.check_hand_off():
-        codes = {reason.code for reason in rejections}
-        detail = None
-        if "session.hand_off.reserved_id" in codes:
-            detail = (
-                "The adventure uses a reserved id. You can still play the save, but you can't promote this session "
-                "or export its party."
-            )
-        elif "session.hand_off.still_playing" in codes:
-            detail = "The session is still in play. End it before you export its party. To promote it, end it in town."
-        raise hand_off_refused(_shown(rejections, referee=referee), detail)
+        raise hand_off_refused(_shown(rejections, referee=referee), _HAND_OFF_DETAILS.get(rejections[0].code))
     return game.hand_off().party_state
 
 
@@ -430,11 +469,52 @@ class CampaignManager:
         )
 
     def promote_session(
+        self, principal: Principal, session_id: str, *, name: str, key: str | None, ruleset: Ruleset | None
+    ) -> CampaignInfo:
+        """Record an ended standalone session as the first closed run of a new campaign.
+
+        Args:
+            principal: The referee who chose to keep the adventure.
+            session_id: The session to link to run 1.
+            name: The campaign's name.
+            key: A replacement adventure key, or `None` for the game's key.
+            ruleset: Rules for later runs, or `None` for the game's rules.
+
+        Returns:
+            The new campaign's info with the promoted session in `last_run`.
+
+        Raises:
+            ApiError: If the session doesn't exist, is busy or unreadable, already has a campaign, or
+                osrlib refuses the game (`hand_off_refused`).
+            StorageFull: If the client has reached its storage limit.
+        """
+
+        def build(held: Held, campaign_id: str) -> _Draft:
+            try:
+                campaign = Campaign.from_game(name, held.game, id=campaign_id, key=key, ruleset=ruleset)
+            except StartRefused as error:
+                if error.rejections[0].code == "campaign.game.inconsistent":
+                    _log.warning("osrlib can't make a campaign from the session %s: %s", session_id, error)
+                raise hand_off_refused(
+                    _shown(error.rejections, referee=principal.is_referee),
+                    _why_not_kept(error, referee=principal.is_referee),
+                ) from error
+            [entry] = campaign.adventures
+            source = self._session(principal.client, session_id).adventure_id
+            links = CampaignLinks(
+                adventures={entry.key: AdventureLink(adventure_id=source)},
+                runs={1: RunLink(closed_by=session_id, closed_revision=held.revision)},
+            )
+            return _Draft(campaign, links)
+
+        return self._promote(principal, session_id, build, run=1)
+
+    def promote_party(
         self, principal: Principal, session_id: str, *, name: str, ruleset: Ruleset | None, setting: Setting | None
     ) -> CampaignInfo:
         """Start a campaign with the party of an ended session.
 
-        Only the party comes along, with what it has, its clock, and the characters who wait in town. The session stays
+        Only the party comes along, with what it has, its clock, and the characters who wait in town. The game stays
         as it is. The database records the promotion, so the session can't be promoted again while the client has the
         campaign.
 
@@ -457,6 +537,32 @@ class CampaignManager:
                 code `session_unreadable`, if osrlib can't load the session.
             StorageFull: If the client has reached the limit on its stored bytes.
         """
+
+        def build(held: Held, campaign_id: str) -> _Draft:
+            party = _hand_off(held.game, referee=principal.is_referee)
+            rules = held.game.ruleset if ruleset is None else ruleset
+            try:
+                campaign = Campaign.start(name, party, id=campaign_id, ruleset=rules, setting=setting)
+            except StartRefused as error:
+                code = error.rejections[0].code
+                if (detail := _NOT_HANDED_OFF.get(code)) is not None:
+                    if code == "session.start.expedition_open" and not Campaign.check_from_game(held.game):
+                        detail = (
+                            "The party left the adventure on the road, so it can't start another game. "
+                            'A referee can send keep: "adventure" to keep the trip open. To take the party alone, '
+                            "restore an earlier save, enter a town, and send leave_adventure there."
+                        )
+                    raise hand_off_refused(_shown(error.rejections, referee=principal.is_referee), detail) from error
+                raise stored_content_error(error, referee=principal.is_referee, code="party_invalid") from error
+            except ContentValidationError as error:
+                raise stored_content_error(error, referee=principal.is_referee) from error
+            return _Draft(campaign, CampaignLinks())
+
+        return self._promote(principal, session_id, build, run=None)
+
+    def _promote(
+        self, principal: Principal, session_id: str, build: Callable[[Held, str], _Draft], *, run: int | None
+    ) -> CampaignInfo:
         client = principal.client
         with self._sessions.hold(client, session_id) as held, _write_conflicts():
             # An imported save's opening can contain anything, and only text can be a campaign's id.
@@ -464,23 +570,11 @@ class CampaignManager:
             opening_id = opening_id if isinstance(opening_id, str) else None
             owner = self._db.find_session_campaign(client, session_id, opening_id=opening_id)
             if owner is not None:
-                raise session_in_campaign(owner)
-            party = _hand_off(held.game, referee=principal.is_referee)
+                raise session_in_campaign(owner.campaign_id, owner.relation)
             campaign_id = new_id("cmp")
-            rules = held.game.ruleset if ruleset is None else ruleset
-            try:
-                campaign = Campaign.start(name, party, id=campaign_id, ruleset=rules, setting=setting)
-            except StartRefused as error:
-                for rejection in error.rejections:
-                    if (detail := _NOT_HANDED_OFF.get(rejection.code)) is not None:
-                        shown = _shown(error.rejections, referee=principal.is_referee)
-                        raise hand_off_refused(shown, detail) from error
-                raise stored_content_error(error, referee=principal.is_referee, code="party_invalid") from error
-            except ContentValidationError as error:
-                raise stored_content_error(error, referee=principal.is_referee) from error
             return self._store_new(
                 principal,
-                _Draft(campaign, CampaignLinks()),
+                build(held, campaign_id),
                 lambda stored: self._db.promote_session(
                     client,
                     session_id,
@@ -488,6 +582,7 @@ class CampaignManager:
                     opening_id=opening_id,
                     campaign_id=campaign_id,
                     campaign=stored,
+                    run=run,
                 ),
             )
 
@@ -933,7 +1028,7 @@ class CampaignManager:
                 return session
             _require_open(stored, run)
             if owner is not None:
-                raise session_in_campaign(owner)
+                raise session_in_campaign(owner.campaign_id, owner.relation)
             with self._sessions.hold(client, session_id) as held:
                 with stored.guard:
                     rejections = stored.campaign.check_close(held.game)
@@ -1125,7 +1220,7 @@ def _write_conflicts() -> Iterator[None]:
     try:
         yield
     except SessionInCampaign as error:
-        raise session_in_campaign(error.campaign_id) from error
+        raise session_in_campaign(error.owner.campaign_id, error.owner.relation) from error
     except WriteConflict as error:
         if error.revision is None:
             raise not_found(error.resource, error.resource_id) from error
