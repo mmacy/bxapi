@@ -18,7 +18,8 @@ from bxapi.adventures import adventure_document
 from .support.adventures import BARROW
 from .support.characters import roll_characters
 from .support.effects import ASH, BREE, attach, codes, restored
-from .support.sessions import EAST, ENGAGE, ENTER, Oracle, ok, send, start, unhandled
+from .support.scenario import Scenario, event_codes
+from .support.sessions import EAST, ENGAGE, ENTER, Oracle, ok, save, send, start, unhandled
 
 CONFUSION = EffectDefinition(
     kind="confusion", duration_unit=TimeUnit.ROUND, duration_amount=12, condition=Condition.CONFUSED
@@ -82,25 +83,48 @@ FORCE = {"command_type": "force_door", "character_id": ASH, "direction": "east"}
 @pytest.mark.parametrize(
     ("door", "command", "code"),
     [
-        (DoorSpec(locked=True, stuck=True), OPEN, "exploration.door.stuck"),
         (DoorSpec(locked=True), FORCE, "exploration.door.not_stuck"),
         (DoorSpec(locked=True, requires=SENTINEL), OPEN, "exploration.door.gate_refused"),
         (DoorSpec(locked=True, stuck=True, requires=SENTINEL), FORCE, "exploration.door.gate_refused"),
-        (DoorSpec(locked=True), OPEN, "exploration.door.locked"),
     ],
-    ids=["stuck", "not stuck", "gate on open", "gate on force", "locked"],
+    ids=["not stuck", "gate on open", "gate on force"],
 )
 def test_a_door_checks_its_lock_last(
     player: TestClient, referee: TestClient, door: DoorSpec, command: dict[str, Any], code: str
 ) -> None:
-    adventure = barrow_with_door(door)
-    uploaded = ok(referee.post("/v1/adventures", json=adventure_document(adventure)), 201)
-    session_id = start(referee, adventure_id=uploaded["id"])["id"]
-    oracle = Oracle(roll_characters(), adventure=adventure)
-    assert send(player, session_id, ENTER) == oracle.execute(ENTER)
-    refused = send(player, session_id, command)
-    assert refused == oracle.execute(command)
-    assert codes(refused["rejections"]) == [code]
+    play = Scenario(player, referee, roll_characters(), adventure=barrow_with_door(door))
+    play.accept(ENTER)
+    play.refuse(command, code)
+
+
+@pytest.mark.parametrize(
+    ("door", "command", "obstacle"),
+    [
+        (DoorSpec(locked=True, stuck=True), OPEN, "stuck"),
+        (DoorSpec(locked=True), OPEN, "locked"),
+        (DoorSpec(locked=True, stuck=True), FORCE, "locked"),
+    ],
+)
+def test_the_first_attempt_reveals_an_obstacle_and_the_next_is_refused(
+    player: TestClient, referee: TestClient, door: DoorSpec, command: dict[str, Any], obstacle: str
+) -> None:
+    play = Scenario(player, referee, roll_characters(), adventure=barrow_with_door(door))
+    play.accept(ENTER)
+    view = play.view()
+    before = view["explored"][0]["edges"]["1,0:west"]
+    assert not before["door_locked"] and not before["door_stuck"]
+    code = f"exploration.door.{obstacle}"
+    found = play.accept(command, include="view")
+    assert event_codes(found) == [("door", code)]
+    assert found["view"]["clock_rounds"] == view["clock_rounds"]
+    after = found["view"]["explored"][0]["edges"]["1,0:west"]
+    assert after == before | {f"door_{obstacle}": True}
+    play.refuse(command, code)
+
+    saved = save(player, play.id)
+    restored_game = ok(player.post(f"/v1/saves/{saved['id']}/restore"), 201)
+    restored_view = ok(player.get(f"/v1/sessions/{restored_game['id']}/view"))
+    assert restored_view["explored"][0]["edges"]["1,0:west"] == after
 
 
 def test_a_thief_finds_no_lock_on_an_open_door_and_no_strength_when_weakened(
@@ -252,10 +276,10 @@ def test_a_read_of_an_unidentified_item_tells_the_players_little(player: TestCli
             f"{ASH} tries the ring, and nothing happens.",
         ),
     ]
-    for command, event_codes, line in reads:
+    for command, expected_codes, line in reads:
         used = send(player, session_id, command)
         assert used == oracle.execute(command)
-        assert [event["code"] for event in used["events"]] == event_codes
+        assert [event["code"] for event in used["events"]] == expected_codes
         assert used["messages"][-1] == line
 
     blind = ruling(BREE, "blind")
