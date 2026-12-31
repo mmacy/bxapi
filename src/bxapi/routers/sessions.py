@@ -25,6 +25,7 @@ from osrlib.crawl.commands import (
     BattleDeclaration,
     Command,
     CommandKind,
+    PaymentPreview,
     SessionMode,
     TacticalAction,
 )
@@ -61,7 +62,7 @@ from bxapi.models import ApiModel, NameText, RequestModel, left_out_when_none
 from bxapi.pagination import Page, PageQuery
 from bxapi.parties import party_from_request
 from bxapi.seeds import Seed, referee_seed
-from bxapi.session_manager import MAX_PARTY_SIZE, SessionManager
+from bxapi.session_manager import MAX_PARTY_SIZE, PaymentCommand, SessionManager
 
 __all__ = [
     "MAX_PREVIEW_CANDIDATES",
@@ -1025,8 +1026,10 @@ def send_command(
       `town_healing_funds_gp` is the most the party can pay for equipment too, and a higher price gets
       `items.purchase.insufficient_funds`. The `item_acquired` event lists one id per unit in `item_ids`.
       One `"torch"` in the command buys six torches for 1 gp, so the event lists `"torch"` six times and
-      `item_quantities` has `{"torch": 6}`. When another purse contributes, `payers` and `payments_gp`
-      list who paid and how much, in the same order.
+      `item_quantities` has `{"torch": 6}`. When another purse contributes, `payers` and `payments_cp`
+      list who paid and how much in copper pieces, in the same order. Use `payments_gp` only when every share
+      is a whole number of gold pieces. For the exact shares before you buy, send the command to
+      `POST /v1/sessions/{session_id}/payment/preview`.
     - **Town services:** A town can lack a shop, a treasure buyer, a money changer, a temple, or a hiring hall. The
       view's `town_service_kinds` lists the ones it has, and a command that needs another gets
       `town.service.not_offered`. `town_service` in `GET /v1/rules/commands` is the kind that each command needs.
@@ -1064,6 +1067,10 @@ def send_command(
       Set `reversed` to `true`, here and on a battle `use_item` or `cast` declaration, to use the reverse of a
       reversible spell, with the reverse's usage key as `mode` or `spell_mode`. osrlib refuses a spell with no
       reverse with `magic.cast.not_reversible`.
+    - **Opening a door (`open_door`, `force_door`).** Check the `door` event before you move. The first
+      `open_door` that discovers a stuck or locked door succeeds with `exploration.door.stuck` or
+      `exploration.door.locked` and leaves the door shut. A `force_door` that discovers a lock also succeeds
+      without forcing the door. A repeat that finds the same obstacle gets a rejection with the same code.
     - **Fleeing through a door (`evade`):** Set `through` to the direction of an open door from the party's cell.
       Add `spike` set to `true` to wedge the door with an iron spike, or `door_spell` (`"hold_portal"` or
       `"wizard_lock"`) with the `caster_id` of a member who has it memorized. osrlib refuses a direction with no
@@ -1247,7 +1254,9 @@ def send_command(
       `town_leave_behind_rejections` tell you what osrlib would refuse. They don't count the server's limits.
       Check the length of the view's `away` list. With 100 or more entries, `leave_behind` gets 422
       `party_invalid` in preview and execution. Send `rejoin` with a `character_id` from `away` to bring a member back,
-      even in a later run. On a map, return to the town where they wait. When `party_fallen` is `true`, departures
+      even in a later run. Read `waits_in_town` on `member_removed` to see who can come back and `previous_kind`
+      on `member_added` to see whether a returning retainer changed roles.
+      On a map, return to the town where they wait. When `party_fallen` is `true`, departures
       are permanent, the waiting limit doesn't apply, and `rejoin` gets `party.fallen`.
       An `enrol_recruit` or a `rejoin` for a party that already has `max_party_size` members gets 422 `party_invalid`.
     - **Winning.** Show victory on `session.adventure.completed`. With `wins_on` set to `"return"`, the party
@@ -1787,6 +1796,45 @@ def preview_tactical_area(
 
 
 @router.post(
+    "/{session_id}/payment/preview",
+    summary="Preview a payment",
+    response_description="Each member's share of the price, or the reasons the session would refuse the command.",
+    responses=problem_responses(
+        {
+            403: [_REFEREE_MEMBER, "`referee_required`: A player set a non-`null` `source` on the command. Omit it."],
+            404: [_NOT_FOUND],
+            409: [_BUSY],
+            422: [VALIDATION_ERROR + " Choose a `command_type` that has a payment preview."],
+            500: [INTERNAL_ERROR, _UNREADABLE],
+        }
+    ),
+)
+def preview_payment(
+    request: Request,
+    principal: CurrentPrincipal,
+    session_id: SessionId,
+    command: Annotated[PaymentCommand, Body(discriminator="command_type")],
+) -> PaymentPreview:
+    """Show who would pay and what each member would give.
+
+    Send a `purchase_equipment`, `purchase_healing`, `seek_retainers`, or `use_feature` command exactly as you'd
+    send it to `POST /v1/sessions/{session_id}/commands`. The same role checks apply.
+
+    Check `rejections` first. A refusal and a free service both have empty payment lists. Otherwise, for each
+    member in `payers`, read the same index in `payments_cp` for the cost in copper pieces after change and in
+    `item_ids` for the goods they'd give. The preview includes a buyer who pays alone. It covers the price of
+    the command and excludes separate tolls, wages and anything a trap or trigger takes.
+
+    The server holds the session lock while osrlib tries the command on a copy. The session, its dice, event log
+    and revision stay unchanged. A later command can change the price or who pays.
+    """
+    _require_sender(command, principal)
+    return _sessions(request).preview_payment(
+        principal.client, session_id, command, authorize=_require_order(principal, command)
+    )
+
+
+@router.post(
     "/{session_id}/commands/preview",
     summary="Preview a command",
     response_description="The rejections the session would return for the command now, and the revision it judged "
@@ -1909,9 +1957,15 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
     - `town_sell_rejections`: in town, why `sell_treasure` would refuse each gem or piece of jewellery, keyed by its
       instance ID.
     - `travel` shows the map as the party knows it, or `null` without a map. Use `travel.moves` for the next
-      step. `travel.at` shows where the party believes it is. On a map, `can_travel_to_town` is always `false`.
-    - `expedition_open` tells you whether the party still has a trip to settle. `away` lists the characters
-      waiting in town. Check `party_fallen` before you offer `rejoin` or `carry_on`.
+      step. Check each move's `can_lose_way` and `forced_may_owe_rest` for risks before marching and
+      `travel.day.days_until_rest` for how many marching days remain. `travel.at` shows where the party believes
+      it is. On a map, `can_travel_to_town` is always `false`.
+    - `expedition_open` tells you whether the party still has a trip to settle. `expedition_members` lists
+      participants and `award_survivors` lists who would share a positive award on return. Check `victory_pending`
+      for a quest victory that awaits a safe return. After a fall, `fallen_members` lists who fell.
+    - `away` lists the characters waiting in town with their `town_id`, `town_name`, and level when known.
+      In town, `town_rejoin_rejections` gives osrlib's reasons for refusing `rejoin` by character ID. Check
+      `party_fallen` before you offer `rejoin` or `carry_on`.
     - `dungeons`: IDs and names of dungeons the party has entered. `can_travel_to_town` states whether
       `travel_to_town` is currently usable from the party's position. It's `false` for a party that can't walk,
       such as an overloaded one, and `exploration.move.cannot_move` refuses the step, the stairs, the trip, and
@@ -1925,7 +1979,8 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       `set_trap_state` disarmed. An edge's `trap_state` marks a known room trap beyond that edge, which can be a
       door or an open side, and shows `"sprung"` over `"found"` over `"removed"` when the edge has two. A door's
       `door_held` and `door_wizard_locked` are `true` while a *hold portal* or a *wizard lock* that the party knows
-      of is on it. A cache's `guarded` is `true` while monsters that the party has met in its area guard it.
+      of is on it. `door_stuck` and `door_locked` record obstacles the party has discovered. A `false` value
+      leaves that obstacle uncertain. A cache's `guarded` is `true` while monsters the party met in its area guard it.
       Feature cache contents, hidden caches and transitions that the party hasn't found, and destinations that the
       party hasn't learned stay omitted. A feature's `uses` lists the acts the party can choose with `use_feature`.
       Each has an opaque `use:` handle in `id`, a `label` such as `"Pull the lever"`, a `price` or `null`, the
@@ -2036,11 +2091,14 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       `resolve_battle_round`. Pass a
       group's `id` as `target_group_id` for attacks, `close`, thrown splash items, and spells whose usage names a
       group (such as `fire_ball` and `sleep`). Each group also has `members` with individual `"monster-NNNN"` or
-      `"npc-NNNN"` IDs, coarse `status` values, and `helpless`, which is `true` in a battle when the players can see
+      `"npc-NNNN"` IDs, coarse `status` values, visible `conditions`, and `helpless`, which is `true` when players see
       that the creature is asleep, paralysed, or turned to stone. A group that no member can see has empty
       `visible_conditions` and `condition_counts`. In `battle` mode, use an `"alive"` member's `id` in `targets`
       for a `single` or `up_to_n` spell or scroll, or for an `attack`. In `tactical` mode, choose targets from
-      `GET /v1/sessions/{session_id}/tactical-turns/{character_id}/preview`.
+      `GET /v1/sessions/{session_id}/tactical-turns/{character_id}/preview`. A group's `waiting_or_unseen` means
+      it has no visible figure and could still be waiting to enter. On a hex, `grid_at_feet` gives the distance
+      at which combat moves to the grid and `tactical.monster_entry` shows the first entry square when known.
+      In `encounter` mode, `round_commands` lists the play commands that take at least one round.
       `turn_undead_rejections` gives, for each member, the
       rejections a turning by that member would get now. `engage_rejections` gives the rejections an
       `engage_battle` would get now, such as `encounter.engage.nobody_able_to_act`. `ready_items` lists, for each
@@ -2083,6 +2141,8 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       `"active"`, or `"failed"` once the party can no longer complete it, so show the two apart. A completed quest
       leaves the list. Each journal entry has a `speaker`, the attribution the author wrote, or `null`, and a quest's
       `speaker` is `""` when the author gave none.
+    - `party_light` shows what lights the party now (`daylight`, `campfire`, `carried`, or `none`). A light
+      effect's `light_radius_feet` still gives its range when darkness suppresses it.
     - `supplies`: how long the party's light and food last, in rounds and days, so a client can show "light left"
       and "food left" without counting items. `light_reserve_usable` says whether the party has what a
       `light_source` for a carried torch or lantern needs. The party eats and drinks from what it carries together,
@@ -2092,13 +2152,14 @@ def get_player_view(request: Request, principal: CurrentPrincipal, session_id: S
       names every living member who isn't petrified when none of them carries a waterskin, and it's empty when any
       of them carries one. `supplies` leaves out what a companion the referee controls carries, but counts the
       companion among the members who eat and drink. So the party's food can last longer than `food_days` says, and a
-      companion's waterskin can water members whom `water_short_ids` names.
+      companion's waterskin can water members whom `water_short_ids` names. In town, meals use no packed rations.
     - `rests`: what each `kind` of `rest` would do if the party took it now: how long it lasts, the hour it ends,
       whether it counts as sleep, whom it heals, and whether monsters can interrupt it. It's empty when the party
-      can't rest. The hour at any `clock_rounds` is `(start_hour + clock_rounds // 360) % 24`.
+      can't rest. `clears_rest_owed` tells you whether the rest settles a day off owed after marching.
+      The hour at any `clock_rounds` is `(start_hour + clock_rounds // 360) % 24`.
     - `town_healing_prices`: gold-piece prices for temple services accepted by `purchase_healing`.
-      `town_healing_funds_gp` is the whole gold pieces the party can pay toward a fee or for equipment, so a service
-      is affordable when its price is at most that number.
+      `town_healing_funds_gp` pools the coins the party can spend on a fee or equipment before rounding down
+      to whole gold pieces. A service is affordable when its price is at most that number.
     - `town_healing_rejections` and `town_healing_caster_levels`: in `town` mode, for each member ID and then each
       temple service, the rejections `purchase_healing` without `caster_level` or `spell_mode` would get, leaving the
       fee out, and the lowest cleric level that can perform each service the member can receive. An empty list means
@@ -2252,6 +2313,8 @@ def get_referee_view(request: Request, principal: RefereePrincipal, session_id: 
     `command_log` has the one-day rests and one-round waits that a long `rest` or `wait` is made of, and the
     `conclude_rest` that closes a long rest, rather than the command you sent.
     `away` includes the full records of characters waiting in town.
+    `winning_quests` lists active quests whose completion now would call for immediate victory. The field
+    is absent when no quest qualifies.
     On a map, `journey` shows the party's true position. Keep it private. The player view's `travel.at` shows
     where the party believes it is.
     `flag_rounds` has the round of each flag's most recent write, from which an adventure's `time_elapsed` trigger

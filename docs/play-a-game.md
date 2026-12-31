@@ -20,7 +20,7 @@ Walk through a dungeon-crawl session (one game in progress) of `builtin-barrow`,
    ```json
    {
      "api_version": "0.28.0",
-     "engine_version": "4.1.0",
+     "engine_version": "4.3.0",
      "schema_version": 7,
      "auth_enabled": true,
      "client": "my-game",
@@ -139,7 +139,7 @@ The output blocks below format and abbreviate the server's compact JSON with `..
      "revision": 0,
      "clock": {"rounds": 0, "turns": 0, "days": 0},
      "schema_version": 7,
-     "engine_version": "4.1.0",
+     "engine_version": "4.3.0",
      "ruleset": {"encumbrance": "basic", "combat_mode": "abstract", "referee": "present", ...},
      "created_at": "2026-11-21T05:24:33Z",
      "updated_at": "2026-11-21T05:24:33Z"
@@ -175,7 +175,19 @@ The output blocks below format and abbreviate the server's compact JSON with `..
 
    To inspect the required fields for any `command_type`, check [`POST /v1/sessions/{session_id}/commands`](https://mmacy.github.io/bxapi/reference/endpoint/sessions#operation-send_command) or fetch its JSON Schema from [`GET /v1/rules/commands/{command_type}`](https://mmacy.github.io/bxapi/reference/endpoint/rules#operation-get_command).
 
-4. Enter the `barrow` dungeon:
+4. Check who would pay for six more torches with [`POST /v1/sessions/{session_id}/payment/preview`](https://mmacy.github.io/bxapi/reference/endpoint/sessions#operation-preview_payment). Send one `torch` for a lot of six. Use Brenna's id in the session, `character-0001`.
+
+   ```sh
+   curl -sS -w '\n' -X POST "http://127.0.0.1:8640/v1/sessions/$SESSION/payment/preview" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"command_type":"purchase_equipment","character_id":"character-0001","item_ids":["torch"]}'
+   ```
+
+   ```json
+   {"rejections":[],"payers":["character-0001"],"payments_cp":[100],"item_ids":[[]]}
+   ```
+
+   In this example Brenna would spend 100 copper pieces (1 gp) and give up no goods. If her purse is empty, another party member can pay. The preview leaves the party's money, gear and revision unchanged.
+
+5. Enter the `barrow` dungeon:
 
    ```sh
    curl -sS -w '\n' -X POST "http://127.0.0.1:8640/v1/sessions/$SESSION/commands" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"command_type": "enter_dungeon", "dungeon_id": "barrow"}'

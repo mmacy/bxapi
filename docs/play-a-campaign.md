@@ -114,7 +114,7 @@ open_run barrow
 {"run":3,"mode":"returning","revision":0}
 ```
 
-When you open an adventure with a closed run, send `resume_adventure` first. Every other command gets `session.command.wrong_mode`. Check the resulting mode. Time away can finish a quest and give you `victory` immediately. Otherwise, continue in `town` or `traveling`. In this game you're in town.
+When you open an adventure with a closed run, send `resume_adventure` first. Every other command gets `session.command.wrong_mode`. Check the resulting mode. Time away can finish a quest and give you `victory` immediately. Otherwise, continue in `town` or `traveling`. In this game you're in town. Check `town_rejoin_rejections` in the player view for the id of the character waiting here. An empty list for that id means osrlib allows them to return.
 
 ```sh
 send_move '{"command_type":"resume_adventure"}' | jq .mode
@@ -186,6 +186,8 @@ place_adventure "$vault" vault '{"town":"hill","dungeons":{"vault":{"at":"0201"}
 ```
 
 Start at Millford. Only a referee can choose a run's seed. Use 1 here to repeat the march, then play with the player key. After each step, check both `mode` and `view.travel.at`. If an encounter interrupts the march, resolve it before you continue. This campaign uses the default abstract combat rules. If you enable tactical combat, check `mode` after every command. A fight on a hex can begin in `tactical` or switch from `battle` to `tactical` when a group willing to fight comes within 120 feet of a living member. Follow the [battle screens in the client guide](client-guide.md#drive-the-ui-from-catalogs-command-schemas-and-views) until travel resumes.
+
+After you set out, check `can_lose_way` and `forced_may_owe_rest` on each move in `view.travel.moves`. Read `view.travel.day.days_until_rest` to plan a stop. When the party owes rest, choose an option with `clears_rest_owed` in `view.rests`. A `hex_entered` event gives the local `town_name` and a map of visible dungeon ids to names in `entrances`.
 
 Even with `accepted: true` and `mode: "traveling"`, the party can stray. If `view.travel.at` differs from the intended hex (`0201` for Hilltop), the party may have lost its way. Pick a direction toward Hilltop from `view.travel.moves` with no `rejections` and travel again. Wait until `view.travel.town_id` is `"hill"` before leaving this adventure. In the next run, check that `travel.enter_town_rejections` in the session view is empty before sending `enter_town`.
 

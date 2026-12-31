@@ -496,6 +496,7 @@ also start in `traveling` on the road or `returning` while the game waits for `r
 To check a move or fill in a menu before you send a command, use a preview or look up a rule.
 
 - `POST /v1/sessions/{session_id}/commands/preview` returns the rejections for a proposed command.
+- `POST /v1/sessions/{session_id}/payment/preview` shows the coins and goods each member would pay.
 - `POST /v1/sessions/{session_id}/battle-round/preview` checks declarations and targets for an abstract battle.
 - `GET /v1/sessions/{session_id}/tactical-round/preview` lists declarations for a round on a grid.
 - `GET /v1/sessions/{session_id}/tactical-turns/{character_id}/preview` lists moves and actions on a member's turn.

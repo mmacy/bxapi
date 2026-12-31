@@ -1485,7 +1485,8 @@ def test_a_player_never_receives_what_the_author_hides(player: TestClient, refer
     assert journal["speaker"] == "the bones"
     assert entered["view"]["journal"][-1]["speaker"] == "the bones"
     [goblins] = entered["view"]["encounter"]["groups"]
-    assert all(set(member) == {"id", "status", "helpless"} for member in goblins["members"])
+    assert all(set(member) == {"id", "status", "helpless", "conditions"} for member in goblins["members"])
+    assert all(member["conditions"] == [] for member in goblins["members"])
     referee_view = ok(referee.get(f"/v1/sessions/{session_id}/referee-view"))
     assert [monster["max_hp"] for monster in referee_view["monsters"]] == [5, 6]
     [fired] = [event for event in referee_view["event_log"] if event["event_type"] == "trigger_fired"]

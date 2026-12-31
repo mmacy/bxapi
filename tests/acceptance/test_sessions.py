@@ -652,7 +652,7 @@ def test_a_player_can_map_features_and_target_individual_encounter_members(
     assert GUARD_ROOM_TEXT in json.dumps(level["areas"])
     assert SHRINE_TEXT not in json.dumps(encounter)
     [group] = encounter["encounter"]["groups"]
-    assert all(set(member) == {"id", "status", "helpless"} for member in group["members"])
+    assert all(set(member) == {"id", "status", "helpless", "conditions"} for member in group["members"])
     assert "monster_ids" not in group
     assert all("current_hp" not in member for member in group["members"])
     target_id = next(member["id"] for member in group["members"] if member["status"] == "alive")

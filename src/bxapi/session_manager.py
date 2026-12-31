@@ -53,8 +53,13 @@ from osrlib.crawl.commands import (
     JoinParty,
     LeaveBehind,
     OfferRetainer,
+    PaymentPreview,
+    PurchaseEquipment,
+    PurchaseHealing,
     Rejoin,
+    SeekRetainers,
     SessionMode,
+    UseFeature,
 )
 from osrlib.crawl.interpreter import Interpreter
 from osrlib.crawl.party import Party
@@ -74,6 +79,7 @@ __all__ = [
     "MAX_WAITING_CHARACTERS",
     "Executed",
     "Held",
+    "PaymentCommand",
     "Previewed",
     "SessionManager",
     "Snapshot",
@@ -98,6 +104,9 @@ An adventure's triggers can still add members, and an imported save can have a l
 
 MAX_WAITING_CHARACTERS = 100
 """The most characters a party can leave waiting in town by command. A fallen party's departures are permanent."""
+
+PaymentCommand = PurchaseEquipment | PurchaseHealing | SeekRetainers | UseFeature
+"""The commands that osrlib's `GameSession.preview_payment` accepts."""
 
 _PARTY_REFUSALS = frozenset({"session.start.party_invalid", "session.start.party_fallen"})
 """The codes of osrlib's refusals of a new game that are about the party."""
@@ -161,7 +170,7 @@ class Held:
     game: GameSession
     """The stored game. Use it for osrlib's checks only. Never execute a command on it."""
     revision: int
-    """The revision to check when you write the campaign."""
+    """The revision of the locked game."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -560,10 +569,10 @@ class SessionManager:
 
     @contextmanager
     def hold(self, client: str, session_id: str) -> Iterator[Held]:
-        """Lock a session for a read and a campaign change that depends on it.
+        """Lock a session for a read at a known revision.
 
-        Take the campaign's lock first. Check the session revision in the transaction too,
-        because another server process can still write the session.
+        If a campaign change depends on the read, take the campaign's lock first. Check the session revision
+        in the transaction too, because another server process can still write the session.
 
         Args:
             client: The caller's client.
@@ -714,16 +723,50 @@ class SessionManager:
                 `session_unreadable`, if osrlib can't load the stored session, or can't load the copy it makes
                 for the preview. Also any error that `authorize` raises.
         """
-        key = (client, session_id)
-        with self._locked(key) as slot:
-            loaded = self._current(key, slot)
+        with self._for_preview(client, session_id, command, authorize) as loaded:
+            return Previewed(rejections=loaded.game.preview(command), revision=loaded.revision)
+
+    def preview_payment(
+        self,
+        client: str,
+        session_id: str,
+        command: PaymentCommand,
+        *,
+        authorize: Callable[[GameSession], None],
+    ) -> PaymentPreview:
+        """Show how the party would pay for a command without changing the session.
+
+        Args:
+            client: The caller's client.
+            session_id: The session's id.
+            command: A purchase, retainer search or feature use.
+            authorize: The check for who may order the member under the session lock.
+
+        Returns:
+            osrlib's payment shares or rejections from a copy of the game.
+
+        Raises:
+            ApiError: If the session is missing, busy or unreadable, or `authorize` refuses the command.
+        """
+        with self._for_preview(client, session_id, command, authorize) as loaded:
+            return loaded.game.preview_payment(command)
+
+    @contextmanager
+    def _for_preview(
+        self,
+        client: str,
+        session_id: str,
+        command: Command,
+        authorize: Callable[[GameSession], None] | None,
+    ) -> Iterator[Held]:
+        """Check the order under lock and handle failures to load the copy that both previews use."""
+        with self.hold(client, session_id) as loaded:
             if authorize is not None:
                 authorize(loaded.game)
             _require_room_in_party(loaded.game, command)
             try:
-                return Previewed(rejections=loaded.game.preview(command), revision=loaded.revision)
+                yield loaded
             except OsrlibError as error:
-                # `GameSession.preview` raises osrlib's error only when the save of the session doesn't load back.
                 raise _unreadable("session", session_id, error) from error
 
     def read[T](self, client: str, session_id: str, reader: Callable[[GameSession], T]) -> T:
