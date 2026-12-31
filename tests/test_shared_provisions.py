@@ -145,7 +145,7 @@ def test_one_waterskin_waters_every_member(player: TestClient, referee: TestClie
     assert {days["water_days"] for days in play.view()["deprivation"].values()} == {0}
 
 
-def test_in_town_a_member_with_no_ration_takes_none_from_a_companion(player: TestClient, referee: TestClient) -> None:
+def test_town_feeds_the_whole_party_without_spending_rations(player: TestClient, referee: TestClient) -> None:
     play = a_party(player, referee, in_dungeon=False)
     hild, bree, wren = play.members
     play.play(grant(hild, "rations_standard", 2))
@@ -154,8 +154,8 @@ def test_in_town_a_member_with_no_ration_takes_none_from_a_companion(player: Tes
     assert [meal for meal in meals(outcome) if meal[0] == "food"] == [
         ("food", "exploration.provisions.consumed", member, None) for member in (hild, bree, wren)
     ]
-    # Hild ate one ration, and the town fed the others.
-    assert food(play.view())["rations_standard"] == 1
+    assert food(play.view())["rations_standard"] == 2
+    assert play.view()["deprivation"] == {}
 
 
 def test_a_player_reads_whose_ration_a_member_ate(player: TestClient, referee: TestClient) -> None:

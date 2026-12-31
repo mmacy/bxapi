@@ -57,13 +57,17 @@ def fallen(player: TestClient, referee: TestClient) -> tuple[Scenario, str, str]
 def test_a_character_who_stays_in_town_can_rejoin(player: TestClient, referee: TestClient) -> None:
     play = in_the_hall(player, referee)
     hild, bran = play.members
-    play.play(left_behind(bran))
+    departed = play.accept(left_behind(bran))
+    [removed] = [event for event in departed["events"] if event["event_type"] == "member_removed"]
+    assert removed["waits_in_town"] is True
     view = play.view()
     assert view["marching_order"] == [hild]
     assert [away["id"] for away in view["away"]] == [bran]
+    assert view["town_rejoin_rejections"] == {bran: []}
     outcome = play.accept(rejoining(bran))
     [added] = [event for event in outcome["events"] if event["event_type"] == "member_added"]
     assert added["returned"] is True
+    assert added["previous_kind"] == added["kind"] == "player_character"
     assert play.view()["marching_order"] == [hild, bran] and play.view()["away"] == []
     play.refuse(rejoining(bran), "party.rejoin.not_away")
 
@@ -85,7 +89,18 @@ def test_only_a_referee_sees_the_record_of_a_character_who_stays_in_town(
     later = play.accept({"command_type": "rest", "kind": "day"}, include="view")
     for view in (outcome["view"], later["view"], play.view()):
         [seen] = view["away"]
-        assert set(seen) == {"id", "name", "class_id", "class_name", "kind", "conditions", "dead"}
+        assert seen == {
+            "id": bran,
+            "name": "Bran",
+            "class_id": "fighter",
+            "class_name": "Fighter",
+            "kind": "player_character",
+            "conditions": [],
+            "dead": False,
+            "level": 5,
+            "town_id": None,
+            "town_name": HALL.town.name,
+        }
     log = json.dumps(play.log())
     for text in (json.dumps(later), log, *player_bodies(player, play.id)):
         for secret in ("73519", str(left_round), "left_round", "refused_by", "treasure_baseline_cp"):

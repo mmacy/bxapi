@@ -30,7 +30,7 @@
       "status": 200,
       "response": {
         "api_version": "0.28.0",
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "schema_version": 7,
         "auth_enabled": true,
         "client": "my-game",
@@ -5204,7 +5204,7 @@
         "document": {
           "kind": "adventure",
           "schema_version": 7,
-          "engine_version": "4.1.0",
+          "engine_version": "4.3.0",
           "payload": {
             "name": "The Sunken Vault",
             "description": "",
@@ -7688,7 +7688,7 @@
       "body": {
         "kind": "character",
         "schema_version": 7,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -11382,7 +11382,7 @@
           "days": 0
         },
         "schema_version": 7,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -11446,7 +11446,7 @@
               "days": 0
             },
             "schema_version": 7,
-            "engine_version": "4.1.0",
+            "engine_version": "4.3.0",
             "ruleset": {
               "hp_reroll_at_first_level": false,
               "max_hp_at_first_level": false,
@@ -11541,7 +11541,7 @@
           "days": 0
         },
         "schema_version": 7,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -11609,7 +11609,7 @@
           "days": 0
         },
         "schema_version": 7,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -12060,6 +12060,7 @@
           ]
         },
         "town_leave_behind_rejections": {},
+        "town_rejoin_rejections": {},
         "town_recruit": null,
         "town_roll_recruit_rejections": [],
         "town_enrol_recruit_rejections": {},
@@ -12229,6 +12230,7 @@
             "ends_hour": 8,
             "counts_as_sleep": false,
             "clears_fatigue": false,
+            "clears_rest_owed": false,
             "clears_exhaustion": false,
             "heals": [],
             "healing_dice": null,
@@ -12242,6 +12244,7 @@
             "ends_hour": 16,
             "counts_as_sleep": true,
             "clears_fatigue": false,
+            "clears_rest_owed": false,
             "clears_exhaustion": false,
             "heals": [],
             "healing_dice": null,
@@ -12255,6 +12258,7 @@
             "ends_hour": 8,
             "counts_as_sleep": true,
             "clears_fatigue": false,
+            "clears_rest_owed": false,
             "clears_exhaustion": false,
             "heals": [],
             "healing_dice": null,
@@ -12263,6 +12267,7 @@
           }
         ],
         "travel": null,
+        "party_light": "none",
         "daytime": true,
         "mode": "exploring",
         "explored": [
@@ -12285,6 +12290,8 @@
               "0,0:north": {
                 "kind": "wall",
                 "door_open": null,
+                "door_stuck": null,
+                "door_locked": null,
                 "door_wedged": null,
                 "door_held": null,
                 "door_wizard_locked": null,
@@ -12295,6 +12302,8 @@
               "1,0:west": {
                 "kind": "open",
                 "door_open": null,
+                "door_stuck": null,
+                "door_locked": null,
                 "door_wedged": null,
                 "door_held": null,
                 "door_wizard_locked": null,
@@ -12305,6 +12314,8 @@
               "0,1:north": {
                 "kind": "wall",
                 "door_open": null,
+                "door_stuck": null,
+                "door_locked": null,
                 "door_wedged": null,
                 "door_held": null,
                 "door_wizard_locked": null,
@@ -12315,6 +12326,8 @@
               "0,0:west": {
                 "kind": "wall",
                 "door_open": null,
+                "door_stuck": null,
+                "door_locked": null,
                 "door_wedged": null,
                 "door_held": null,
                 "door_wizard_locked": null,
@@ -12325,6 +12338,8 @@
               "1,0:north": {
                 "kind": "wall",
                 "door_open": null,
+                "door_stuck": null,
+                "door_locked": null,
                 "door_wedged": null,
                 "door_held": null,
                 "door_wizard_locked": null,
@@ -12335,6 +12350,8 @@
               "2,0:west": {
                 "kind": "open",
                 "door_open": null,
+                "door_stuck": null,
+                "door_locked": null,
                 "door_wedged": null,
                 "door_held": null,
                 "door_wizard_locked": null,
@@ -12345,6 +12362,8 @@
               "1,1:north": {
                 "kind": "wall",
                 "door_open": null,
+                "door_stuck": null,
+                "door_locked": null,
                 "door_wedged": null,
                 "door_held": null,
                 "door_wizard_locked": null,
@@ -12371,6 +12390,14 @@
           }
         ],
         "expedition_open": true,
+        "expedition_members": [
+          "character-0001"
+        ],
+        "award_survivors": [
+          "character-0001"
+        ],
+        "victory_pending": false,
+        "fallen_members": [],
         "party_fallen": false,
         "can_travel_to_town": false,
         "door_targets": [],
@@ -13330,6 +13357,9 @@
             "speaker": "the temple almoner"
           }
         ],
+        "winning_quests": [
+          "the-idol"
+        ],
         "quests": {
           "the-idol": {
             "status": "active",
@@ -13670,7 +13700,7 @@
       "response": {
         "kind": "save",
         "schema_version": 7,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "payload": {
           "party_state": {
             "party": {
@@ -14827,7 +14857,7 @@
                 "forced_doors_stay_unstuck": false
               },
               "adventure_digest": "fd13c31da8ada6b671f6e8df833e4bb7157bc60392b1118ea83633d4a5ab2462",
-              "engine_version": "4.1.0"
+              "engine_version": "4.3.0"
             },
             "player_handle_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
             "event_log": [
@@ -14885,7 +14915,7 @@
       "body": {
         "kind": "save",
         "schema_version": 7,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "payload": {
           "party_state": {
             "party": {
@@ -16042,7 +16072,7 @@
                 "forced_doors_stay_unstuck": false
               },
               "adventure_digest": "fd13c31da8ada6b671f6e8df833e4bb7157bc60392b1118ea83633d4a5ab2462",
-              "engine_version": "4.1.0"
+              "engine_version": "4.3.0"
             },
             "player_handle_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
             "event_log": [
@@ -16134,7 +16164,7 @@
           "days": 0
         },
         "schema_version": 7,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -16184,8 +16214,8 @@
       "response": {
         "outcome": "matches",
         "commands": 3,
-        "recorded_engine_version": "4.1.0",
-        "engine_version": "4.1.0",
+        "recorded_engine_version": "4.3.0",
+        "engine_version": "4.3.0",
         "differences": [],
         "events_match": true,
         "detail": null
@@ -16455,6 +16485,7 @@
           "town_dismiss_rejections": {},
           "promote_rejections": {},
           "town_leave_behind_rejections": {},
+          "town_rejoin_rejections": {},
           "town_recruit": null,
           "town_roll_recruit_rejections": [],
           "town_enrol_recruit_rejections": {},
@@ -16634,6 +16665,7 @@
           "start_hour": 8,
           "rests": [],
           "travel": null,
+          "party_light": "none",
           "daytime": true,
           "mode": "battle",
           "explored": [
@@ -16660,6 +16692,8 @@
                 "0,0:north": {
                   "kind": "wall",
                   "door_open": null,
+                  "door_stuck": null,
+                  "door_locked": null,
                   "door_wedged": null,
                   "door_held": null,
                   "door_wizard_locked": null,
@@ -16670,6 +16704,8 @@
                 "1,0:west": {
                   "kind": "open",
                   "door_open": null,
+                  "door_stuck": null,
+                  "door_locked": null,
                   "door_wedged": null,
                   "door_held": null,
                   "door_wizard_locked": null,
@@ -16680,6 +16716,8 @@
                 "0,1:north": {
                   "kind": "wall",
                   "door_open": null,
+                  "door_stuck": null,
+                  "door_locked": null,
                   "door_wedged": null,
                   "door_held": null,
                   "door_wizard_locked": null,
@@ -16690,6 +16728,8 @@
                 "0,0:west": {
                   "kind": "wall",
                   "door_open": null,
+                  "door_stuck": null,
+                  "door_locked": null,
                   "door_wedged": null,
                   "door_held": null,
                   "door_wizard_locked": null,
@@ -16700,6 +16740,8 @@
                 "1,0:north": {
                   "kind": "wall",
                   "door_open": null,
+                  "door_stuck": null,
+                  "door_locked": null,
                   "door_wedged": null,
                   "door_held": null,
                   "door_wizard_locked": null,
@@ -16710,6 +16752,8 @@
                 "2,0:west": {
                   "kind": "open",
                   "door_open": null,
+                  "door_stuck": null,
+                  "door_locked": null,
                   "door_wedged": null,
                   "door_held": null,
                   "door_wizard_locked": null,
@@ -16720,6 +16764,8 @@
                 "1,1:north": {
                   "kind": "wall",
                   "door_open": null,
+                  "door_stuck": null,
+                  "door_locked": null,
                   "door_wedged": null,
                   "door_held": null,
                   "door_wizard_locked": null,
@@ -16730,6 +16776,8 @@
                 "2,0:north": {
                   "kind": "wall",
                   "door_open": null,
+                  "door_stuck": null,
+                  "door_locked": null,
                   "door_wedged": null,
                   "door_held": null,
                   "door_wizard_locked": null,
@@ -16740,6 +16788,8 @@
                 "3,0:west": {
                   "kind": "open",
                   "door_open": null,
+                  "door_stuck": null,
+                  "door_locked": null,
                   "door_wedged": null,
                   "door_held": null,
                   "door_wizard_locked": null,
@@ -16750,6 +16800,8 @@
                 "2,1:north": {
                   "kind": "wall",
                   "door_open": null,
+                  "door_stuck": null,
+                  "door_locked": null,
                   "door_wedged": null,
                   "door_held": null,
                   "door_wizard_locked": null,
@@ -16792,6 +16844,14 @@
             }
           ],
           "expedition_open": true,
+          "expedition_members": [
+            "character-0001"
+          ],
+          "award_survivors": [
+            "character-0001"
+          ],
+          "victory_pending": false,
+          "fallen_members": [],
           "party_fallen": false,
           "can_travel_to_town": false,
           "door_targets": [],
@@ -16863,6 +16923,7 @@
                 "count": 2,
                 "distance_feet": 5,
                 "approaching": false,
+                "waiting_or_unseen": false,
                 "visible_conditions": [],
                 "condition_counts": {},
                 "fled": false,
@@ -16880,12 +16941,14 @@
                   {
                     "id": "monster-0001",
                     "status": "alive",
-                    "helpless": false
+                    "helpless": false,
+                    "conditions": []
                   },
                   {
                     "id": "monster-0002",
                     "status": "alive",
-                    "helpless": false
+                    "helpless": false,
+                    "conditions": []
                   }
                 ]
               }
@@ -16896,6 +16959,8 @@
             "monsters_surprised": false,
             "in_battle": true,
             "battle_round": 1,
+            "grid_at_feet": null,
+            "round_commands": [],
             "pursuit_gap_feet": null,
             "flight_days": null,
             "declarers": [
@@ -19006,7 +19071,7 @@
       "body": {
         "kind": "character",
         "schema_version": 7,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -19123,7 +19188,7 @@
       "body": {
         "kind": "adventure",
         "schema_version": 7,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -19240,7 +19305,7 @@
       "body": {
         "kind": "character",
         "schema_version": 99,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -19810,7 +19875,7 @@
       "body": {
         "kind": "adventure",
         "schema_version": 99,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "payload": {}
       },
       "status": 409,
@@ -20107,7 +20172,7 @@
         "party_document": {
           "kind": "character",
           "schema_version": 7,
-          "engine_version": "4.1.0",
+          "engine_version": "4.3.0",
           "payload": {
             "id": null,
             "name": "Aldric",
@@ -20677,7 +20742,7 @@
       "body": {
         "kind": "save",
         "schema_version": 7,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "payload": {
           "party_state": {
             "party": {
@@ -21834,7 +21899,7 @@
                 "forced_doors_stay_unstuck": false
               },
               "adventure_digest": "fd13c31da8ada6b671f6e8df833e4bb7157bc60392b1118ea83633d4a5ab2462",
-              "engine_version": "4.1.0"
+              "engine_version": "4.3.0"
             },
             "player_handle_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
             "event_log": [
@@ -21906,7 +21971,7 @@
       "body": {
         "kind": "character",
         "schema_version": 7,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "payload": {
           "id": null,
           "name": "Aldric",
@@ -22023,7 +22088,7 @@
       "body": {
         "kind": "save",
         "schema_version": 99,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "payload": {}
       },
       "status": 409,
@@ -22380,6 +22445,7 @@
             ]
           },
           "town_leave_behind_rejections": {},
+          "town_rejoin_rejections": {},
           "town_recruit": null,
           "town_roll_recruit_rejections": [],
           "town_enrol_recruit_rejections": {},
@@ -22549,6 +22615,7 @@
               "ends_hour": 8,
               "counts_as_sleep": false,
               "clears_fatigue": false,
+              "clears_rest_owed": false,
               "clears_exhaustion": false,
               "heals": [],
               "healing_dice": null,
@@ -22562,6 +22629,7 @@
               "ends_hour": 16,
               "counts_as_sleep": true,
               "clears_fatigue": false,
+              "clears_rest_owed": false,
               "clears_exhaustion": false,
               "heals": [],
               "healing_dice": null,
@@ -22575,6 +22643,7 @@
               "ends_hour": 8,
               "counts_as_sleep": true,
               "clears_fatigue": false,
+              "clears_rest_owed": false,
               "clears_exhaustion": false,
               "heals": [],
               "healing_dice": null,
@@ -22583,6 +22652,7 @@
             }
           ],
           "travel": null,
+          "party_light": "none",
           "daytime": true,
           "mode": "exploring",
           "explored": [
@@ -22605,6 +22675,8 @@
                 "0,0:north": {
                   "kind": "wall",
                   "door_open": null,
+                  "door_stuck": null,
+                  "door_locked": null,
                   "door_wedged": null,
                   "door_held": null,
                   "door_wizard_locked": null,
@@ -22615,6 +22687,8 @@
                 "1,0:west": {
                   "kind": "open",
                   "door_open": null,
+                  "door_stuck": null,
+                  "door_locked": null,
                   "door_wedged": null,
                   "door_held": null,
                   "door_wizard_locked": null,
@@ -22625,6 +22699,8 @@
                 "0,1:north": {
                   "kind": "wall",
                   "door_open": null,
+                  "door_stuck": null,
+                  "door_locked": null,
                   "door_wedged": null,
                   "door_held": null,
                   "door_wizard_locked": null,
@@ -22635,6 +22711,8 @@
                 "0,0:west": {
                   "kind": "wall",
                   "door_open": null,
+                  "door_stuck": null,
+                  "door_locked": null,
                   "door_wedged": null,
                   "door_held": null,
                   "door_wizard_locked": null,
@@ -22645,6 +22723,8 @@
                 "1,0:north": {
                   "kind": "wall",
                   "door_open": null,
+                  "door_stuck": null,
+                  "door_locked": null,
                   "door_wedged": null,
                   "door_held": null,
                   "door_wizard_locked": null,
@@ -22655,6 +22735,8 @@
                 "2,0:west": {
                   "kind": "open",
                   "door_open": null,
+                  "door_stuck": null,
+                  "door_locked": null,
                   "door_wedged": null,
                   "door_held": null,
                   "door_wizard_locked": null,
@@ -22665,6 +22747,8 @@
                 "1,1:north": {
                   "kind": "wall",
                   "door_open": null,
+                  "door_stuck": null,
+                  "door_locked": null,
                   "door_wedged": null,
                   "door_held": null,
                   "door_wizard_locked": null,
@@ -22691,6 +22775,14 @@
             }
           ],
           "expedition_open": true,
+          "expedition_members": [
+            "character-0001"
+          ],
+          "award_survivors": [
+            "character-0001"
+          ],
+          "victory_pending": false,
+          "fallen_members": [],
           "party_fallen": false,
           "can_travel_to_town": true,
           "door_targets": [],
@@ -22850,6 +22942,48 @@
         "mode": "town",
         "ended": false,
         "revision": 4
+      }
+    }
+  },
+  {
+    "name": "preview_payment",
+    "operation": "preview_payment",
+    "summary": "Check the price of two lots of torches before buying",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{create_session.id}/payment/preview",
+      "body": {
+        "command_type": "purchase_equipment",
+        "character_id": "character-0001",
+        "item_ids": [
+          "torch",
+          "torch"
+        ]
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_6ZjdrQ8CnTqe7yukBNUdUQ/payment/preview",
+      "body": {
+        "command_type": "purchase_equipment",
+        "character_id": "character-0001",
+        "item_ids": [
+          "torch",
+          "torch"
+        ]
+      },
+      "status": 200,
+      "response": {
+        "rejections": [],
+        "payers": [
+          "character-0001"
+        ],
+        "payments_cp": [
+          200
+        ],
+        "item_ids": [
+          []
+        ]
       }
     }
   },
@@ -23084,7 +23218,7 @@
           "days": 0
         },
         "schema_version": 7,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -23933,6 +24067,7 @@
             }
           ]
         },
+        "town_rejoin_rejections": {},
         "town_recruit": null,
         "town_roll_recruit_rejections": [],
         "town_enrol_recruit_rejections": {},
@@ -24069,6 +24204,7 @@
             "ends_hour": 8,
             "counts_as_sleep": false,
             "clears_fatigue": false,
+            "clears_rest_owed": false,
             "clears_exhaustion": false,
             "heals": [],
             "healing_dice": null,
@@ -24082,6 +24218,7 @@
             "ends_hour": 16,
             "counts_as_sleep": true,
             "clears_fatigue": false,
+            "clears_rest_owed": false,
             "clears_exhaustion": false,
             "heals": [],
             "healing_dice": null,
@@ -24095,6 +24232,7 @@
             "ends_hour": 8,
             "counts_as_sleep": true,
             "clears_fatigue": false,
+            "clears_rest_owed": false,
             "clears_exhaustion": false,
             "heals": [],
             "healing_dice": null,
@@ -24103,11 +24241,16 @@
           }
         ],
         "travel": null,
+        "party_light": "none",
         "daytime": true,
         "mode": "town",
         "explored": [],
         "dungeons": [],
         "expedition_open": false,
+        "expedition_members": [],
+        "award_survivors": [],
+        "victory_pending": false,
+        "fallen_members": [],
         "party_fallen": false,
         "can_travel_to_town": false,
         "door_targets": [],
@@ -24905,7 +25048,7 @@
       "body": {
         "kind": "character",
         "schema_version": 7,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "payload": {
           "id": null,
           "name": "Osric",
@@ -25361,7 +25504,7 @@
           "days": 0
         },
         "schema_version": 7,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -25896,7 +26039,7 @@
           "days": 0
         },
         "schema_version": 7,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -26976,6 +27119,7 @@
         "town_dismiss_rejections": {},
         "promote_rejections": {},
         "town_leave_behind_rejections": {},
+        "town_rejoin_rejections": {},
         "town_recruit": null,
         "town_roll_recruit_rejections": [],
         "town_enrol_recruit_rejections": {},
@@ -27330,6 +27474,7 @@
         "start_hour": 8,
         "rests": [],
         "travel": null,
+        "party_light": "carried",
         "daytime": true,
         "mode": "tactical",
         "explored": [
@@ -27360,6 +27505,8 @@
               "0,0:north": {
                 "kind": "wall",
                 "door_open": null,
+                "door_stuck": null,
+                "door_locked": null,
                 "door_wedged": null,
                 "door_held": null,
                 "door_wizard_locked": null,
@@ -27370,6 +27517,8 @@
               "1,0:west": {
                 "kind": "open",
                 "door_open": null,
+                "door_stuck": null,
+                "door_locked": null,
                 "door_wedged": null,
                 "door_held": null,
                 "door_wizard_locked": null,
@@ -27380,6 +27529,8 @@
               "0,1:north": {
                 "kind": "wall",
                 "door_open": null,
+                "door_stuck": null,
+                "door_locked": null,
                 "door_wedged": null,
                 "door_held": null,
                 "door_wizard_locked": null,
@@ -27390,6 +27541,8 @@
               "0,0:west": {
                 "kind": "wall",
                 "door_open": null,
+                "door_stuck": null,
+                "door_locked": null,
                 "door_wedged": null,
                 "door_held": null,
                 "door_wizard_locked": null,
@@ -27400,6 +27553,8 @@
               "1,0:north": {
                 "kind": "wall",
                 "door_open": null,
+                "door_stuck": null,
+                "door_locked": null,
                 "door_wedged": null,
                 "door_held": null,
                 "door_wizard_locked": null,
@@ -27410,6 +27565,8 @@
               "2,0:west": {
                 "kind": "open",
                 "door_open": null,
+                "door_stuck": null,
+                "door_locked": null,
                 "door_wedged": null,
                 "door_held": null,
                 "door_wizard_locked": null,
@@ -27420,6 +27577,8 @@
               "1,1:north": {
                 "kind": "wall",
                 "door_open": null,
+                "door_stuck": null,
+                "door_locked": null,
                 "door_wedged": null,
                 "door_held": null,
                 "door_wizard_locked": null,
@@ -27430,6 +27589,8 @@
               "2,0:north": {
                 "kind": "wall",
                 "door_open": null,
+                "door_stuck": null,
+                "door_locked": null,
                 "door_wedged": null,
                 "door_held": null,
                 "door_wizard_locked": null,
@@ -27440,6 +27601,8 @@
               "3,0:west": {
                 "kind": "open",
                 "door_open": null,
+                "door_stuck": null,
+                "door_locked": null,
                 "door_wedged": null,
                 "door_held": null,
                 "door_wizard_locked": null,
@@ -27450,6 +27613,8 @@
               "2,1:north": {
                 "kind": "wall",
                 "door_open": null,
+                "door_stuck": null,
+                "door_locked": null,
                 "door_wedged": null,
                 "door_held": null,
                 "door_wizard_locked": null,
@@ -27460,6 +27625,8 @@
               "3,0:north": {
                 "kind": "wall",
                 "door_open": null,
+                "door_stuck": null,
+                "door_locked": null,
                 "door_wedged": null,
                 "door_held": null,
                 "door_wizard_locked": null,
@@ -27470,6 +27637,8 @@
               "4,0:west": {
                 "kind": "open",
                 "door_open": null,
+                "door_stuck": null,
+                "door_locked": null,
                 "door_wedged": null,
                 "door_held": null,
                 "door_wizard_locked": null,
@@ -27480,6 +27649,8 @@
               "3,1:north": {
                 "kind": "wall",
                 "door_open": null,
+                "door_stuck": null,
+                "door_locked": null,
                 "door_wedged": null,
                 "door_held": null,
                 "door_wizard_locked": null,
@@ -27506,6 +27677,16 @@
           }
         ],
         "expedition_open": true,
+        "expedition_members": [
+          "character-0001",
+          "character-0002"
+        ],
+        "award_survivors": [
+          "character-0001",
+          "character-0002"
+        ],
+        "victory_pending": false,
+        "fallen_members": [],
         "party_fallen": false,
         "can_travel_to_town": false,
         "door_targets": [],
@@ -27518,6 +27699,7 @@
             "kind": "light",
             "remaining_rounds": 359,
             "light_source": "torch",
+            "light_radius_feet": 30,
             "in_hand": false,
             "modifier_handle": "",
             "label": "",
@@ -27663,6 +27845,7 @@
               "count": 3,
               "distance_feet": 15,
               "approaching": false,
+              "waiting_or_unseen": false,
               "visible_conditions": [],
               "condition_counts": {},
               "fled": false,
@@ -27679,17 +27862,20 @@
                 {
                   "id": "monster-0001",
                   "status": "alive",
-                  "helpless": false
+                  "helpless": false,
+                  "conditions": []
                 },
                 {
                   "id": "monster-0002",
                   "status": "alive",
-                  "helpless": false
+                  "helpless": false,
+                  "conditions": []
                 },
                 {
                   "id": "monster-0003",
                   "status": "alive",
-                  "helpless": false
+                  "helpless": false,
+                  "conditions": []
                 }
               ]
             }
@@ -27700,6 +27886,8 @@
           "monsters_surprised": false,
           "in_battle": true,
           "battle_round": 1,
+          "grid_at_feet": null,
+          "round_commands": [],
           "pursuit_gap_feet": null,
           "flight_days": null,
           "declarers": [],
@@ -27793,6 +27981,7 @@
               }
             ],
             "waiting": [],
+            "monster_entry": null,
             "left": [],
             "round_open": true,
             "acting": [
@@ -28331,6 +28520,40 @@
         "request_id": "req_YPNfQtoJQFFg8qOWKF3Fsw",
         "resource": "member",
         "id": "monster-0001"
+      }
+    }
+  },
+  {
+    "name": "preview_payment_refused",
+    "operation": "preview_payment",
+    "summary": "Check the cost of a retainer search during battle",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{tactical_session.id}/payment/preview",
+      "body": {
+        "command_type": "seek_retainers"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_8w3PChPrYePsJhuDDPagXw/payment/preview",
+      "body": {
+        "command_type": "seek_retainers"
+      },
+      "status": 200,
+      "response": {
+        "rejections": [
+          {
+            "code": "session.command.wrong_mode",
+            "params": {
+              "command": "seek_retainers",
+              "mode": "tactical"
+            }
+          }
+        ],
+        "payers": [],
+        "payments_cp": [],
+        "item_ids": []
       }
     }
   },
@@ -29352,6 +29575,76 @@
     }
   },
   {
+    "name": "preview_payment_unsupported",
+    "operation": "preview_payment",
+    "summary": "Send a command without a payment preview",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{create_session.id}/payment/preview",
+      "body": {
+        "command_type": "move_party",
+        "direction": "east"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_6ZjdrQ8CnTqe7yukBNUdUQ/payment/preview",
+      "body": {
+        "command_type": "move_party",
+        "direction": "east"
+      },
+      "status": 422,
+      "response": {
+        "type": "about:blank",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "detail": "The request failed validation. See `errors` for each field.",
+        "code": "validation_error",
+        "request_id": "req_LJsp-R0oQAIKsD7LiuBrww",
+        "errors": [
+          {
+            "loc": [
+              "body"
+            ],
+            "msg": "'move_party' isn't a value that 'command_type' accepts.",
+            "type": "union_tag_invalid"
+          }
+        ],
+        "error_count": 1
+      }
+    }
+  },
+  {
+    "name": "preview_payment_deleted_session",
+    "operation": "preview_payment",
+    "summary": "Preview a payment in a deleted session",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{restore.id}/payment/preview",
+      "body": {
+        "command_type": "seek_retainers"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_S-RBKxDCx7JvJdsi5MpZtg/payment/preview",
+      "body": {
+        "command_type": "seek_retainers"
+      },
+      "status": 404,
+      "response": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404,
+        "detail": "No session has the id 'ses_S-RBKxDCx7JvJdsi5MpZtg'.",
+        "code": "not_found",
+        "request_id": "req_tPotyh_9csOgXtvz2wlUNQ",
+        "resource": "session",
+        "id": "ses_S-RBKxDCx7JvJdsi5MpZtg"
+      }
+    }
+  },
+  {
     "name": "preview_command_deleted_session",
     "operation": "preview_command",
     "summary": "Preview a command to a deleted session",
@@ -29417,6 +29710,36 @@
         "code": "referee_command",
         "request_id": "req_OU5_V-e2Cc27ZkHnGm79iw",
         "command_type": "grant_coins"
+      }
+    }
+  },
+  {
+    "name": "preview_payment_source",
+    "operation": "preview_payment",
+    "summary": "Preview a payment with a source as a player",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{create_session.id}/payment/preview",
+      "body": {
+        "command_type": "seek_retainers",
+        "source": "referee"
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_6ZjdrQ8CnTqe7yukBNUdUQ/payment/preview",
+      "body": {
+        "command_type": "seek_retainers",
+        "source": "referee"
+      },
+      "status": 403,
+      "response": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "Only an API key with the referee role can set a command's source.",
+        "code": "referee_required",
+        "request_id": "req_YXe1sdDdpXuSJoCBODaO3g"
       }
     }
   },
@@ -29935,6 +30258,51 @@
         "detail": "Only an API key with the referee role can order 'character-0002'.",
         "code": "referee_member",
         "request_id": "req_5RC7A7KOhiS-oGXFwBZKGg",
+        "member_id": "character-0002",
+        "rejections": [
+          {
+            "code": "party.control.referee_controls",
+            "params": {
+              "character": "character-0002"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "preview_payment_referee_member",
+    "operation": "preview_payment",
+    "summary": "Preview a purchase by a companion the referee controls as a player",
+    "request": {
+      "method": "POST",
+      "path": "/v1/sessions/{mage_session.id}/payment/preview",
+      "body": {
+        "command_type": "purchase_equipment",
+        "character_id": "character-0002",
+        "item_ids": [
+          "torch"
+        ]
+      }
+    },
+    "recorded": {
+      "method": "POST",
+      "path": "/v1/sessions/ses_7KIQsZ-tZgSCI1R_TwwnDg/payment/preview",
+      "body": {
+        "command_type": "purchase_equipment",
+        "character_id": "character-0002",
+        "item_ids": [
+          "torch"
+        ]
+      },
+      "status": 403,
+      "response": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "Only an API key with the referee role can order 'character-0002'.",
+        "code": "referee_member",
+        "request_id": "req_BL5Z0b6qbzeXMEjkCQfShg",
         "member_id": "character-0002",
         "rejections": [
           {
@@ -31871,7 +32239,7 @@
       "body": {
         "kind": "adventure",
         "schema_version": 7,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "payload": {
           "name": "The Vale Mine",
           "description": "The miners of Alder stopped sending ore a month ago.",
@@ -33299,7 +33667,7 @@
         "party_document": {
           "kind": "party",
           "schema_version": 99,
-          "engine_version": "4.1.0",
+          "engine_version": "4.3.0",
           "payload": {
             "characters": [
               {
@@ -33389,7 +33757,7 @@
         "party_document": {
           "kind": "party",
           "schema_version": 7,
-          "engine_version": "4.1.0",
+          "engine_version": "4.3.0",
           "payload": {
             "characters": []
           }
@@ -33479,7 +33847,7 @@
         "party_document": {
           "kind": "party",
           "schema_version": 7,
-          "engine_version": "4.1.0",
+          "engine_version": "4.3.0",
           "payload": {
             "characters": [
               {
@@ -34085,7 +34453,7 @@
             "days": 0
           },
           "schema_version": 7,
-          "engine_version": "4.1.0",
+          "engine_version": "4.3.0",
           "ruleset": {
             "hp_reroll_at_first_level": false,
             "max_hp_at_first_level": false,
@@ -34566,7 +34934,7 @@
             "days": 0
           },
           "schema_version": 7,
-          "engine_version": "4.1.0",
+          "engine_version": "4.3.0",
           "ruleset": {
             "hp_reroll_at_first_level": false,
             "max_hp_at_first_level": false,
@@ -34764,6 +35132,7 @@
             "name": "Brenna",
             "given_to": null,
             "removed_with": null,
+            "waits_in_town": false,
             "reason": "left_behind"
           },
           {
@@ -34777,6 +35146,7 @@
             "kind": "player_character",
             "controller_id": "character-0002",
             "shown_class_id": null,
+            "previous_kind": "player_character",
             "returned": true
           }
         ],
@@ -35001,7 +35371,7 @@
           "days": 0
         },
         "schema_version": 7,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -35478,7 +35848,7 @@
       "response": {
         "kind": "party_state",
         "schema_version": 7,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "payload": {
           "party": {
             "members": [
@@ -36194,7 +36564,7 @@
       "response": {
         "kind": "campaign",
         "schema_version": 7,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "payload": {
           "id": "cmp_G_aGWUJ8B0uPRyqX_jogHg",
           "name": "The Salt Road",
@@ -36761,7 +37131,7 @@
             {
               "number": 1,
               "key": "the-barrow-of-the-forgotten-king",
-              "opening_digest": "b24c3b43115a3229a4a0c728f5f52a403daf7cc5645acab925496e4667a53f52",
+              "opening_digest": "6467808e3518c6dbf7761d5a923e24fd43f8f82632825d55cd7b67c253e4be48",
               "opened_round": 0,
               "closed_round": 240,
               "outcome": "left"
@@ -36838,7 +37208,7 @@
       "body": {
         "kind": "campaign",
         "schema_version": 7,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "payload": {
           "id": "cmp_G_aGWUJ8B0uPRyqX_jogHg",
           "name": "The Salt Road",
@@ -37772,7 +38142,7 @@
             {
               "number": 1,
               "key": "the-barrow-of-the-forgotten-king",
-              "opening_digest": "b24c3b43115a3229a4a0c728f5f52a403daf7cc5645acab925496e4667a53f52",
+              "opening_digest": "6467808e3518c6dbf7761d5a923e24fd43f8f82632825d55cd7b67c253e4be48",
               "opened_round": 0,
               "closed_round": 240,
               "outcome": "left"
@@ -37844,7 +38214,7 @@
       "body": {
         "kind": "campaign",
         "schema_version": 7,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "payload": {
           "id": "cmp_G_aGWUJ8B0uPRyqX_jogHg",
           "name": "The Salt Road",
@@ -38778,7 +39148,7 @@
             {
               "number": 1,
               "key": "the-barrow-of-the-forgotten-king",
-              "opening_digest": "b24c3b43115a3229a4a0c728f5f52a403daf7cc5645acab925496e4667a53f52",
+              "opening_digest": "6467808e3518c6dbf7761d5a923e24fd43f8f82632825d55cd7b67c253e4be48",
               "opened_round": 0,
               "closed_round": 240,
               "outcome": "left"
@@ -38813,7 +39183,7 @@
       "body": {
         "kind": "party_state",
         "schema_version": 7,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "payload": {
           "party": {
             "members": [
@@ -38995,7 +39365,7 @@
       "body": {
         "kind": "campaign",
         "schema_version": 999,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "payload": {
           "id": "cmp_G_aGWUJ8B0uPRyqX_jogHg",
           "name": "The Salt Road",
@@ -39929,7 +40299,7 @@
             {
               "number": 1,
               "key": "the-barrow-of-the-forgotten-king",
-              "opening_digest": "b24c3b43115a3229a4a0c728f5f52a403daf7cc5645acab925496e4667a53f52",
+              "opening_digest": "6467808e3518c6dbf7761d5a923e24fd43f8f82632825d55cd7b67c253e4be48",
               "opened_round": 0,
               "closed_round": 240,
               "outcome": "left"
@@ -40512,7 +40882,7 @@
           "days": 0
         },
         "schema_version": 7,
-        "engine_version": "4.1.0",
+        "engine_version": "4.3.0",
         "ruleset": {
           "hp_reroll_at_first_level": false,
           "max_hp_at_first_level": false,
@@ -41292,7 +41662,7 @@
         "party_document": {
           "kind": "party",
           "schema_version": 99,
-          "engine_version": "4.1.0",
+          "engine_version": "4.3.0",
           "payload": {
             "characters": [
               {

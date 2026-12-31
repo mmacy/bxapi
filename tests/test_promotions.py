@@ -98,7 +98,10 @@ def test_promotion_keeps_the_party_and_session_rules(player: TestClient, referee
     view = before["view"]
     assert party.clock_rounds == view["clock_rounds"] == 3
     assert [member.id for member in party.members] == [member["id"] for member in view["party"]]
-    assert party.model_dump(mode="json")["away"] == view["away"] != []
+    [waiting] = view["away"]
+    assert waiting["town_name"] == BARROW.town.name
+    # Keeping only the party leaves the original adventure's town behind.
+    assert party.model_dump(mode="json")["away"] == [waiting | {"town_name": ""}]
     assert party.members[0].inventory["items"][0]["display"] == view["party"][0]["inventory"]["items"][0]["display"]
     assert before["info"]["campaign"] is None and before["info"]["promoted_to"] is None
     before["info"]["promoted_to"] = info["id"]
@@ -114,8 +117,10 @@ def test_the_first_run_starts_with_the_promoted_party(player: TestClient, refere
     add(referee, campaign["id"], key="fresh")
     opened = open_run(player, campaign["id"], "fresh")
     after = ok(player.get(f"/v1/sessions/{opened.session.id}/view"))
-    for field in ("party", "clock_rounds", "away"):
+    for field in ("party", "clock_rounds"):
         assert after[field] == before[field]
+    [waiting] = before["away"]
+    assert after["away"] == [waiting | {"town_name": ""}]
 
 
 def test_promotion_refuses_a_stored_map_with_a_newer_schema_version(referee: TestClient) -> None:
